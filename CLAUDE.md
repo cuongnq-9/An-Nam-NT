@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 27/11/2026 · Phiên bản hiện tại: **giao diện 27/11/2026-d · máy chủ 2026-11-27d**
+> Cập nhật: 29/11/2026 · Phiên bản hiện tại: **giao diện 29/11/2026-a · máy chủ 2026-11-29a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -36,6 +36,16 @@ CLAUDE.md              ← tài liệu này
 - Hàm mới gọi từ giao diện phải được thêm vào `API_FUNCS` trong `Code.gs`.
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
+
+**Thay đổi ngày 29/11/2026**
+
+- **1 pallet chứa nhiều mã hàng** (giao diện `29/11/2026-a`, máy chủ `2026-11-29a`, không có sheet/cột mới, không cần chạy `setup()`):
+  - Sheet `Pallet` ghi **mỗi mã hàng + batch là 1 dòng**, nhiều dòng cùng Mã tem và cùng vị trí. Trạng thái "Đã lấy hết" tính theo từng dòng.
+  - Cất hàng: nút "➕ Thêm mã khác vào pallet" đưa mã đang nhập vào danh sách, bấm Cất hàng gửi cả danh sách (`plPutaway` nhận `lines: [{item,name,batch,qty}]`, vẫn nhận kiểu cũ 1 mã). Cùng mã + batch thì cộng dồn.
+  - Quét tem của pallet **đang trên kệ** ở Cất hàng → chế độ **Thêm hàng** vào pallet đó, giữ nguyên vị trí (ô Vị trí ẩn). Thao tác ghi Pallet Log là `THEM`.
+  - Chuyển: chuyển mọi dòng của tem, ghi 1 dòng log (cột Mã hàng gộp các mã).
+  - Lấy ra: `plPick` nhận `item` + `batch`. Pallet nhiều mã thì app hiện danh sách mã trên pallet để chọn. Lấy hết 1 mã thì pallet vẫn trên kệ (`lineDone`, `rest`), lấy hết mọi mã thì tem "Đã đóng" (`closed`).
+  - Sơ đồ: ô có nhiều mã hiện kẻ sọc "N mã" + tổng số lượng; đếm pallet theo tem. `plInfo` trả thêm `lines`.
 
 **Thay đổi ngày 27/11/2026**
 
@@ -153,7 +163,7 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 | `admin` | **Quản trị** | Người dùng (vai trò, tính năng riêng, phạm vi dữ liệu, ngày sinh, đặt lại mật khẩu), đợt kiểm kê, nhập tồn kho, CCTV |
 | `intem` | **In tem** | 3 loại tem: Rã đông 35×22 (3 tem/hàng), Tem pallet 50×50 (mã ngẫu nhiên → QR), Tùy chỉnh 50×50 (3 phần 50/20/30%). Xem trước, Lệnh in của tôi (đếm ngược 5 phút, Hủy) |
 | `tramin` | **Trạm in tem** | **Không có ô trên trang chủ** (từ giao diện `25/11/2026-c`), chỉ mở bằng link `<link app>#tramin` trên máy tính cạnh máy in: hỏi lệnh mỗi 5 giây, in thẳng (Chrome `--kiosk-printing`), căn khổ giấy, **Xoay trang in** 0/90/270/180° cho từng cuộn (lưu trong `annt_ts_cfg.rot`, từ `25/11/2026-d`), In thử |
-| `pallet` | **Quản lý pallet** | Sơ đồ kệ R1–R4 (8 cột × 4 tầng) và khu sàn R0 (8 dãy), tô màu theo mặt hàng, lọc bằng `*`. Cất hàng, Chuyển vị trí, Lấy ra theo FEFO. Tra mã tem xem lịch sử |
+| `pallet` | **Quản lý pallet** | Sơ đồ kệ R1–R4 (8 cột × 4 tầng) và khu sàn R0 (8 dãy), tô màu theo mặt hàng (pallet nhiều mã kẻ sọc), lọc bằng `*`. 1 pallet chứa được nhiều mã hàng. Cất hàng, Chuyển vị trí, Lấy ra theo FEFO. Tra mã tem xem lịch sử |
 | `settings` | **Cài đặt** | Tài khoản, đổi mật khẩu, ngày sinh của tôi, phiên bản giao diện và máy chủ, đăng xuất |
 
 ### 3.3 Hiển thị trên điện thoại
@@ -195,8 +205,8 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 | **Loi nhan** | Thời gian · Mã (`MSG-…`) · Loại (Thông báo / Lời nhắn) · Người gửi · Tên người gửi · Người nhận (`*` = tất cả) · Tên người nhận · Nội dung |
 | **Loi nhan da xem** | Mã · Username · Thời gian |
 | **Lenh in** | Mã lệnh (`IN-yyMMddHHmmss-nnn`) · Gửi lúc · Username · Người gửi · Loại tem (Rã đông / Pallet / Tùy chỉnh) · Khổ · Số tem · Nội dung (JSON) · Hạn in · Trạng thái (Chờ in / Đang in / Đã in / Đã hủy / Lỗi) · Trạm in · Nhận lúc · In lúc · Ghi chú |
-| **Pallet** | Mã tem · Mã hàng · Tên hàng · Batch · HSD (dd/MM/yyyy) · SL cất · SL còn · Kệ · Cột · Tầng · Vị trí (`R2-05-T3` / `R0-03`) · Trạng thái (Trên kệ / Đã lấy hết) · Cất lúc · Cất bởi · Cập nhật lúc · Đóng lúc · Ghi chú |
-| **Pallet Log** | Thời gian · Username · Nhân viên · Thao tác (CAT / CHUYEN / LAY / LAY_HET) · Mã tem · Mã hàng · Từ vị trí · Đến vị trí · SL thay đổi · SL còn · reqId |
+| **Pallet** (mỗi mã hàng + batch trên pallet là 1 dòng; pallet nhiều mã có nhiều dòng cùng Mã tem) | Mã tem · Mã hàng · Tên hàng · Batch · HSD (dd/MM/yyyy) · SL cất · SL còn · Kệ · Cột · Tầng · Vị trí (`R2-05-T3` / `R0-03`) · Trạng thái (Trên kệ / Đã lấy hết) · Cất lúc · Cất bởi · Cập nhật lúc · Đóng lúc · Ghi chú |
+| **Pallet Log** | Thời gian · Username · Nhân viên · Thao tác (CAT / THEM / CHUYEN / LAY / LAY_HET) · Mã tem · Mã hàng · Từ vị trí · Đến vị trí · SL thay đổi · SL còn · reqId |
 | **Tem pallet** | Mã tem (`P-` + 6 ký tự, bỏ 0/O/1/I/5/S/8/B) · Lệnh in · Ngày tạo · Trạng thái (Chưa dùng / Đã hủy (không in); sau này tính năng Pallet ghi Đang dùng / Đã đóng) · Dùng lúc · Đóng lúc |
 
 **Thuộc tính Script (PropertiesService):** `SCHEDULE_JSON` (lịch giao hàng), `KK_CAMPAIGNS` (các đợt kiểm kê), `KKLC_*`, `DEBT_SYNC_AT`, `BD_FOLDER_ID`, các khóa chống ghi trùng.
@@ -340,9 +350,10 @@ In tem pallet (5.7) → tem "Chưa dùng" → CẤT HÀNG (tem + mặt hàng + b
 - **Vị trí:** kệ R1–R4, mỗi kệ 8 cột × 4 tầng. Tem dán trên kệ chỉ có Kệ-Cột (`R2-05`), nhân viên bấm chọn tầng T1–T4, tầng đã có pallet bị khóa. Mỗi ô kệ chứa **1 pallet**. R0 là khu sàn 8 dãy (`R0-01`…`R0-08`), không có tầng, mỗi dãy nhiều pallet. Bố cục nằm trong hằng `PL_RACKS`, `PL_COLS`, `PL_LEVELS`, `PL_LANES` của `Code.gs`.
 - **Tem:** chỉ nhận tem có trong sheet `Tem pallet` ở trạng thái "Chưa dùng". Tem đã dùng hoặc đã đóng không dùng lại.
 - **Tìm hàng:** quét barcode, gõ mã, hoặc gõ tên có `*` (VD `*sua*hop`), không phân biệt dấu. Danh mục lấy từ **sheet Barcode** qua `plProducts` (không lấy từ tồn kho).
+- **Nhiều mã trên 1 pallet** (từ 29/11/2026): Cất hàng nhập nhiều mã bằng nút "➕ Thêm mã khác vào pallet". Quét tem pallet đang trên kệ thì thêm hàng vào pallet đó tại chỗ. Lấy ra chọn đúng mã + batch trên pallet. Tem chỉ "Đã đóng" khi mọi mã trên pallet đã lấy hết.
 - **Batch = HSD** (từ giao diện `25/11/2026-h`): màn hình Cất hàng chỉ có ô **Batch** (không còn ô HSD), nhãn **Số lượng** (không phải số thùng). Cột `HSD` trong sheet `Pallet` để trống với pallet mới.
 - **Quét tem pallet mới** ở Cất hàng thì xóa trống mặt hàng, batch, số lượng để nhân viên nhập lại từ đầu.
-- **FEFO:** danh sách pallet của mặt hàng xếp theo batch gần hết hạn nhất (`plBatchKey` đọc batch dạng dd/mm/yyyy, dd-mm-yy, yyyymmdd, ddmmyyyy, ddmmyy; batch không đọc được xếp sau), pallet đầu có nhãn "Lấy trước". Quét tem khác mà có pallet batch gần hơn thì app cảnh báo (vẫn cho lấy).
+- **FEFO:** danh sách pallet (từng dòng mã + batch) của mặt hàng xếp theo batch gần hết hạn nhất (`plBatchKey` đọc batch dạng dd/mm/yyyy, dd-mm-yy, yyyymmdd, ddmmyyyy, ddmmyy; batch không đọc được xếp sau), pallet đầu có nhãn "Lấy trước". Quét tem khác mà có pallet batch gần hơn thì app cảnh báo (vẫn cho lấy).
 - Máy chủ: `plMap`, `plInfo`, `plPutaway`, `plMove`, `plPick`. Mọi lệnh ghi có `reqId` chống ghi trùng và khóa `LockService`.
 - Tốc độ: sơ đồ kệ lấy từ cache máy chủ (`pl_map_v1`) và bản lưu trên máy (`annt_plmap_<user>`). Lệnh ghi trả sơ đồ mới trong cùng lệnh. Máy khác đang mở sơ đồ tự cập nhật trong khoảng 8 giây nhờ `plPoll`. Sửa tay sheet `Pallet` thì có thể chậm tối đa 10 phút. Xem thay đổi 27/11/2026.
 

@@ -93,7 +93,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-11-27d';
+const CODE_VERSION = '2026-11-29a';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -3759,6 +3759,8 @@ function printDone(token, id, ok, err) {
  *         R0 = khu để hàng dưới sàn, 8 dãy → "R0-03" (không có tầng, 1 dãy chứa nhiều pallet).
  * Mã tem pallet lấy từ sheet "Tem pallet" (do tính năng In tem tạo): Chưa dùng → Đang dùng → Đã đóng.
  * Mỗi ô kệ (kệ-cột-tầng) chứa 1 pallet.
+ * 1 pallet có thể chứa NHIỀU mã hàng (từ 29/11/2026): sheet "Pallet" ghi mỗi mã hàng + batch là 1 dòng, cùng Mã tem,
+ * cùng vị trí. Dòng lấy hết → "Đã lấy hết"; mọi dòng của tem lấy hết → tem "Đã đóng".
  */
 const PL_RACKS = ['R1', 'R2', 'R3', 'R4'], PL_COLS = 8, PL_LEVELS = 4, PL_FLOOR = 'R0', PL_LANES = 8;
 const SH_PL = 'Pallet', SH_PL_LOG = 'Pallet Log';
@@ -3832,11 +3834,32 @@ function plTemRow_(code) {
   const row = rows[rows.length - 1];
   return { sh: sh, row: row, status: String(sh.getRange(row, 4).getValue()) };
 }
+/** Mọi dòng (mã hàng) đang trên kệ của 1 tem → danh sách chỉ số dòng trong d.rows */
 function plFindOpen_(d, tem) {
-  const i = d.rows.findIndex(r => String(r[0]).toUpperCase() === tem && r[11] === PL_ON);
-  if (i === -1) throw new Error('Tem ' + tem + ' không có pallet nào đang trên kệ.');
-  return i;
+  const out = [];
+  d.rows.forEach((r, i) => { if (String(r[0]).toUpperCase() === tem && r[11] === PL_ON) out.push(i); });
+  if (!out.length) throw new Error('Tem ' + tem + ' không có pallet nào đang trên kệ.');
+  return out;
 }
+/** Danh sách mã hàng gửi lên khi Cất hàng: p.lines = [{ item, name, batch, qty }] (hoặc 1 mã theo kiểu cũ p.item…).
+ *  Cùng mã + cùng batch thì cộng dồn. */
+function plLines_(p) {
+  const src = Array.isArray(p.lines) && p.lines.length ? p.lines : [{ item: p.item, name: p.name, batch: p.batch, qty: p.qty }];
+  if (src.length > 50) throw new Error('Tối đa 50 mã hàng trên 1 pallet.');
+  const out = [], key = {};
+  src.forEach(x => {
+    x = x || {};
+    const item = String(x.item || '').trim(), batch = String(x.batch || '').trim(), qty = Number(x.qty);
+    if (!item) throw new Error('Chưa chọn mặt hàng.');
+    if (!(qty > 0)) throw new Error('Nhập số lượng cho mã ' + item + '.');
+    const k = item.toUpperCase() + '|' + batch.toUpperCase();
+    if (key[k]) { key[k].qty += qty; return; }
+    out.push(key[k] = { item: item, name: String(x.name || '').slice(0, 200), batch: batch, qty: qty });
+  });
+  return out;
+}
+const plSameLine_ = (r, item, batch) => String(r[1]).trim().toUpperCase() === String(item).trim().toUpperCase()
+  && String(r[3]).trim().toUpperCase() === String(batch || '').trim().toUpperCase();
 function plCheckFree_(d, loc, selfTem) {
   if (loc.rack === PL_FLOOR) return;
   const r = d.rows.find(x => x[11] === PL_ON && String(x[10]) === loc.code && String(x[0]).toUpperCase() !== selfTem);
@@ -3918,50 +3941,78 @@ function plInfo(token, tem) {
   if (!tem) throw new Error('Nhập mã tem.');
   // Chỉ đọc đúng các dòng có mã tem này (TextFinder), không đọc cả sheet Pallet / Pallet Log
   const sh = plSheet_(), pr = plFindRows_(sh, 1, tem);
-  const pallet = pr.length ? plOut_(sh.getRange(pr[pr.length - 1], 1, 1, PL_HEADERS.length).getValues()[0]) : null;
+  const all = pr.map(row => plOut_(sh.getRange(row, 1, 1, PL_HEADERS.length).getValues()[0]));
+  const open = all.filter(x => x.status === PL_ON);
+  // lines: các mã hàng đang trên kệ (pallet đã lấy hết thì trả mọi dòng để xem lại); pallet: dòng đầu, giữ cho bản giao diện cũ
+  const lines = open.length ? open : all;
+  const pallet = lines.length ? lines[0] : null;
   const t = plTemRow_(tem);
   const lg = appSheet_(SH_PL_LOG, PL_LOG_HEADERS), hist = [];
   plFindRows_(lg, 5, tem).slice(-50).forEach(row => {
     const r = lg.getRange(row, 1, 1, PL_LOG_HEADERS.length).getValues()[0];
     hist.push({ time: r[0] instanceof Date ? Utilities.formatDate(r[0], 'GMT+7', 'dd/MM/yyyy HH:mm') : String(r[0]), by: String(r[2]),
-                op: String(r[3]), from: String(r[6]), to: String(r[7]), dq: r[8], left: r[9] });
+                op: String(r[3]), item: String(r[5]), from: String(r[6]), to: String(r[7]), dq: r[8], left: r[9] });
   });
-  return { tem: tem, temStatus: t ? t.status : '', pallet: pallet, hist: hist.reverse() };
+  return { tem: tem, temStatus: t ? t.status : '', pallet: pallet, lines: lines, hist: hist.reverse() };
 }
-/** Cất hàng: dùng tem mới, ghi hàng, đặt vào vị trí. p = { tem, item, name, batch, exp, qty, rack, col, lv, reqId } */
+/** Cất hàng. p = { tem, lines: [{ item, name, batch, qty }], rack, col, lv, reqId } (vẫn nhận kiểu cũ p.item/p.batch/p.qty).
+ *  Tem mới ("Chưa dùng") → tạo pallet ở vị trí đã chọn.
+ *  Tem đang có pallet trên kệ → THÊM hàng vào pallet đó, giữ nguyên vị trí (bỏ qua vị trí gửi lên). */
 function plPutaway(token, p) {
   const u = requireUser_(token); plCanUse_(u);
   p = p || {};
   if (reqSeen_(p.reqId)) return { dup: true };
   const tem = plTem_(p.tem);
   if (!/^P-[A-Z0-9]{6}$/.test(tem)) throw new Error('Mã tem pallet không hợp lệ (dạng P-XXXXXX).');
-  const item = String(p.item || '').trim();
-  if (!item) throw new Error('Chưa chọn mặt hàng.');
-  const qty = Number(p.qty);
-  if (!(qty > 0)) throw new Error('Nhập số thùng trên pallet.');
+  const lines = plLines_(p);
   const exp = p.exp ? printDate_(p.exp, 'HSD') : '';
-  const loc = plLoc_(p.rack, p.col, p.lv);
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     if (reqSeen_(p.reqId)) return { dup: true };
     const t = plTemRow_(tem);
     if (!t) throw new Error('Tem ' + tem + ' không có trong danh sách tem đã in.');
-    if (t.status !== 'Chưa dùng') throw new Error('Tem ' + tem + ' đang ở trạng thái "' + t.status + '", không dùng cho pallet mới được. Dán tem mới.');
-    const d = plRows_();
-    plCheckFree_(d, loc, tem);
-    const now = new Date(), row = d.sh.getLastRow() + 1;
-    d.sh.getRange(row, 1, 1, PL_HEADERS.length).setValues([[tem, item, String(p.name || '').slice(0, 200), String(p.batch || '').trim(), exp,
-      qty, qty, loc.rack, loc.col, loc.lv, loc.code, PL_ON, now, u.name, now, '', '']]);
-    safe_(() => d.sh.getRange(row, 13, 1, 3).setNumberFormat('dd/MM/yyyy HH:mm:ss'));
-    t.sh.getRange(t.row, 4, 1, 2).setValues([['Đang dùng', now]]);
-    safe_(() => t.sh.getRange(t.row, 5).setNumberFormat('dd/MM/yyyy HH:mm:ss'));
-    plLog_(u, 'CAT', tem, item, '', loc.code, qty, qty, p.reqId);
+    const d = plRows_(), now = new Date();
+    let loc, add = false;
+    if (t.status === 'Chưa dùng') {
+      loc = plLoc_(p.rack, p.col, p.lv);
+      plCheckFree_(d, loc, tem);
+    } else {
+      const open = d.rows.filter(r => String(r[0]).toUpperCase() === tem && r[11] === PL_ON);
+      if (!open.length) throw new Error('Tem ' + tem + ' đang ở trạng thái "' + t.status + '", không dùng cho pallet mới được. Dán tem mới.');
+      const r0 = open[0];
+      loc = { code: String(r0[10]), rack: String(r0[7]), col: r0[8], lv: r0[9] };
+      add = true;
+    }
+    const newRows = [];
+    lines.forEach(x => {
+      // Thêm vào pallet có sẵn mà trùng mã + batch → cộng vào dòng đó
+      const i = add ? d.rows.findIndex(r => String(r[0]).toUpperCase() === tem && r[11] === PL_ON && plSameLine_(r, x.item, x.batch)) : -1;
+      if (i !== -1) {
+        const r = d.rows[i];
+        r[5] = (Number(r[5]) || 0) + x.qty; r[6] = (Number(r[6]) || 0) + x.qty; r[14] = now;
+        d.sh.getRange(i + 2, 6, 1, 2).setValues([[r[5], r[6]]]);
+        d.sh.getRange(i + 2, 15).setValue(now);
+        plLog_(u, 'THEM', tem, x.item, '', loc.code, x.qty, r[6], p.reqId);
+        return;
+      }
+      const row = [tem, x.item, x.name, x.batch, exp, x.qty, x.qty, loc.rack, loc.col, loc.lv, loc.code, PL_ON, now, u.name, now, '', ''];
+      newRows.push(row); d.rows.push(row);
+      plLog_(u, add ? 'THEM' : 'CAT', tem, x.item, '', loc.code, x.qty, x.qty, p.reqId);
+    });
+    if (newRows.length) {
+      const start = d.sh.getLastRow() + 1;
+      d.sh.getRange(start, 1, newRows.length, PL_HEADERS.length).setValues(newRows);
+      safe_(() => d.sh.getRange(start, 13, newRows.length, 3).setNumberFormat('dd/MM/yyyy HH:mm:ss'));
+    }
+    if (!add) {
+      t.sh.getRange(t.row, 4, 1, 2).setValues([['Đang dùng', now]]);
+      safe_(() => t.sh.getRange(t.row, 5).setNumberFormat('dd/MM/yyyy HH:mm:ss'));
+    }
     reqMark_(p.reqId);
-    d.rows.push([tem, item, String(p.name || '').slice(0, 200), String(p.batch || '').trim(), exp, qty, qty, loc.rack, loc.col, loc.lv, loc.code, PL_ON, now, u.name, now, '', '']);
-    return { tem: tem, loc: loc.code, map: plAfterWrite_(d.rows) };
+    return { tem: tem, loc: loc.code, added: add, n: lines.length, map: plAfterWrite_(d.rows) };
   } finally { lock.releaseLock(); }
 }
-/** Chuyển vị trí. p = { tem, rack, col, lv, reqId } */
+/** Chuyển vị trí cả pallet (mọi mã hàng trên pallet). p = { tem, rack, col, lv, reqId } */
 function plMove(token, p) {
   const u = requireUser_(token); plCanUse_(u);
   p = p || {};
@@ -3970,41 +4021,59 @@ function plMove(token, p) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     if (reqSeen_(p.reqId)) return { dup: true };
-    const d = plRows_(), i = plFindOpen_(d, tem), r = d.rows[i];
-    if (String(r[10]) === loc.code) throw new Error('Pallet đang ở ' + loc.code + ' rồi.');
+    const d = plRows_(), idx = plFindOpen_(d, tem), r0 = d.rows[idx[0]];
+    if (String(r0[10]) === loc.code) throw new Error('Pallet đang ở ' + loc.code + ' rồi.');
     plCheckFree_(d, loc, tem);
-    const from = String(r[10]), now = new Date();
-    r[7] = loc.rack; r[8] = loc.col; r[9] = loc.lv; r[10] = loc.code; r[14] = now;
-    d.sh.getRange(i + 2, 8, 1, 8).setValues([r.slice(7, 15)]);   // ghi 1 lần các cột Kệ → Cập nhật lúc
-    plLog_(u, 'CHUYEN', tem, String(r[1]), from, loc.code, '', Number(r[6]) || 0, p.reqId);
+    const from = String(r0[10]), now = new Date();
+    idx.forEach(i => {
+      const r = d.rows[i];
+      r[7] = loc.rack; r[8] = loc.col; r[9] = loc.lv; r[10] = loc.code; r[14] = now;
+      d.sh.getRange(i + 2, 8, 1, 8).setValues([r.slice(7, 15)]);   // ghi 1 lần các cột Kệ → Cập nhật lúc
+    });
+    const items = [...new Set(idx.map(i => String(d.rows[i][1])))].join(', ');
+    plLog_(u, 'CHUYEN', tem, items, from, loc.code, '', idx.reduce((s, i) => s + (Number(d.rows[i][6]) || 0), 0), p.reqId);
     reqMark_(p.reqId);
     return { tem: tem, from: from, loc: loc.code, map: plAfterWrite_(d.rows) };
   } finally { lock.releaseLock(); }
 }
-/** Lấy ra. p = { tem, qty, reqId }. Lấy hết → pallet "Đã lấy hết", tem "Đã đóng". */
+/** Lấy ra 1 mã hàng trên pallet. p = { tem, item, batch, qty, reqId }.
+ *  Pallet chỉ có 1 mã thì không cần gửi item. Lấy hết mã đó → dòng "Đã lấy hết";
+ *  mọi mã trên pallet đã lấy hết → tem "Đã đóng" (closed = true). */
 function plPick(token, p) {
   const u = requireUser_(token); plCanUse_(u);
   p = p || {};
   if (reqSeen_(p.reqId)) return { dup: true };
   const tem = plTem_(p.tem), q = Number(p.qty);
-  if (!(q > 0)) throw new Error('Nhập số thùng lấy ra.');
+  if (!(q > 0)) throw new Error('Nhập số lượng lấy ra.');
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     if (reqSeen_(p.reqId)) return { dup: true };
-    const d = plRows_(), i = plFindOpen_(d, tem), r = d.rows[i];
+    const d = plRows_(), idx = plFindOpen_(d, tem);
+    let cand = idx;
+    if (p.item != null && String(p.item).trim()) {
+      cand = idx.filter(i => String(d.rows[i][1]).trim().toUpperCase() === String(p.item).trim().toUpperCase());
+      if (!cand.length) throw new Error('Pallet ' + tem + ' không có mã ' + p.item + '.');
+      if (cand.length > 1 && p.batch != null) {
+        const c2 = cand.filter(i => plSameLine_(d.rows[i], p.item, p.batch));
+        if (c2.length) cand = c2;
+      }
+    }
+    if (cand.length > 1) throw new Error('Pallet ' + tem + ' có nhiều mã/batch. Chọn mã hàng và batch cần lấy.');
+    const i = cand[0], r = d.rows[i];
     const have = Number(r[6]) || 0;
-    if (q > have) throw new Error('Pallet chỉ còn ' + have + ' thùng.');
+    if (q > have) throw new Error('Mã ' + r[1] + ' trên pallet chỉ còn ' + have + '.');
     const left = have - q, now = new Date();
     r[6] = left; r[14] = now;
     if (left <= 0) { r[11] = PL_DONE; r[15] = now; }
     d.sh.getRange(i + 2, 7, 1, 10).setValues([r.slice(6, 16)]);   // ghi 1 lần các cột SL còn → Đóng lúc
-    if (left <= 0) {
-      safe_(() => d.sh.getRange(i + 2, 16).setNumberFormat('dd/MM/yyyy HH:mm:ss'));
+    const rest = idx.filter(j => j !== i || left > 0).length;    // số mã còn trên pallet
+    if (left <= 0) safe_(() => d.sh.getRange(i + 2, 16).setNumberFormat('dd/MM/yyyy HH:mm:ss'));
+    if (!rest) {
       const t = plTemRow_(tem);
       if (t) { t.sh.getRange(t.row, 4).setValue('Đã đóng'); t.sh.getRange(t.row, 6).setValue(now); safe_(() => t.sh.getRange(t.row, 6).setNumberFormat('dd/MM/yyyy HH:mm:ss')); }
     }
     plLog_(u, left <= 0 ? 'LAY_HET' : 'LAY', tem, String(r[1]), String(r[10]), '', -q, left, p.reqId);
     reqMark_(p.reqId);
-    return { tem: tem, left: left, loc: String(r[10]), closed: left <= 0, map: plAfterWrite_(d.rows) };
+    return { tem: tem, item: String(r[1]), left: left, loc: String(r[10]), lineDone: left <= 0, rest: rest, closed: !rest, map: plAfterWrite_(d.rows) };
   } finally { lock.releaseLock(); }
 }
