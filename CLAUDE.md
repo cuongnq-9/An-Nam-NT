@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 29/11/2026 · Phiên bản hiện tại: **giao diện 29/11/2026-a · máy chủ 2026-11-29a**
+> Cập nhật: 01/12/2026 · Phiên bản hiện tại: **giao diện 01/12/2026-a · máy chủ 2026-12-01a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -36,6 +36,13 @@ CLAUDE.md              ← tài liệu này
 - Hàm mới gọi từ giao diện phải được thêm vào `API_FUNCS` trong `Code.gs`.
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
+
+**Thay đổi ngày 01/12/2026**
+
+- **Công nợ: giao sale thu nợ cho đơn không có sale phụ trách** (giao diện `01/12/2026-a`, máy chủ `2026-12-01a`, không cần chạy `setup()`):
+  - Sheet `Cong no` thêm cột P **Sale thu nợ** (máy chủ tự thêm cột và tiêu đề ở lần đồng bộ đầu). Cột D Sale phụ trách vẫn do đồng bộ BC ghi lại như cũ.
+  - Kế toán/admin tick đơn → Gửi YC thu nợ: nếu có đơn **không có sale phụ trách**, app hiện hộp chọn sale (tài khoản vai trò sale đang hoạt động, `debtReport` trả `collectors`). `debtSetStatus(token, sos, 'ask', collector)` chỉ ghi cột P cho đơn không có sale. **Đơn đã có sale phụ trách thì không đổi được** (theo anh John). Đơn không có sale mà không chọn người thu thì máy chủ báo lỗi.
+  - Sale thấy đơn của mình **và** đơn được giao thu (`debtMine_`), nhận thông báo, xem tệp, nhắn tin như đơn của mình. Lọc theo sale, xuất Excel, tab Đơn hàng tính theo `debtSale_` (sale phụ trách, không có thì sale thu nợ). Bảng hiện nhãn "thu nợ" cạnh tên sale được giao, và "Chưa có sale" (chỉ kế toán thấy).
 
 **Thay đổi ngày 29/11/2026**
 
@@ -195,7 +202,7 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 | **BC Soan hang** | Thời gian · Username · Nhân viên · Mã đơn · Hình thức · Số ảnh · ID ảnh · Link ảnh · Vị trí CCTV · Ghi chú |
 | **CCTV** | Mã CCTV · Vị trí · Ghi chú |
 | **Hand Over** | Thời gian · Người thao tác · Giao từ (username/tên) · Giao cho (username/tên) · Mã chứng từ · Yêu cầu hoàn lại · Trạng thái · Hoàn lại lúc · Ghi chú |
-| **Cong no** (sổ theo dõi, 15 cột) | Mã đơn · Mã KH · Tên KH · Sale phụ trách · Payment term · Ngày giao · Số tiền · Nguồn số tiền · Hạn thu · Ngày nhắc · Trạng thái · Cập nhật bởi · Cập nhật lúc · Ghi chú · Đã thu |
+| **Cong no** (sổ theo dõi, 16 cột) | Mã đơn · Mã KH · Tên KH · Sale phụ trách · Payment term · Ngày giao · Số tiền · Nguồn số tiền · Hạn thu · Ngày nhắc · Trạng thái · Cập nhật bởi · Cập nhật lúc · Ghi chú · Đã thu · **Sale thu nợ** (chỉ cho đơn không có sale phụ trách) |
 | **KH Cong no** | Customer Account · Customer Name · Invoice account · Sales in charge · Payment term · Balance due (tự tính) · Cập nhật lúc/bởi |
 | **Don no phai thu** | Đơn nợ cũ trước 01/11/2026 do kế toán import: Mã đơn · Mã KH · Tên KH · Sale · Ngày giao · Số tiền · Ghi chú · Thêm lúc/bởi |
 | **So tien thuc te** | Mã đơn · Số tiền thực tế · Cập nhật bởi · Cập nhật lúc |
@@ -282,6 +289,8 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 **Hạn thu** = ngày giao + Payment term (COD, TBD, N7, N15, N20).
 
 **Trạng thái:** Chờ thu → **Yêu cầu thu nợ** (gửi thông báo cho Sale) → **Hoàn thành**, hoặc **Đã xóa khỏi danh sách**.
+
+**Đơn không có sale phụ trách** (từ 01/12/2026): khi Gửi YC thu nợ, kế toán chọn sale thu nợ (cột P). Sale đó thấy và thu đơn như đơn của mình. Đơn đã có sale phụ trách thì không đổi người thu.
 
 **Thao tác trên danh sách**
 

@@ -93,7 +93,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-11-29a';
+const CODE_VERSION = '2026-12-01a';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -2288,7 +2288,11 @@ function docsPending(token) {
  * ===================================================================== */
 const SH_DEBT_CUST = 'KH Cong no', SH_DEBT = 'Cong no', SH_DEBT_AMT = 'So tien thuc te';
 const DEBT_HEADERS = ['Mã đơn', 'Mã KH', 'Tên KH', 'Sale phụ trách', 'Payment term', 'Ngày giao', 'Số tiền', 'Nguồn số tiền',
-                      'Hạn thu', 'Ngày nhắc', 'Trạng thái', 'Cập nhật bởi', 'Cập nhật lúc', 'Ghi chú', 'Đã thu'];
+                      'Hạn thu', 'Ngày nhắc', 'Trạng thái', 'Cập nhật bởi', 'Cập nhật lúc', 'Ghi chú', 'Đã thu', 'Sale thu nợ'];
+// Cột P "Sale thu nợ": chỉ dùng cho đơn KHÔNG có Sale phụ trách – kế toán chọn sale đi thu khi Gửi YC thu nợ.
+// Đơn đã có Sale phụ trách thì luôn theo sale đó (không đổi được). Cột D vẫn do đồng bộ BC ghi lại như cũ.
+const debtSale_ = r => String(r[3] || '').trim() || String(r[15] || '').trim();          // sale phụ trách, không có thì sale thu nợ
+const debtMine_ = (u, r) => [r[3], r[15]].some(x => String(x || '').trim() && isMine_(u, x));
 // Số tiền "chính xác" = kế toán nhập (Thực tế) hoặc lấy từ DS nợ phải thu do kế toán import. Sales amount chỉ để tham khảo.
 const debtExact_ = r => r[7] === 'Thực tế' || r[7] === 'File nợ phải thu';
 // Hoàn thành = thu ít nhất đủ Số tiền; nếu khách trả dư thì giữ số Đã thu thật (Còn lại âm = trả dư)
@@ -2493,8 +2497,7 @@ function debtSync_(force) {
   if (!force && Date.now() - lastAt < DEBT_SYNC_MIN * 60000) return;
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
-    const sh = appSheet_(SH_DEBT, DEBT_HEADERS);
-    sh.getRange(1, 1, 1, DEBT_HEADERS.length).setValues([DEBT_HEADERS]);      // thêm cột "Đã thu" cho sheet cũ
+    const sh = debtSheet_();      // thêm cột "Đã thu", "Sale thu nợ" cho sheet cũ
     const last = sh.getLastRow();
     let v = last >= 2 ? sh.getRange(2, 1, last - 1, DEBT_HEADERS.length).getValues() : [];
     const open = debtOpenList_();
@@ -2584,7 +2587,7 @@ function debtSync_(force) {
       const amt = k in actual ? actual[k] : oa != null ? oa : (sales[k] || 0);
       const src = k in actual ? 'Thực tế' : oa != null ? SRC_OPEN : (sales[k] ? 'Sales amount' : '');
       return [o.so, o.acc, o.name, o.sale, term, o.date, amt, src, du.due, du.remind, DEBT_ST.WAIT, '', '',
-              [o.note, o.open && o.open.note].filter(Boolean).join(' · '), ''];
+              [o.note, o.open && o.open.note].filter(Boolean).join(' · '), '', ''];
     });
     // 4) Ghi lại toàn bộ sheet 1 lần
     const all = kept.concat(rows);
@@ -2641,7 +2644,17 @@ function debtCustomers_() {
  *  (gồm đơn nợ trước 01/11 trong DS nợ phải thu + đơn giao từ 01/11 hệ thống tự cộng dồn) */
 function debtLedger_() {
   const sh = SpreadsheetApp.openById(APP_SS_ID).getSheetByName(SH_DEBT);
-  return sh && sh.getLastRow() >= 2 ? sh.getRange(2, 1, sh.getLastRow() - 1, DEBT_HEADERS.length).getValues() : [];
+  if (!sh || sh.getLastRow() < 2) return [];
+  const w = Math.min(DEBT_HEADERS.length, sh.getMaxColumns());
+  return sh.getRange(2, 1, sh.getLastRow() - 1, w).getValues().map(r => { while (r.length < DEBT_HEADERS.length) r.push(''); return r; });
+}
+/** Sheet Cong no, bảo đảm đủ cột (thêm cột P "Sale thu nợ" cho sheet cũ) + dòng tiêu đề */
+function debtSheet_() {
+  const sh = appSheet_(SH_DEBT, DEBT_HEADERS);
+  const miss = DEBT_HEADERS.length - sh.getMaxColumns();
+  if (miss > 0) sh.insertColumnsAfter(sh.getMaxColumns(), miss);
+  sh.getRange(1, 1, 1, DEBT_HEADERS.length).setValues([DEBT_HEADERS]);
+  return sh;
 }
 const debtOpenSt_ = st => st !== DEBT_ST.DONE && st !== DEBT_ST.DEL;
 function debtBalances_(ledger) {
@@ -2835,7 +2848,7 @@ function debtView_(u, r, cust, open, today, all) {
   const st = String(r[10] || DEBT_ST.WAIT);
   if (!debtOpenSt_(st)) return null;
   if (!debtCanEdit_(u) && st !== DEBT_ST.ASK) return null;
-  if (scopeOf_(u) === 'own' && !isMine_(u, r[3])) return null;
+  if (scopeOf_(u) === 'own' && !debtMine_(u, r)) return null;
   if (debtDayOk_(r[5]) === false && !open[key_(r[0])]) return null;     // chỉ đơn từ 01/11/2026 hoặc trong DS nợ phải thu
   const ci = cust[key_(r[1])];
   const term = (ci && ci.term) || normTerm_(r[4]);
@@ -2844,7 +2857,7 @@ function debtView_(u, r, cust, open, today, all) {
   const du = dd ? dueOf_(term, dd) : { due: '', remind: '' };
   if (!all && du.remind && dayNo_(du.remind) > today) return null;         // chưa tới ngày nhắc (chế độ "Nợ đến hạn")
   const f = d => d ? Utilities.formatDate(d, 'GMT+7', 'dd/MM/yyyy') : '';
-  return { so: String(r[0]), acc: String(r[1]), name: String(r[2]), sale: String(r[3]), term: term, dno: dd ? dayNo_(dd) : 1e9, row: r.__i || 0,
+  return { so: String(r[0]), acc: String(r[1]), name: String(r[2]), sale: debtSale_(r), collector: String(r[3] || '').trim() ? '' : String(r[15] || '').trim(), term: term, dno: dd ? dayNo_(dd) : 1e9, row: r.__i || 0,
            date: f(dd), due: f(du.due), amount: num_(r[6]), src: String(r[7] || ''), status: st,
            by: String(r[11] || ''), at: r[12] instanceof Date ? Utilities.formatDate(r[12], 'GMT+7', 'dd/MM HH:mm') : String(r[12] || ''),
            overdue: du.due ? today - dayNo_(du.due) : 0, note: String(r[13] || ''),
@@ -2879,7 +2892,8 @@ function debtReport(token, opt) {
   }));
   const count = out.reduce((s, g) => s + g.items.length, 0);
   if (opt.countOnly) return { count: count };
-  return { mode: opt.mode === 'all' ? 'all' : 'due', canEdit: canEdit, canPick: !own, sales: Object.keys(sales).sort((a, b) => a.localeCompare(b, 'vi')), sale: opt.sale || '',
+  const collectors = canEdit ? [...new Set(activeUsers_().filter(x => x.role === 'sale').map(x => x.name))].sort((a, b) => a.localeCompare(b, 'vi')) : [];
+  return { mode: opt.mode === 'all' ? 'all' : 'due', canEdit: canEdit, canPick: !own, collectors: collectors, sales: Object.keys(sales).sort((a, b) => a.localeCompare(b, 'vi')), sale: opt.sale || '',
            groups: out, count: count, at: nowStr_(), start: DEBT_START_DATE, me: u.username };
 }
 
@@ -2897,17 +2911,17 @@ function debtExport(token, p) {
   debtLedger_().forEach(r => {
     const st = String(r[10] || DEBT_ST.WAIT);
     if (!canEdit && st !== DEBT_ST.ASK) return;
-    if (own && !isMine_(u, r[3])) return;
+    if (own && !debtMine_(u, r)) return;
     if (p.status === 'open' && !debtOpenSt_(st)) return;
     if (p.status === 'done' && st !== DEBT_ST.DONE) return;
     if (debtDayOk_(r[5]) === false && !open[key_(r[0])]) return;
-    if (p.sale && normName_(r[3]) !== normName_(p.sale)) return;
+    if (p.sale && normName_(debtSale_(r)) !== normName_(p.sale)) return;
     if (q && normName_(r[0] + ' ' + r[1] + ' ' + r[2]).indexOf(q) === -1) return;
     const dd = toDate_(r[5]);
     if ((from !== null || to !== null) && (!dd || (from !== null && dayNo_(dd) < from) || (to !== null && dayNo_(dd) > to))) return;
     const ci = cust[key_(r[1])], term = (ci && ci.term) || normTerm_(r[4]);
     const du = dd ? dueOf_(term, dd) : { due: '' };
-    list.push({ so: String(r[0]), acc: String(r[1]), name: String(r[2]), sale: String(r[3]), term: term, date: f(dd), due: f(du.due),
+    list.push({ so: String(r[0]), acc: String(r[1]), name: String(r[2]), sale: debtSale_(r), term: term, date: f(dd), due: f(du.due),
                 od: du.due && debtOpenSt_(st) ? Math.max(0, today - dayNo_(du.due)) : 0, amt: num_(r[6]), src: String(r[7] || ''), st: st, note: String(r[13] || '') });
   });
   if (p.by === 'customer') {
@@ -2948,9 +2962,9 @@ function debtAccess_(token, so) {
   if (!r) throw new Error('Không tìm thấy đơn ' + so + ' trong danh sách công nợ.');
   if (!debtCanEdit_(u)) {
     if (String(r[10]) !== DEBT_ST.ASK) throw new Error('Đơn này chưa được yêu cầu thu nợ.');
-    if (scopeOf_(u) === 'own' && !isMine_(u, r[3])) throw new Error('Đơn này không thuộc khách của bạn.');
+    if (scopeOf_(u) === 'own' && !debtMine_(u, r)) throw new Error('Đơn này không thuộc khách của bạn và bạn không được giao thu.');
   }
-  return { u: u, so: String(r[0]).trim(), sale: String(r[3] || '') };
+  return { u: u, so: String(r[0]).trim(), sale: debtSale_(r) };
 }
 function debtTalkAdd_(row) {
   const sh = appSheet_(SH_DEBT_TALK, DEBT_TALK_HEADERS);
@@ -3016,8 +3030,9 @@ function debtFile(token, so, id) {
   return { name: String(rec[7]), mime: b.getContentType(), data: 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()) };
 }
 
-/** Kế toán / admin: action 'done' (Hoàn thành – không nhắc nữa) | 'ask' (Yêu cầu thu nợ) | 'remove' (Xóa khỏi danh sách) | 'wait' (bỏ yêu cầu) */
-function debtSetStatus(token, sos, action) {
+/** Kế toán / admin: action 'done' (Hoàn thành – không nhắc nữa) | 'ask' (Yêu cầu thu nợ) | 'remove' (Xóa khỏi danh sách) | 'wait' (bỏ yêu cầu)
+ *  collector (khi 'ask'): tên sale đi thu, chỉ ghi cho đơn KHÔNG có Sale phụ trách (cột P). Đơn đã có sale thì giữ nguyên. */
+function debtSetStatus(token, sos, action, collector) {
   const u = requireDebtEdit_(token);
   const st = action === 'done' ? DEBT_ST.DONE : action === 'ask' ? DEBT_ST.ASK : action === 'remove' ? DEBT_ST.DEL : DEBT_ST.WAIT;
   const want = {}; (sos || []).forEach(s => { const k = key_(s); if (k) want[k] = 1; });
@@ -3025,9 +3040,15 @@ function debtSetStatus(token, sos, action) {
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   let n = 0;
   try {
-    const sh = appSheet_(SH_DEBT, DEBT_HEADERS);
-    sh.getRange(1, 1, 1, DEBT_HEADERS.length).setValues([DEBT_HEADERS]);
+    const sh = debtSheet_();
     const v = debtLedger_();
+    collector = String(collector || '').trim();
+    if (st === DEBT_ST.ASK) {        // đơn không có sale phụ trách → phải có sale thu nợ
+      if (collector && !activeUsers_().some(x => x.role === 'sale' && normName_(x.name) === normName_(collector)))
+        throw new Error('Không tìm thấy sale "' + collector + '" (tài khoản sale đang hoạt động).');
+      const noSale = v.filter(r => want[key_(r[0])] && !String(r[3] || '').trim() && !String(r[15] || '').trim() && !collector).map(r => String(r[0]));
+      if (noSale.length) throw new Error('Đơn chưa có sale phụ trách – hãy chọn sale thu nợ:\n' + noSale.slice(0, 15).join(', ') + (noSale.length > 15 ? '…' : ''));
+    }
     if (st === DEBT_ST.DONE) {        // Hoàn thành = đã thu 100% → bắt buộc có số tiền chính xác
       const bad = v.filter(r => want[key_(r[0])] && !debtExact_(r)).map(r => String(r[0]));
       if (bad.length) throw new Error('Chưa có số tiền chính xác (đang là số tham khảo) – hãy nhập Số tiền rồi bấm Lưu thay đổi trước khi Hoàn thành:\n' + bad.slice(0, 15).join(', ') + (bad.length > 15 ? '…' : ''));
@@ -3036,6 +3057,7 @@ function debtSetStatus(token, sos, action) {
     v.forEach((r, i) => {
       if (!want[key_(r[0])]) return;
       sh.getRange(i + 2, 11, 1, 3).setValues([[st, u.name, now]]);
+      if (st === DEBT_ST.ASK && collector && !String(r[3] || '').trim()) { sh.getRange(i + 2, 16).setValue(collector); r[15] = collector; }
       if (st === DEBT_ST.DONE) sh.getRange(i + 2, 15).setValue(Math.max(num_(r[6]), num_(r[14])));   // giữ số trả dư nếu có
       n++;
     });
@@ -3054,8 +3076,7 @@ function debtSaveRows(token, list) {
   if (!list.length) throw new Error('Không có thay đổi nào.');
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
-    const sh = appSheet_(SH_DEBT, DEBT_HEADERS);
-    sh.getRange(1, 1, 1, DEBT_HEADERS.length).setValues([DEBT_HEADERS]);
+    const sh = debtSheet_();
     const v = debtLedger_(), idx = {}; v.forEach((r, i) => idx[key_(r[0])] = i);
     const errors = [], plan = [];
     list.forEach(x => {
@@ -3112,16 +3133,17 @@ function debtOrders(token, p) {
     if (debtDayOk_(r[5]) === false && !open[key_(r[0])]) return;
     const ci = cust[key_(r[1])], term = (ci && ci.term) || normTerm_(r[4]);
     if (term === '000') return;
-    if (r[3]) sales[r[3]] = 1;
+    const sl = debtSale_(r);
+    if (sl) sales[sl] = 1;
     if (p.status === 'open' && st === DEBT_ST.DONE) return;
     if (p.status === 'done' && st !== DEBT_ST.DONE) return;
-    if (p.sale && normName_(r[3]) !== normName_(p.sale)) return;
+    if (p.sale && normName_(sl) !== normName_(p.sale)) return;
     if (rx && !rx(r[0], r[2], r[1])) return;
     const dd = toDate_(r[5]);
     if ((from !== null || to !== null) && (!dd || (from !== null && dayNo_(dd) < from) || (to !== null && dayNo_(dd) > to))) return;
     const total = num_(r[6]), paid = debtPaid_(r);
     rows.push({ acc: String(r[1]), name: String(r[2]), date: f(dd), dno: dd ? dayNo_(dd) : 1e9, so: String(r[0]), total: total, paid: paid, remain: total - paid,
-                status: st, exact: debtExact_(r), sale: String(r[3]), term: term, i: i });
+                status: st, exact: debtExact_(r), sale: sl, collector: String(r[3] || '').trim() ? '' : String(r[15] || '').trim(), term: term, i: i });
   });
   rows.sort((a, b) => b.dno - a.dno || b.i - a.i);
   const sum = rows.reduce((s, x) => ({ total: s.total + x.total, paid: s.paid + x.paid, remain: s.remain + x.remain }), { total: 0, paid: 0, remain: 0 });
@@ -3265,7 +3287,7 @@ function notifyAsk_(u, rows) {          // rows: dòng sheet Cong no vừa chuy�
     const users = activeUsers_(), managers = users.filter(x => x.role === 'manager').map(x => x.u);
     const by = {};
     rows.forEach(r => {
-      usersByName_(users, r[3]).concat(managers).forEach(to => {
+      usersByName_(users, debtSale_(r)).concat(managers).forEach(to => {
         if (key_(to) === key_(u.username)) return;
         (by[to] = by[to] || []).push(String(r[0]));
       });
