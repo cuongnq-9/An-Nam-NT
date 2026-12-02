@@ -984,7 +984,7 @@ table.grid tr.bad td{background:#fdecea}
       <div id="pl-t-pick" class="hidden">
         <div class="card">
           <div class="pl-step">1. Mặt hàng cần lấy</div>
-          <div class="pl-row"><input class="inp" id="pk2-q" placeholder="Mã, tên (dùng *) hoặc quét barcode" enterkeyhint="search"><button class="btn light scan-btn" id="pk2-scan"></button></div>
+          <div class="pl-row"><input class="inp" id="pk2-q" placeholder="Mã, tên, batch, tem, vị trí hoặc quét barcode" enterkeyhint="search"><button class="btn light scan-btn" id="pk2-scan"></button></div>
           <div id="pk2-sug"></div>
           <div id="pk2-list"></div>
           <div class="pl-step">2. Quét tem pallet lấy ra</div>
@@ -1396,7 +1396,7 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '02/12/2026-a';
+const APP_VER = '02/12/2026-b';
 const NEED_SERVER = '2026-12-02a';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
@@ -5592,17 +5592,40 @@ function plRenderPickList(){
       <div style="font-size:13.5px">${esc(p.tem)} · batch <b>${esc(plBatch(p) || 'không có')}</b> · còn <b>${p.qty}</b>${mix(p.tem) ? ' · <span class="muted">pallet nhiều mã</span>' : ''}</div></div>`).join('');
   box.querySelectorAll('[data-i]').forEach(d => d.onclick = () => plPkLine(list[+d.dataset.i]));
 }
+// Lấy ra: CHỈ tìm trong hàng đang trên kệ (sơ đồ PL.map), không cần danh mục Barcode.
+// Khớp mã hàng, tên (gõ nhiều chữ theo thứ tự nào cũng được, không dấu, * coi như dấu cách), batch, mã tem, vị trí.
+// Barcode quét được đổi sang mã hàng qua sheet Barcode (nếu danh mục đã tải).
+function pkShelfFind(q){
+  q = String(q || '').trim(); if (!q || !PL.map) return [];
+  const ql = q.toLowerCase(), words = norm(q).split(/[\s*]+/).filter(Boolean);
+  const codes = new Set();   // mã hàng ứng với barcode/mã gõ đúng
+  if (PL.cat) PL.cat.items.forEach(it => { if (it.i.toLowerCase() === ql || it.b.some(b => b.toLowerCase() === ql)) codes.add(it.i.toLowerCase()); });
+  const hit = new Set();   // mã hàng có ít nhất 1 dòng khớp
+  PL.map.items.forEach(x => {
+    const il = String(x.item).toLowerCase(), hay = norm([x.item, x.name, x.batch, x.tem, x.loc].join(' '));
+    if (codes.has(il) || (words.length && words.every(w => hay.includes(w)))) hit.add(x.item);
+  });
+  const g = new Map();   // gom theo mã hàng: số pallet + tổng SL của mã đó trên cả kệ
+  PL.map.items.forEach(x => {
+    if (!hit.has(x.item)) return;
+    const il = String(x.item).toLowerCase();
+    let o = g.get(x.item);
+    if (!o) g.set(x.item, o = { i: x.item, n: x.name, b: [], tems: new Set(), tot: 0, exact: codes.has(il) || il === ql });
+    if (!o.n && x.name) o.n = x.name;
+    o.tems.add(x.tem); o.tot += x.qty;
+  });
+  return [...g.values()].sort((a, b) => (b.exact - a.exact) || String(a.i).localeCompare(String(b.i)));
+}
 function pkSearch2(fromScan){
-  if (!PL.cat) { toast('Đang tải danh mục hàng…'); return; }
   const q = $('pk2-q').value.trim(); if (!q) return;
-  let list = plFindProd(q);
-  // Gợi ý thêm mã đang có trên kệ mà danh mục chưa có
-  if (PL.map) { const f = plMatcher(q), seen = new Set(list.map(p => p.i));
-    PL.map.items.forEach(p => { if (!seen.has(p.item) && f(p.item, p.name)) { seen.add(p.item); list.push({ i: p.item, n: p.name, b: [] }); } }); }
-  const onShelf = new Set(PL.map ? PL.map.items.map(p => p.item) : []);   // mỗi dòng (mã hàng) trên pallet
-  list.sort((a, b) => (onShelf.has(b.i) ? 1 : 0) - (onShelf.has(a.i) ? 1 : 0));
-  if (fromScan && list.length === 1) { $('pk2-sug').innerHTML = ''; pkPickItem(list[0]); return; }
-  plSugList('pk2-sug', list.slice(0, 30), pkPickItem);
+  if (!PL.map) { toast('Đang tải sơ đồ kệ…'); return; }
+  const list = pkShelfFind(q), box = $('pk2-sug');
+  if (fromScan && (list.length === 1 || (list.length && list[0].exact && !(list[1] && list[1].exact)))) { box.innerHTML = ''; pkPickItem(list[0]); return; }
+  if (!list.length) { box.innerHTML = '<div class="muted" style="font-size:13px;margin-top:6px">Không có hàng nào trên kệ khớp "' + esc(q) + '". Thử gõ mã hàng hoặc vài chữ trong tên.</div>'; return; }
+  const sh = list.slice(0, 50);
+  box.innerHTML = `<div class="pl-sug">${sh.map((p, i) => `<div data-i="${i}"><b>${esc(p.i)}</b> ${esc(p.n || '')}<br><span class="muted" style="font-size:12.5px">${p.tems.size} pallet · tổng SL ${p.tot}</span></div>`).join('')}</div>` +
+    (list.length > sh.length ? `<div class="muted" style="font-size:12.5px;margin-top:4px">Còn ${list.length - sh.length} mã nữa, gõ thêm chữ để thu hẹp.</div>` : '');
+  box.querySelectorAll('[data-i]').forEach(d => d.onclick = () => { box.innerHTML = ''; pkPickItem(sh[+d.dataset.i]); });
 }
 function pkPickItem(p){ PL.pk.item = p.i; PL.pk.p = null; PL.pk.g = null; $('pk2-q').value = p.i + ' ' + (p.n || ''); plRenderPickList(); plRenderPickCur(); }
 let pk2T = null;
