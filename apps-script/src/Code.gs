@@ -93,7 +93,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-01a';
+const CODE_VERSION = '2026-12-02a';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -3126,6 +3126,7 @@ function debtOrders(token, p) {
   const from = p.from ? dayNo_(new Date(p.from + 'T12:00:00+07:00')) : null, to = p.to ? dayNo_(new Date(p.to + 'T12:00:00+07:00')) : null;
   const f = d => d ? Utilities.formatDate(d, 'GMT+7', 'dd/MM/yyyy') : '';
   const rx = debtSearchRx_(p.q);
+  const talk = debtTalkStats_(u);              // ghi chú riêng: chỉ lấy ghi chú do chính người đang xem viết
   const rows = [], sales = {};
   debtLedger_().forEach((r, i) => {
     const st = String(r[10] || DEBT_ST.WAIT);
@@ -3143,7 +3144,8 @@ function debtOrders(token, p) {
     if ((from !== null || to !== null) && (!dd || (from !== null && dayNo_(dd) < from) || (to !== null && dayNo_(dd) > to))) return;
     const total = num_(r[6]), paid = debtPaid_(r);
     rows.push({ acc: String(r[1]), name: String(r[2]), date: f(dd), dno: dd ? dayNo_(dd) : 1e9, so: String(r[0]), total: total, paid: paid, remain: total - paid,
-                status: st, exact: debtExact_(r), sale: sl, collector: String(r[3] || '').trim() ? '' : String(r[15] || '').trim(), term: term, i: i });
+                status: st, exact: debtExact_(r), sale: sl, collector: String(r[3] || '').trim() ? '' : String(r[15] || '').trim(), term: term, i: i,
+                myNote: (talk[key_(r[0])] || {}).note || '' });
   });
   rows.sort((a, b) => b.dno - a.dno || b.i - a.i);
   const sum = rows.reduce((s, x) => ({ total: s.total + x.total, paid: s.paid + x.paid, remain: s.remain + x.remain }), { total: 0, paid: 0, remain: 0 });
