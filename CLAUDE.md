@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 02/12/2026 · Phiên bản hiện tại: **giao diện 02/12/2026-a · máy chủ 2026-12-02a**
+> Cập nhật: 02/12/2026 · Phiên bản hiện tại: **giao diện 02/12/2026-b · máy chủ 2026-12-02a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -39,6 +39,7 @@ CLAUDE.md              ← tài liệu này
 
 **Thay đổi ngày 02/12/2026**
 
+- **Pallet: ô tìm ở Lấy ra chỉ tìm hàng đang trên kệ** (giao diện `02/12/2026-b`, chỉ sửa giao diện, máy chủ giữ nguyên): `pkShelfFind` tìm trong `PL.map.items` theo mã hàng, tên, batch, mã tem, vị trí; gõ nhiều chữ theo thứ tự nào cũng được, không dấu, `*` coi như dấu cách. Barcode quét được đổi sang mã hàng qua danh mục Barcode (nếu đã tải). Mỗi gợi ý hiện số pallet và tổng SL. Không còn chờ danh mục Barcode mới tìm được. Cất hàng vẫn tìm theo danh mục Barcode như cũ.
 - **Công nợ: tab Đơn hàng hiện ghi chú riêng** (giao diện `02/12/2026-a`, máy chủ `2026-12-02a`, không cần chạy `setup()`): xem theo đơn có thêm cột cuối **Ghi chú riêng** (cũng có trong file Excel xuất ra). `debtOrders` trả `myNote` lấy qua `debtTalkStats_`, **chỉ ghi chú do chính người đang xem viết**, ghi chú của người khác không bao giờ gửi xuống máy. Xem theo khách hàng không có cột này.
 
 **Thay đổi ngày 01/12/2026**
@@ -362,7 +363,7 @@ In tem pallet (5.7) → tem "Chưa dùng" → CẤT HÀNG (tem + mặt hàng + b
 - **Quyền:** tính năng `pallet` cho Thủ kho và Admin (gán thêm qua Tính năng riêng).
 - **Vị trí:** kệ R1–R4, mỗi kệ 8 cột × 4 tầng. Tem dán trên kệ chỉ có Kệ-Cột (`R2-05`), nhân viên bấm chọn tầng T1–T4, tầng đã có pallet bị khóa. Mỗi ô kệ chứa **1 pallet**. R0 là khu sàn 8 dãy (`R0-01`…`R0-08`), không có tầng, mỗi dãy nhiều pallet. Bố cục nằm trong hằng `PL_RACKS`, `PL_COLS`, `PL_LEVELS`, `PL_LANES` của `Code.gs`.
 - **Tem:** chỉ nhận tem có trong sheet `Tem pallet` ở trạng thái "Chưa dùng". Tem đã dùng hoặc đã đóng không dùng lại.
-- **Tìm hàng:** quét barcode, gõ mã, hoặc gõ tên có `*` (VD `*sua*hop`), không phân biệt dấu. Danh mục lấy từ **sheet Barcode** qua `plProducts` (không lấy từ tồn kho).
+- **Tìm hàng:** quét barcode, gõ mã, hoặc gõ tên có `*` (VD `*sua*hop`), không phân biệt dấu. Danh mục lấy từ **sheet Barcode** qua `plProducts` (không lấy từ tồn kho). Riêng **Lấy ra** chỉ tìm trong hàng đang trên kệ (mã, tên, batch, tem, vị trí; nhiều chữ theo thứ tự bất kỳ), từ 02/12/2026.
 - **Nhiều mã trên 1 pallet** (từ 29/11/2026): Cất hàng nhập nhiều mã bằng nút "➕ Thêm mã khác vào pallet". Quét tem pallet đang trên kệ thì thêm hàng vào pallet đó tại chỗ. Lấy ra chọn đúng mã + batch trên pallet. Tem chỉ "Đã đóng" khi mọi mã trên pallet đã lấy hết.
 - **Batch = HSD** (từ giao diện `25/11/2026-h`): màn hình Cất hàng chỉ có ô **Batch** (không còn ô HSD), nhãn **Số lượng** (không phải số thùng). Cột `HSD` trong sheet `Pallet` để trống với pallet mới.
 - **Quét tem pallet mới** ở Cất hàng thì xóa trống mặt hàng, batch, số lượng để nhân viên nhập lại từ đầu.
