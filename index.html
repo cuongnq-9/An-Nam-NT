@@ -1396,8 +1396,8 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '01/12/2026-a';
-const NEED_SERVER = '2026-12-01a';      // phiên bản Code.gs tương ứng
+const APP_VER = '02/12/2026-a';
+const NEED_SERVER = '2026-12-02a';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
   try {
@@ -3470,8 +3470,8 @@ $('do-add').addEventListener('click', () => openGrid({ title: 'Import đơn nợ
 function dxInit(){ if (!DB.orders) loadOrders(); }
 function dxView(){
   const o = DB.orders; if (!o) return null;
-  if ($('dx-by').value !== 'customer') return { head: ['Mã KH', 'Tên KH', 'Ngày giao', 'Mã đơn hàng', 'Tổng thanh toán', 'Đã thanh toán', 'Còn lại'],
-    rows: o.rows.map(x => [x.acc, x.name, x.date, x.so, x.total, x.paid, x.remain]), num: [4, 5, 6], src: o.rows };
+  if ($('dx-by').value !== 'customer') return { head: ['Mã KH', 'Tên KH', 'Ngày giao', 'Mã đơn hàng', 'Tổng thanh toán', 'Đã thanh toán', 'Còn lại', 'Ghi chú riêng'],
+    rows: o.rows.map(x => [x.acc, x.name, x.date, x.so, x.total, x.paid, x.remain, x.myNote || '']), num: [4, 5, 6], note: 7, src: o.rows };
   const m = {};
   o.rows.forEach(x => { const k = x.acc || x.name; const g = m[k] || (m[k] = { acc: x.acc, name: x.name, n: 0, total: 0, paid: 0, remain: 0 }); g.n++; g.total += x.total; g.paid += x.paid; g.remain += x.remain; });
   const g = Object.keys(m).map(k => m[k]).sort((a, b) => b.remain - a.remain);
@@ -3490,10 +3490,13 @@ function renderOrders(){
   const v = dxView(), s = DB.orders.sum;
   $('dx-count').textContent = `${fmt(DB.orders.rows.length)} đơn` + ($('dx-by').value === 'customer' ? ` · ${fmt(v.rows.length)} khách hàng` : '');
   if (!v.rows.length) { $('dx-list').innerHTML = '<div class="empty">Không có đơn phù hợp</div>'; return; }
-  const cells = v.rows.slice(0, 1000).map((r, i) => r.map((x, j) => v.num.indexOf(j) !== -1 ? (j === r.length - 1 ? remainHtml(x, 800) : `<span style="font-weight:600">${fmt(x)}</span>`)
+  const last = v.num[v.num.length - 1];
+  const cells = v.rows.slice(0, 1000).map((r, i) => r.map((x, j) => v.num.indexOf(j) !== -1 ? (j === last ? remainHtml(x, 800) : `<span style="font-weight:600">${fmt(x)}</span>`)
+    : j === v.note ? (x ? `<span title="Chỉ mình bạn thấy" style="display:inline-block;min-width:140px;max-width:260px;white-space:normal;font-size:13px">📝 ${esc(x)}</span>` : '')
     : j === 3 && v.src ? `<b>${esc(x)}</b>${v.src[i].status === 'Hoàn thành' ? ' <span class="badge st-done">Hoàn thành</span>' : ''}` : esc(x)));
-  const pad = v.head.length - 3;
-  cells.push([`<b>TỔNG CỘNG</b>`].concat(Array(pad - 1).fill('')).concat([`<b>${fmt(s.total)}</b>`, `<b>${fmt(s.paid)}</b>`, `<b style="color:var(--red)">${fmt(s.remain)}</b>`]));
+  const tot = Array(v.head.length).fill(''); tot[0] = '<b>TỔNG CỘNG</b>';
+  [`<b>${fmt(s.total)}</b>`, `<b>${fmt(s.paid)}</b>`, `<b style="color:var(--red)">${fmt(s.remain)}</b>`].forEach((h, k) => tot[v.num[k]] = h);
+  cells.push(tot);
   $('dx-list').innerHTML = dataTable(v.head, cells, 1) + (v.rows.length > 1000 ? '<div class="muted" style="font-size:12px;margin-top:6px">Hiển thị 1.000 dòng đầu – file Excel có đầy đủ.</div>' : '');
 }
 $('dx-go').addEventListener('click', loadOrders);
@@ -3502,7 +3505,8 @@ $('dx-by').addEventListener('change', () => DB.orders && renderOrders());
 $('dx-xls').addEventListener('click', () => {
   const v = dxView(); if (!v || !v.rows.length) { toast('Hãy bấm Xem danh sách trước.'); return; }
   const s = DB.orders.sum;
-  const rows = v.rows.concat([['TỔNG CỘNG'].concat(Array(v.head.length - 4).fill('')).concat([s.total, s.paid, s.remain])]);
+  const tot = Array(v.head.length).fill(''); tot[0] = 'TỔNG CỘNG'; [s.total, s.paid, s.remain].forEach((n, k) => tot[v.num[k]] = n);
+  const rows = v.rows.concat([tot]);
   xlsDownload($('dx-by').value === 'customer' ? 'CongNo_TheoKhachHang' : 'CongNo_DonHang', v.head, rows, v.num).catch(e => toast(e.message));
 });
 

@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 01/12/2026 · Phiên bản hiện tại: **giao diện 01/12/2026-a · máy chủ 2026-12-01a**
+> Cập nhật: 02/12/2026 · Phiên bản hiện tại: **giao diện 02/12/2026-a · máy chủ 2026-12-02a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -36,6 +36,10 @@ CLAUDE.md              ← tài liệu này
 - Hàm mới gọi từ giao diện phải được thêm vào `API_FUNCS` trong `Code.gs`.
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
+
+**Thay đổi ngày 02/12/2026**
+
+- **Công nợ: tab Đơn hàng hiện ghi chú riêng** (giao diện `02/12/2026-a`, máy chủ `2026-12-02a`, không cần chạy `setup()`): xem theo đơn có thêm cột cuối **Ghi chú riêng** (cũng có trong file Excel xuất ra). `debtOrders` trả `myNote` lấy qua `debtTalkStats_`, **chỉ ghi chú do chính người đang xem viết**, ghi chú của người khác không bao giờ gửi xuống máy. Xem theo khách hàng không có cột này.
 
 **Thay đổi ngày 01/12/2026**
 
@@ -299,7 +303,7 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 - Mỗi đơn có 📎 tệp đính kèm (chụp ảnh, PDF, XML), **lời nhắn hai chiều** Kế toán ↔ Sale (Enter để gửi, 🕘 xem lịch sử) và **ghi chú riêng** chỉ người viết thấy.
 - Tìm kiếm hỗ trợ `*` thay cho chuỗi bất kỳ. Xuất Excel được.
 
-**Các tab:** Nhắc thu nợ · Khách hàng (dư nợ > 0, sửa hàng loạt, dán từ Excel) · Đơn nợ cũ · **Đơn hàng** (xem theo đơn hoặc theo khách).
+**Các tab:** Nhắc thu nợ · Khách hàng (dư nợ > 0, sửa hàng loạt, dán từ Excel) · Đơn nợ cũ · **Đơn hàng** (xem theo đơn hoặc theo khách; xem theo đơn có cột Ghi chú riêng của chính người xem).
 
 **Ngày giao:**
 
