@@ -93,7 +93,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-03a';
+const CODE_VERSION = '2026-12-03b';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -119,7 +119,7 @@ const API_FUNCS = {
   adminListUsers, adminSaveUser, adminResetPassword, adminSaveSchedule,
   getOpsMaster, kkGetState, kkSave, kkSummary, kkFinish, adminImportStock, adminCreateCampaign, adminReopenCampaign, kkClaim, kkRelease, kkBatches,
   whSaveWriteOff, pickSearch, pickConfirm, pickOrders, pickComplete, pickHistory,
-  listStaff, docsPending, adminSetPrioBy, bdHome, bdPost, bdWish, bdImage, setMyDob, getMyDob, msgInbox, msgSend, msgRead, debtReport, debtSetStatus, debtCustList, debtCustSave, debtCustDelete, debtOpenSave, debtSetAmount, debtExport, debtSaveRows, debtOrders, notifList, notifRead,
+  listStaff, docsPending, hoAck, homeRemind, adminSetPrioBy, bdHome, bdPost, bdWish, bdImage, setMyDob, getMyDob, msgInbox, msgSend, msgRead, debtReport, debtSetStatus, debtCustList, debtCustSave, debtCustDelete, debtOpenSave, debtSetAmount, debtExport, debtSaveRows, debtOrders, notifList, notifRead,
   debtThread, debtPostMsg, debtSaveNote, debtUpload, debtFile, cctvList, adminSaveCctv, bcsUpload, bcsSave, bcsSearch, bcsPhoto,
   printRequest, printList, printCancel, printNext, printDone,
   plMap, plInfo, plPutaway, plMove, plPick, plPoll, plProducts, plHistory
@@ -198,7 +198,7 @@ function setup() {
   appSheet_(SH_STOCK_KK);
   DriveApp.getFolderById(STOCK_FOLDER_ID).getName();   // xin quyền Google Drive (lưu file tồn kho)
   // Bàn giao chứng từ, Công nợ, BC Soạn hàng
-  appSheet_(SH_HANDOVER, HO_HEADERS);
+  hoSheet_();
   appSheet_(SH_DEBT_CUST, CUST_HEADERS).getRange(1, 1, 1, CUST_HEADERS.length).setValues([CUST_HEADERS]);
   appSheet_(SH_DEBT, DEBT_HEADERS);
   appSheet_(SH_DEBT_AMT, AMT_HEADERS).getRange(1, 1, 1, AMT_HEADERS.length).setValues([AMT_HEADERS]);
@@ -2203,8 +2203,52 @@ function pickHistory(token, q) {
  * ===================================================================== */
 const SH_HANDOVER = 'Hand Over';
 const HO_HEADERS = ['Thời gian', 'Người thao tác', 'Giao từ (username)', 'Giao từ', 'Giao cho (username)', 'Giao cho',
-                    'Mã chứng từ', 'Yêu cầu hoàn lại', 'Trạng thái', 'Hoàn lại lúc', 'Ghi chú'];
+                    'Mã chứng từ', 'Yêu cầu hoàn lại', 'Trạng thái', 'Hoàn lại lúc', 'Ghi chú', 'Đã nhận lúc'];
 const HO_PENDING = 'Chờ hoàn lại', HO_RETURNED = 'Đã hoàn lại', HO_NOREQ = 'Không yêu cầu';
+// Cột L "Đã nhận lúc": người nhận bấm "Đã nhận" trong app. Còn trống thì app nhắc (pop-up) mỗi lần mở.
+// Chỉ nhắc các lần bàn giao từ ngày này (bàn giao cũ hơn coi như đã nhận, để không nhắc tràn lan).
+const HO_ACK_FROM = '2026-12-01';
+/** Sheet Hand Over, bảo đảm có cột L "Đã nhận lúc" (sheet cũ chỉ có 11 cột) */
+function hoSheet_() {
+  const sh = appSheet_(SH_HANDOVER, HO_HEADERS), n = HO_HEADERS.length;
+  if (sh.getMaxColumns() < n) sh.insertColumnsAfter(sh.getMaxColumns(), n - sh.getMaxColumns());
+  const h = sh.getRange(1, n);
+  if (!String(h.getValue()).trim()) {
+    h.setValue(HO_HEADERS[n - 1]);
+    safe_(() => h.setFontWeight('bold').setBackground('#24573c').setFontColor('#ffffff'));
+  }
+  return sh;
+}
+const hoRows_ = sh => sh.getLastRow() >= 2 ? sh.getRange(2, 1, sh.getLastRow() - 1, HO_HEADERS.length).getValues() : [];
+/** Chứng từ người khác bàn giao cho tôi mà tôi chưa bấm "Đã nhận" */
+function hoUnacked_(u, v) {
+  const me = key_(u.username), from = new Date(HO_ACK_FROM + 'T00:00:00+07:00').getTime(), out = [];
+  v.forEach((r, i) => {
+    if (key_(r[4]) !== me || String(r[11] || '').trim() || String(r[8]) === HO_RETURNED) return;
+    if (!(r[0] instanceof Date) || r[0].getTime() < from) return;
+    out.push({ row: i + 2, code: String(r[6]), from: String(r[2]), fromName: String(r[3]), ret: String(r[7]) === 'Có',
+               time: Utilities.formatDate(r[0], 'GMT+7', 'dd/MM/yyyy HH:mm'), days: Math.floor((Date.now() - r[0].getTime()) / 86400000),
+               note: String(r[10] || '') });
+  });
+  return out.reverse();
+}
+/** Người nhận xác nhận "Đã nhận". list = [{ row, code }] hoặc 'all' (mọi chứng từ đang chờ xác nhận của tôi) */
+function hoAck(token, list) {
+  const u = requireUser_(token);
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const sh = hoSheet_(), v = hoRows_(sh), now = new Date();
+    const want = list === 'all' ? hoUnacked_(u, v) : (list || []);
+    let n = 0;
+    want.forEach(it => {
+      const r = v[+it.row - 2];
+      if (!r || key_(r[4]) !== key_(u.username) || key_(r[6]) !== key_(it.code) || String(r[11] || '').trim()) return;
+      const c = sh.getRange(+it.row, 12); c.setValue(now); safe_(() => c.setNumberFormat('dd/MM/yyyy HH:mm:ss'));
+      r[11] = now; n++;
+    });
+    return { acked: n, unacked: hoUnacked_(u, v) };
+  } finally { lock.releaseLock(); }
+}
 
 /** Danh sách nhân viên đang hoạt động (để chọn Giao từ / Giao cho) */
 function listStaff(token) {
@@ -2226,7 +2270,7 @@ function staffMap_() {
 }
 
 function writeHandOver_(u, list, results) {
-  const sh = appSheet_(SH_HANDOVER, HO_HEADERS);
+  const sh = hoSheet_();
   const staff = staffMap_();
   const last = sh.getLastRow();
   const v = last >= 2 ? sh.getRange(2, 1, last - 1, HO_HEADERS.length).getValues() : [];
@@ -2249,7 +2293,7 @@ function writeHandOver_(u, list, results) {
       }
     });
     rows.push([scanTime_(it.ts), u.name, from.u, from.name, to.u, to.name, String(it.code).trim(),
-               it.ret ? 'Có' : 'Không', it.ret ? HO_PENDING : HO_NOREQ, '', (returned ? 'Hoàn trả chứng từ. ' : '') + (it.note || '')]);
+               it.ret ? 'Có' : 'Không', it.ret ? HO_PENDING : HO_NOREQ, '', (returned ? 'Hoàn trả chứng từ. ' : '') + (it.note || ''), '']);
     results[it.id] = { id: it.id, result: 'Success', message: returned ? 'Đã hoàn trả cho ' + to.name : '' };
   });
   updates.forEach(i => sh.getRange(i + 2, 9, 1, 2).setValues([[v[i][8], v[i][9]]]));
@@ -2263,19 +2307,17 @@ function writeHandOver_(u, list, results) {
 /** Chứng từ chờ hoàn trả: mine = tôi đang giữ (phải trả lại), waiting = tôi đã giao, đang chờ người khác trả */
 function docsPending(token) {
   const u = requireUser_(token);
-  const sh = SpreadsheetApp.openById(APP_SS_ID).getSheetByName(SH_HANDOVER);
   const mine = [], waiting = [];
-  if (sh && sh.getLastRow() >= 2) {
-    const me = key_(u.username);
-    sh.getRange(2, 1, sh.getLastRow() - 1, HO_HEADERS.length).getValues().forEach(r => {
-      if (String(r[8]) !== HO_PENDING) return;
-      const t = r[0] instanceof Date ? Utilities.formatDate(r[0], 'GMT+7', 'dd/MM/yyyy HH:mm') : String(r[0]);
-      const days = r[0] instanceof Date ? Math.floor((Date.now() - r[0].getTime()) / 86400000) : 0;
-      if (key_(r[4]) === me) mine.push({ code: String(r[6]), from: String(r[2]), fromName: String(r[3]), time: t, days: days, note: String(r[10] || '') });
-      if (key_(r[2]) === me) waiting.push({ code: String(r[6]), to: String(r[4]), toName: String(r[5]), time: t, days: days, note: String(r[10] || '') });
-    });
-  }
-  return { mine: mine.reverse(), waiting: waiting.reverse() };
+  const sh = hoSheet_(), v = hoRows_(sh), me = key_(u.username);
+  const ackT = x => x instanceof Date ? Utilities.formatDate(x, 'GMT+7', 'dd/MM HH:mm') : String(x || '').trim();
+  v.forEach((r, i) => {
+    if (String(r[8]) !== HO_PENDING) return;
+    const t = r[0] instanceof Date ? Utilities.formatDate(r[0], 'GMT+7', 'dd/MM/yyyy HH:mm') : String(r[0]);
+    const days = r[0] instanceof Date ? Math.floor((Date.now() - r[0].getTime()) / 86400000) : 0;
+    if (key_(r[4]) === me) mine.push({ row: i + 2, code: String(r[6]), from: String(r[2]), fromName: String(r[3]), time: t, days: days, note: String(r[10] || '') });
+    if (key_(r[2]) === me) waiting.push({ code: String(r[6]), to: String(r[4]), toName: String(r[5]), time: t, days: days, note: String(r[10] || ''), ack: ackT(r[11]) });
+  });
+  return { mine: mine.reverse(), waiting: waiting.reverse(), unacked: hoUnacked_(u, v) };
 }
 
 /* =====================================================================
@@ -2895,6 +2937,27 @@ function debtReport(token, opt) {
   const collectors = canEdit ? [...new Set(activeUsers_().filter(x => x.role === 'sale').map(x => x.name))].sort((a, b) => a.localeCompare(b, 'vi')) : [];
   return { mode: opt.mode === 'all' ? 'all' : 'due', canEdit: canEdit, canPick: !own, collectors: collectors, sales: Object.keys(sales).sort((a, b) => a.localeCompare(b, 'vi')), sale: opt.sale || '',
            groups: out, count: count, at: nowStr_(), start: DEBT_START_DATE, me: u.username };
+}
+
+/** Pop-up khi mở app: đơn được yêu cầu thu nợ (của chính sale này, kể cả đơn được giao thu ở cột P)
+ *  + chứng từ được bàn giao chưa bấm "Đã nhận". Không đồng bộ BC (chỉ đọc sổ) để mở app nhanh. */
+function homeRemind(token) {
+  const u = requireUser_(token);
+  const out = { asks: [], hos: [] };
+  try { out.hos = hoUnacked_(u, hoRows_(hoSheet_())); } catch (e) {}
+  try {
+    if (hasFeature_(u, 'congno') && !debtCanEdit_(u)) {
+      const cust = debtCustomers_(), open = debtOpenList_(), today = dayNo_(new Date());
+      debtLedger_().forEach((r, i) => {
+        if (String(r[10]) !== DEBT_ST.ASK || !debtMine_(u, r)) return;
+        r.__i = i;
+        const x = debtView_(u, r, cust, open, today, true); if (!x) return;
+        out.asks.push({ so: x.so, name: x.name, due: x.due, overdue: x.overdue, remain: x.remain, by: x.by, at: x.at, collector: !!x.collector, dno: x.dno, row: x.row });
+      });
+      out.asks.sort((a, b) => b.overdue - a.overdue || b.row - a.row);
+    }
+  } catch (e) {}
+  return out;
 }
 
 /** Xuất Excel chi tiết nợ. p = { by: 'order'|'customer', status: 'open'|'all'|'done', from, to (yyyy-MM-dd), sale, q } */
