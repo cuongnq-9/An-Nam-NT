@@ -629,7 +629,15 @@ table.grid tr.bad td{background:#fdecea}
 .pl-cell{min-height:46px;border-radius:7px;border:1.5px dashed #cfd6df;background:#fafbfc;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px;cursor:default;overflow:hidden;line-height:1.15;text-align:center}
 .pl-cell.full{border-style:solid;cursor:pointer;color:#10261a}
 .pl-cell.full b{font-size:9.5px;letter-spacing:-.2px;white-space:nowrap}
-#pl-tabs button{padding:11px 4px;font-size:14px;white-space:nowrap}
+#pl-tabs button{padding:11px 3px;font-size:13.5px;white-space:nowrap}
+.plh-day{font-weight:800;font-size:13px;color:var(--muted);margin:14px 0 4px}
+.plh-ev{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.plh-ev .tm{flex:0 0 42px;color:var(--muted);font-size:12.5px;padding-top:2px}
+.plh-ev .bd{flex:1;min-width:0}
+.plh-ev .bd a{color:var(--pri);font-weight:700;text-decoration:none}
+.plh-op{display:inline-block;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:700;margin-right:4px}
+.plh-op.cat{background:var(--green-l);color:var(--green)}.plh-op.mv{background:#e3f2fd;color:#1565c0}.plh-op.out{background:var(--amber-l);color:var(--amber)}
+.plh-q{color:var(--muted);font-size:12.5px}
 .pl-cell.dim{opacity:.18}
 .pl-cell.hit{outline:3px solid var(--gold);outline-offset:1px}
 .pl-lanes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -932,7 +940,7 @@ table.grid tr.bad td{background:#fdecea}
 
     <!-- QUẢN LÝ PALLET -->
     <div class="view hidden" id="v-pallet">
-      <div class="seg" id="pl-tabs" style="margin-bottom:12px"><button data-t="map" class="on">Sơ đồ kệ</button><button data-t="put">Cất hàng</button><button data-t="move">Chuyển</button><button data-t="pick">Lấy ra</button></div>
+      <div class="seg" id="pl-tabs" style="margin-bottom:12px"><button data-t="map" class="on">Sơ đồ kệ</button><button data-t="put">Cất hàng</button><button data-t="move">Chuyển</button><button data-t="pick">Lấy ra</button><button data-t="hist">Lịch sử</button></div>
       <div class="card">
         <div class="pl-row"><input class="inp" id="pl-look" placeholder="Tra mã tem pallet (P-…)" autocapitalize="characters" enterkeyhint="search">
           <button class="btn light scan-btn" id="pl-look-scan" title="Quét tem pallet"></button></div>
@@ -978,6 +986,16 @@ table.grid tr.bad td{background:#fdecea}
           <div class="pl-step">2. Vị trí mới</div>
           <div id="mv-loc"></div>
           <button class="btn block" id="mv-go">Chuyển vị trí</button>
+        </div>
+      </div>
+      <!-- Lịch sử -->
+      <div id="pl-t-hist" class="hidden">
+        <div class="card">
+          <div class="pl-row"><input class="inp" id="ph-q" placeholder="Lọc theo mã hàng hoặc tên hàng" enterkeyhint="search"><button class="btn light scan-btn" id="ph-scan"></button></div>
+          <div id="ph-sug"></div>
+          <div id="ph-filter"></div>
+          <div id="ph-list"></div>
+          <button class="btn ghost block hidden" id="ph-more" style="margin-top:12px">Xem thêm 3 ngày trước</button>
         </div>
       </div>
       <!-- Lấy ra -->
@@ -1396,8 +1414,8 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '03/12/2026-a';
-const NEED_SERVER = '2026-12-02a';      // phiên bản Code.gs tương ứng
+const APP_VER = '03/12/2026-b';
+const NEED_SERVER = '2026-12-03a';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
   try {
@@ -5268,7 +5286,7 @@ function plCatNote(){
   const a = $('pl-cat-reload'); if (a) a.onclick = e => { e.preventDefault(); plCatRefresh(true); };
 }
 async function initPallet(){
-  [['pl-look-scan'], ['pa-tem-scan'], ['pa-scan'], ['mv-tem-scan'], ['pk2-scan'], ['pk2-tem-scan']].forEach(([id]) => $(id).innerHTML = ic('qr'));
+  [['pl-look-scan'], ['pa-tem-scan'], ['pa-scan'], ['mv-tem-scan'], ['pk2-scan'], ['pk2-tem-scan'], ['ph-scan']].forEach(([id]) => $(id).innerHTML = ic('qr'));
   if (!PL.map) { try { const m = JSON.parse(localStorage.getItem(plKey()) || 'null'); if (m && m.items) PL.map = m; } catch (e) {} }
   plTab(PL.tab);
   if (PL.map) plSetMap(PL.map, true);
@@ -5322,10 +5340,11 @@ document.addEventListener('visibilitychange', () => {
 function plTab(t){
   PL.tab = t;
   $('pl-tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-  ['map', 'put', 'move', 'pick'].forEach(x => $('pl-t-' + x).classList.toggle('hidden', x !== t));
+  ['map', 'put', 'move', 'pick', 'hist'].forEach(x => $('pl-t-' + x).classList.toggle('hidden', x !== t));
   if (t === 'put') { plRenderProd(); paRenderCur(); paRenderLines(); plRenderLoc('pa'); }
   if (t === 'move') { plRenderMvCur(); plRenderLoc('mv'); }
   if (t === 'pick') plRenderPickCur();
+  if (t === 'hist') phLoad(false);
 }
 $('pl-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) plTab(b.dataset.t); });
 
@@ -5647,6 +5666,83 @@ let pk2T = null;
 $('pk2-q').addEventListener('input', () => { clearTimeout(pk2T); pk2T = setTimeout(() => { if ($('pk2-q').value.trim().length >= 2) pkSearch2(false); else $('pk2-sug').innerHTML = ''; }, 250); });
 $('pk2-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(pk2T); pkSearch2(true); } });
 $('pk2-scan').addEventListener('click', () => plScanInto('pk2-q', 'Quét mã vạch sản phẩm', () => pkSearch2(true)));
+/* ---- Lịch sử (từ 03/12/2026) ----
+ * Mọi thao tác Cất / Thêm / Chuyển / Lấy ra trộn chung, mới nhất trước, mặc định 3 ngày gần nhất.
+ * "Xem thêm" tải tiếp 3 ngày cũ hơn (plHistory before = mốc cũ nhất đã tải). Ô tìm lọc theo đúng 1 mã hàng
+ * (khớp cả pallet nhiều mã khi Chuyển). Mỗi lần mở tab là tải lại từ bây giờ. */
+const PH_DAYS = 3;
+PL.h = { item: '', name: '', events: [], next: 0, more: false, busy: false };
+const PH_OP = { CAT: ['Cất hàng', 'cat'], THEM: ['Thêm hàng', 'cat'], CHUYEN: ['Chuyển', 'mv'], LAY: ['Lấy ra', 'out'], LAY_HET: ['Lấy hết', 'out'] };
+function phName(code){
+  if (PL.cat) { const it = PL.cat.items.find(x => x.i === code); if (it) return it.n; }
+  if (PL.map) { const x = PL.map.items.find(y => y.item === code); if (x) return x.name; }
+  return '';
+}
+async function phLoad(more){
+  const h = PL.h; if (more && h.busy) return;
+  const seq = h.seq = (h.seq || 0) + 1;   // đổi bộ lọc / mở lại tab giữa chừng → bỏ kết quả lệnh cũ
+  h.busy = true; $('ph-more').disabled = true;
+  if (!more) { h.events = []; h.next = 0; h.more = false; $('ph-filter').innerHTML = ''; $('ph-list').innerHTML = '<div class="muted" style="margin-top:10px">Đang tải lịch sử…</div>'; phMoreBtn(); }
+  else $('ph-more').textContent = 'Đang tải…';
+  try {
+    const r = await api('plHistory', { before: more ? h.next : 0, days: PH_DAYS, item: h.item });
+    if (seq !== h.seq) return;
+    h.events = h.events.concat(r.events); h.next = r.from; h.more = r.more;
+    phRender();
+  } catch (e) {
+    if (seq !== h.seq) return;
+    if (!more) $('ph-list').innerHTML = '<div class="muted" style="margin-top:10px">' + esc(e.message) + '</div>'; else toast(e.message);
+    phMoreBtn();
+  } finally { if (seq === h.seq) { h.busy = false; $('ph-more').disabled = false; } }
+}
+function phMoreBtn(){
+  const h = PL.h, b = $('ph-more');
+  b.classList.toggle('hidden', !h.more);
+  b.textContent = 'Xem thêm ' + PH_DAYS + ' ngày trước';
+}
+function phRender(){
+  const h = PL.h, dOpt = { day: '2-digit', month: '2-digit', year: 'numeric' };
+  const since = h.next ? new Date(h.next).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', ...dOpt }) : '';
+  $('ph-filter').innerHTML = (h.item ? `<div class="pl-cur" style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>Mã hàng: <b>${esc(h.item)}</b> ${esc(h.name)}</span><button class="btn ghost" id="ph-clear" style="padding:6px 10px;white-space:nowrap">✕ Bỏ lọc</button></div>` : '') +
+    `<div class="muted" style="font-size:12.5px;margin-top:8px">${h.events.length} thao tác${since ? ' từ ' + esc(since) + ' đến nay' : ''}${h.item ? '' : ' · mọi mã hàng'}</div>`;
+  if ($('ph-clear')) $('ph-clear').onclick = () => { h.item = ''; h.name = ''; $('ph-q').value = ''; $('ph-sug').innerHTML = ''; phLoad(false); };
+  let html = '', day = '';
+  h.events.forEach(e => {
+    const d = new Date(e.t), ds = d.toLocaleDateString('vi-VN', { weekday: 'long', ...dOpt });
+    if (ds !== day) { day = ds; html += `<div class="plh-day">${esc(ds.charAt(0).toUpperCase() + ds.slice(1))}</div>`; }
+    const op = PH_OP[e.op] || [e.op, 'mv'], isMv = e.op === 'CHUYEN', isOut = e.op === 'LAY' || e.op === 'LAY_HET';
+    const its = (e.items || []).map(c => `<b>${esc(c)}</b>${isMv && e.items.length > 1 ? '' : ' ' + esc(phName(c))}`).join(', ');
+    const where = isMv ? `${esc(e.from)} → <b>${esc(e.to)}</b>` : isOut ? `tại ${esc(e.from)}` : `vào <b>${esc(e.to)}</b>`;
+    const qty = isMv ? (e.left !== '' ? `pallet còn ${e.left}` : '') : isOut ? `lấy <b>${Math.abs(e.dq)}</b> · còn ${e.left}` : `+<b>${e.dq}</b>${e.op === 'THEM' && e.left !== '' ? ' · nay ' + e.left : ''}`;
+    html += `<div class="plh-ev"><div class="tm">${d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</div><div class="bd">
+      <span class="plh-op ${op[1]}">${esc(op[0])}</span><a href="#" data-phtem="${esc(e.tem)}">${esc(e.tem)}</a> · ${where}<br>
+      ${its ? its + '<br>' : ''}<span class="plh-q">${qty}${qty ? ' · ' : ''}${esc(e.by)}</span></div></div>`;
+  });
+  if (!h.events.length) html = `<div class="muted" style="margin-top:10px">Không có ${h.item ? 'biến động nào của mã ' + esc(h.item) : 'thao tác nào'} trong khoảng thời gian này.${h.more ? ' Bấm Xem thêm để xem ngày cũ hơn.' : ''}</div>`;
+  else if (!h.more) html += '<div class="muted" style="font-size:12.5px;margin-top:10px;text-align:center">Đã hết lịch sử.</div>';
+  $('ph-list').innerHTML = html;
+  phMoreBtn();
+}
+$('ph-list').addEventListener('click', e => { const a = e.target.closest('[data-phtem]'); if (a) { e.preventDefault(); plShowInfo(a.dataset.phtem); } });
+$('ph-more').addEventListener('click', () => phLoad(true));
+function phSetItem(code, name){ PL.h.item = String(code).trim().toUpperCase(); PL.h.name = name || phName(code); $('ph-q').value = ''; $('ph-sug').innerHTML = ''; phLoad(false); }
+// Ô tìm: barcode/mã đúng → lọc ngay. Gõ tên → gợi ý từ danh mục Barcode và hàng trên kệ để chọn 1 mã.
+function phSearch(fromEnter){
+  const q = $('ph-q').value.trim(), box = $('ph-sug'); if (!q) { box.innerHTML = ''; return; }
+  let list = plFindProd(q).map(x => ({ i: x.i, n: x.n }));
+  if (PL.map) pkShelfFind(q).forEach(x => { if (!list.some(y => y.i === x.i)) list.push({ i: x.i, n: x.n }); });
+  const ql = q.toLowerCase(), ex = list.filter(x => String(x.i).toLowerCase() === ql || (PL.cat && PL.cat.items.some(c => c.i === x.i && c.b.some(b => b.toLowerCase() === ql))));
+  if (fromEnter && (ex.length === 1 || list.length === 1)) { const x = ex.length === 1 ? ex[0] : list[0]; phSetItem(x.i, x.n); return; }
+  if (fromEnter && !list.length) { phSetItem(q, ''); return; }   // mã không có trong danh mục: lọc đúng chữ đã gõ
+  if (!list.length) { box.innerHTML = '<div class="muted" style="font-size:13px;margin-top:6px">Không thấy mặt hàng khớp. Gõ đúng mã hàng rồi bấm Enter để lọc.</div>'; return; }
+  const sh = list.slice(0, 30);
+  box.innerHTML = `<div class="pl-sug">${sh.map((p, i) => `<div data-i="${i}"><b>${esc(p.i)}</b> ${esc(p.n || '')}</div>`).join('')}</div>`;
+  box.querySelectorAll('[data-i]').forEach(d => d.onclick = () => phSetItem(sh[+d.dataset.i].i, sh[+d.dataset.i].n));
+}
+let phT = null;
+$('ph-q').addEventListener('input', () => { clearTimeout(phT); phT = setTimeout(() => { if ($('ph-q').value.trim().length >= 2) phSearch(false); else $('ph-sug').innerHTML = ''; }, 250); });
+$('ph-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(phT); phSearch(true); } });
+$('ph-scan').addEventListener('click', () => plScanInto('ph-q', 'Quét mã vạch sản phẩm', () => phSearch(true)));
 function plRenderPickCur(){
   const p = PL.pk.p, g = PL.pk.g, box = $('pk2-cur');
   // Pallet nhiều mã: hiện các mã trên pallet để chọn đúng mã cần lấy
