@@ -93,7 +93,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-02a';
+const CODE_VERSION = '2026-12-03a';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -122,7 +122,7 @@ const API_FUNCS = {
   listStaff, docsPending, adminSetPrioBy, bdHome, bdPost, bdWish, bdImage, setMyDob, getMyDob, msgInbox, msgSend, msgRead, debtReport, debtSetStatus, debtCustList, debtCustSave, debtCustDelete, debtOpenSave, debtSetAmount, debtExport, debtSaveRows, debtOrders, notifList, notifRead,
   debtThread, debtPostMsg, debtSaveNote, debtUpload, debtFile, cctvList, adminSaveCctv, bcsUpload, bcsSave, bcsSearch, bcsPhoto,
   printRequest, printList, printCancel, printNext, printDone,
-  plMap, plInfo, plPutaway, plMove, plPick, plPoll, plProducts
+  plMap, plInfo, plPutaway, plMove, plPick, plPoll, plProducts, plHistory
 };
 function doPost(e) {
   let out;
@@ -3978,6 +3978,38 @@ function plInfo(token, tem) {
                 op: String(r[3]), item: String(r[5]), from: String(r[6]), to: String(r[7]), dq: r[8], left: r[9] });
   });
   return { tem: tem, temStatus: t ? t.status : '', pallet: pallet, lines: lines, hist: hist.reverse() };
+}
+/** Lịch sử Cất / Thêm / Chuyển / Lấy ra của mọi pallet, mới nhất trước (không phân biệt thao tác).
+ *  p = { before (ms, mặc định bây giờ), days (mặc định 3), item (mã hàng, tùy chọn) }.
+ *  Trả các dòng Pallet Log có thời gian trong [before − days, before). "Xem thêm" gửi before = next.
+ *  Pallet Log ghi nối tiếp theo thời gian → đọc từ cuối sheet lên theo từng khối, gặp dòng cũ hơn mốc thì dừng,
+ *  không đọc cả sheet. Lọc mã hàng: khớp đúng mã, kể cả dòng Chuyển của pallet nhiều mã (cột Mã hàng gộp "A, B"). */
+function plHistory(token, p) {
+  const u = requireUser_(token); plCanUse_(u);
+  p = p || {};
+  const days = Math.min(Math.max(Number(p.days) || 3, 1), 31);
+  const before = Number(p.before) || Date.now(), from = before - days * 86400000;
+  const item = String(p.item || '').trim().toUpperCase();
+  const sh = appSheet_(SH_PL_LOG, PL_LOG_HEADERS), out = [], CH = 400, MAX = 2000;
+  let end = sh.getLastRow(), older = false;
+  while (end >= 2 && !older && out.length < MAX) {
+    const start = Math.max(2, end - CH + 1);
+    const v = sh.getRange(start, 1, end - start + 1, 10).getValues();
+    for (let i = v.length - 1; i >= 0; i--) {
+      const r = v[i], t = r[0] instanceof Date ? r[0].getTime() : 0;
+      if (!t || t >= before) continue;
+      if (t < from) { older = true; break; }
+      const its = String(r[5]).split(',').map(s => s.trim()).filter(Boolean);
+      if (item && !its.some(s => s.toUpperCase() === item)) continue;
+      out.push({ t: t, by: String(r[2] || r[1]), op: String(r[3]), tem: String(r[4]), items: its,
+                 from: String(r[6]), to: String(r[7]), dq: r[8] === '' ? '' : Number(r[8]) || 0, left: r[9] === '' ? '' : Number(r[9]) || 0 });
+      if (out.length >= MAX) break;
+    }
+    end = start - 1;
+  }
+  // more: còn dòng cũ hơn mốc (hoặc dừng vì quá nhiều dòng) → hiện nút Xem thêm
+  const cut = out.length >= MAX;
+  return { events: out, from: cut ? out[out.length - 1].t : from, more: older || cut || false, item: item };
 }
 /** Cất hàng. p = { tem, lines: [{ item, name, batch, qty }], rack, col, lv, reqId } (vẫn nhận kiểu cũ p.item/p.batch/p.qty).
  *  Tem mới ("Chưa dùng") → tạo pallet ở vị trí đã chọn.

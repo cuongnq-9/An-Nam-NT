@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 03/12/2026 · Phiên bản hiện tại: **giao diện 03/12/2026-a · máy chủ 2026-12-02a**
+> Cập nhật: 03/12/2026 · Phiên bản hiện tại: **giao diện 03/12/2026-b · máy chủ 2026-12-03a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -39,6 +39,7 @@ CLAUDE.md              ← tài liệu này
 
 **Thay đổi ngày 03/12/2026**
 
+- **Pallet: tab Lịch sử** (giao diện `03/12/2026-b`, máy chủ `2026-12-03a`, không có sheet/cột mới, không cần `setup()`): tab thứ 5 trong Quản lý pallet liệt kê mọi thao tác Cất / Thêm / Chuyển / Lấy ra trộn chung, mới nhất trước, nhóm theo ngày. Mặc định 3 ngày gần nhất, nút **Xem thêm 3 ngày trước**. Ô tìm lọc theo đúng 1 mã hàng (quét barcode, gõ mã hoặc tên rồi chọn gợi ý), khớp cả lần Chuyển của pallet nhiều mã. Bấm mã tem mở chi tiết pallet. Hàm mới `plHistory(token, {before, days, item})` đọc `Pallet Log` từ cuối sheet lên theo khối 400 dòng, gặp dòng cũ hơn mốc thì dừng (tối đa 2.000 dòng mỗi lần). Log không có cột batch nên lịch sử không hiện batch.
 - **Công nợ: sửa ghi chú riêng ngay trong tab Đơn hàng** (giao diện `03/12/2026-a`, máy chủ giữ `2026-12-02a`, không cần cập nhật máy chủ, không cần `setup()`): cột Ghi chú riêng thành ô nhập, Enter hoặc rời ô là lưu qua `debtSaveNote` (dùng chung với tab Quản lý công nợ). Ô gắn theo **mã đơn** (`data-dxnote`), không theo số dòng, nên lọc lại hay tải lại không lưu nhầm đơn. Máy chủ ghi theo đơn + username người đăng nhập, nên mỗi người chỉ sửa được ghi chú của mình.
 
 **Thay đổi ngày 02/12/2026**
@@ -179,7 +180,7 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 | `admin` | **Quản trị** | Người dùng (vai trò, tính năng riêng, phạm vi dữ liệu, ngày sinh, đặt lại mật khẩu), đợt kiểm kê, nhập tồn kho, CCTV |
 | `intem` | **In tem** | 3 loại tem: Rã đông 35×22 (3 tem/hàng), Tem pallet 50×50 (mã ngẫu nhiên → QR), Tùy chỉnh 50×50 (3 phần 50/20/30%). Xem trước, Lệnh in của tôi (đếm ngược 5 phút, Hủy) |
 | `tramin` | **Trạm in tem** | **Không có ô trên trang chủ** (từ giao diện `25/11/2026-c`), chỉ mở bằng link `<link app>#tramin` trên máy tính cạnh máy in: hỏi lệnh mỗi 5 giây, in thẳng (Chrome `--kiosk-printing`), căn khổ giấy, **Xoay trang in** 0/90/270/180° cho từng cuộn (lưu trong `annt_ts_cfg.rot`, từ `25/11/2026-d`), In thử |
-| `pallet` | **Quản lý pallet** | Sơ đồ kệ R1–R4 (8 cột × 4 tầng) và khu sàn R0 (8 dãy), tô màu theo mặt hàng (pallet nhiều mã kẻ sọc), lọc bằng `*`. 1 pallet chứa được nhiều mã hàng. Cất hàng, Chuyển vị trí, Lấy ra theo FEFO. Tra mã tem xem lịch sử |
+| `pallet` | **Quản lý pallet** | Sơ đồ kệ R1–R4 (8 cột × 4 tầng) và khu sàn R0 (8 dãy), tô màu theo mặt hàng (pallet nhiều mã kẻ sọc), lọc bằng `*`. 1 pallet chứa được nhiều mã hàng. Cất hàng, Chuyển vị trí, Lấy ra theo FEFO. Tra mã tem xem lịch sử. Tab **Lịch sử** xem mọi biến động theo thời gian, lọc theo mã hàng |
 | `settings` | **Cài đặt** | Tài khoản, đổi mật khẩu, ngày sinh của tôi, phiên bản giao diện và máy chủ, đăng xuất |
 
 ### 3.3 Hiển thị trên điện thoại
@@ -372,7 +373,8 @@ In tem pallet (5.7) → tem "Chưa dùng" → CẤT HÀNG (tem + mặt hàng + b
 - **Batch = HSD** (từ giao diện `25/11/2026-h`): màn hình Cất hàng chỉ có ô **Batch** (không còn ô HSD), nhãn **Số lượng** (không phải số thùng). Cột `HSD` trong sheet `Pallet` để trống với pallet mới.
 - **Quét tem pallet mới** ở Cất hàng thì xóa trống mặt hàng, batch, số lượng để nhân viên nhập lại từ đầu.
 - **FEFO:** danh sách pallet (từng dòng mã + batch) của mặt hàng xếp theo batch gần hết hạn nhất (`plBatchKey` đọc batch dạng dd/mm/yyyy, dd-mm-yy, yyyymmdd, ddmmyyyy, ddmmyy; batch không đọc được xếp sau), pallet đầu có nhãn "Lấy trước". Quét tem khác mà có pallet batch gần hơn thì app cảnh báo (vẫn cho lấy).
-- Máy chủ: `plMap`, `plInfo`, `plPutaway`, `plMove`, `plPick`. Mọi lệnh ghi có `reqId` chống ghi trùng và khóa `LockService`.
+- **Lịch sử** (từ 03/12/2026): tab riêng, mọi thao tác trộn theo thời gian, 3 ngày gần nhất + Xem thêm, lọc theo 1 mã hàng (`plHistory`).
+- Máy chủ: `plMap`, `plInfo`, `plPutaway`, `plMove`, `plPick`, `plHistory`. Mọi lệnh ghi có `reqId` chống ghi trùng và khóa `LockService`.
 - Tốc độ: sơ đồ kệ lấy từ cache máy chủ (`pl_map_v1`) và bản lưu trên máy (`annt_plmap_<user>`). Lệnh ghi trả sơ đồ mới trong cùng lệnh. Máy khác đang mở sơ đồ tự cập nhật trong khoảng 8 giây nhờ `plPoll`. Sửa tay sheet `Pallet` thì có thể chậm tối đa 10 phút. Xem thay đổi 27/11/2026.
 
 ## 6. Phân quyền
