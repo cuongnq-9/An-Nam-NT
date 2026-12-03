@@ -42,6 +42,7 @@ CLAUDE.md              ← tài liệu này
 - **Trạm in luôn đăng nhập, tem không còn chữ "Ân Nam Nha Trang"** (giao diện `03/12/2026-d`, máy chủ `2026-12-03c`, không có sheet/cột mới, không cần `setup()`):
   - Tài khoản vai trò `tramin` có phiên **365 ngày** (`STATION_SESSION_DAYS`, `sessHours_`), tự gia hạn mỗi lần trạm hỏi lệnh. Người dùng thường vẫn 8 giờ. An toàn vì tài khoản trạm chỉ gọi được `STATION_FUNCS`. Muốn đăng xuất máy trạm từ xa: đổi Trạng thái tài khoản trong sheet User sang ngừng hoạt động (có hiệu lực trong 5 phút).
   - `tsPrint` để trống tiêu đề trang (iframe và trang chính) lúc in, vì Chrome bật "Đầu trang và chân trang" sẽ in tên trang "Ân Nam Nha Trang" lên tem. Cách triệt để: trên máy trạm tắt "Đầu trang và chân trang" trong hộp thoại in của Chrome (cùng hồ sơ `C:\TramIn`), Chrome kiosk dùng lại thiết lập in lần trước.
+  - Tem rã đông in **4 dòng**: "Ngày rã đông:" / ngày (đậm, to) / "HSD sau rã đông:" / ngày (theo anh John).
 
 - **Pop-up Yêu cầu thu nợ và Bàn giao chứng từ khi mở app** (giao diện `03/12/2026-c`, máy chủ `2026-12-03b`, sheet `Hand Over` thêm cột L **Đã nhận lúc**, máy chủ tự thêm cột ở lần gọi đầu, không bắt buộc chạy `setup()`):
   - Thứ tự pop-up ở trang chủ: sinh nhật → lời nhắn → yêu cầu thu nợ → bàn giao chứng từ (`runPopups`, `HOME_POPS`). Mỗi pop-up hiện 1 lần mỗi lần mở app (sessionStorage `annt_askpop_<user>`, `annt_hopop_<user>`), có nút **Để sau** và **Chi tiết**.

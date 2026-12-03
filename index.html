@@ -4998,8 +4998,10 @@ const PT_LABEL_CSS = `.lb{box-sizing:border-box;overflow:hidden;background:#fff;
 .lb-pal{width:50mm;height:50mm;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.5mm}
 .lb-pal svg{width:37mm;height:37mm;display:block}
 .lb-pal .cd{font-weight:900;font-size:6mm;letter-spacing:.4mm;margin-top:.6mm;white-space:nowrap}
-.lb-thaw{width:35mm;height:22mm;display:flex;flex-direction:column;justify-content:center;gap:1.8mm;padding:0 1.5mm}
+.lb-thaw{width:35mm;height:22mm;display:flex;flex-direction:column;justify-content:center;padding:0 1.5mm}
 .lb-thaw div{white-space:nowrap;line-height:1.15;overflow:hidden}
+.lb-thaw .v{font-weight:900}
+.lb-thaw .k2{margin-top:1.2mm}
 .lb-cus{width:50mm;height:50mm;display:grid;grid-template-rows:50% 20% 30%;padding:2mm}
 .lb-cus>div{display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;line-height:1.15;min-width:0;min-height:0;overflow-wrap:anywhere}
 .lb-cus .p1{font-weight:700;white-space:pre-line}
@@ -5030,7 +5032,8 @@ function ptQrSvg(text){
 /** HTML 1 tem. kind: thaw | pal | cus ; d: { code } | { d1, d2 } (dd/mm/yyyy) | { c1, c2, c3 } */
 function ptLabel(kind, d){
   if (kind === 'pal') return `<div class="lb lb-pal">${ptQrSvg(d.code)}<div class="cd">${esc(d.code)}</div></div>`;
-  if (kind === 'thaw') return `<div class="lb lb-thaw"><div class="ptfit" data-max="3.3">Ngày rã đông: <b>${esc(d.d1)}</b></div><div class="ptfit" data-max="3.3">HSD sau rã đông: <b>${esc(d.d2)}</b></div></div>`;
+  // Tem rã đông 4 dòng: nhãn / ngày / nhãn / ngày (theo anh John 03/12/2026)
+  if (kind === 'thaw') return `<div class="lb lb-thaw"><div class="ptfit" data-max="2.8">Ngày rã đông:</div><div class="v ptfit" data-max="3.9">${esc(d.d1)}</div><div class="k2 ptfit" data-max="2.8">HSD sau rã đông:</div><div class="v ptfit" data-max="3.9">${esc(d.d2)}</div></div>`;
   return `<div class="lb lb-cus"><div class="p1 ptfit" data-max="6.2">${esc(d.c1)}</div><div class="p2 ptfit" data-max="3.8">${esc(d.c2)}</div><div class="p3 ptfit" data-max="15">${esc(d.c3)}</div></div>`;
 }
 /** Co chữ cho vừa ô (đơn vị data-max: mm) */
