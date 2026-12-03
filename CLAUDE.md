@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 03/12/2026 · Phiên bản hiện tại: **giao diện 03/12/2026-b · máy chủ 2026-12-03a**
+> Cập nhật: 03/12/2026 · Phiên bản hiện tại: **giao diện 03/12/2026-c · máy chủ 2026-12-03b**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -39,6 +39,11 @@ CLAUDE.md              ← tài liệu này
 
 **Thay đổi ngày 03/12/2026**
 
+- **Pop-up Yêu cầu thu nợ và Bàn giao chứng từ khi mở app** (giao diện `03/12/2026-c`, máy chủ `2026-12-03b`, sheet `Hand Over` thêm cột L **Đã nhận lúc**, máy chủ tự thêm cột ở lần gọi đầu, không bắt buộc chạy `setup()`):
+  - Thứ tự pop-up ở trang chủ: sinh nhật → lời nhắn → yêu cầu thu nợ → bàn giao chứng từ (`runPopups`, `HOME_POPS`). Mỗi pop-up hiện 1 lần mỗi lần mở app (sessionStorage `annt_askpop_<user>`, `annt_hopop_<user>`), có nút **Để sau** và **Chi tiết**.
+  - Hàm mới `homeRemind(token)` (gọi song song với `bdHome`): `asks` = đơn trạng thái "Yêu cầu thu nợ" của chính sale (`debtMine_`, gồm cả đơn được giao ở cột P Sale thu nợ), chỉ người có tính năng Công nợ và không phải kế toán/admin; `hos` = chứng từ giao cho mình chưa bấm Đã nhận. Chỉ đọc sổ, không đồng bộ BC.
+  - Thu nợ: Chi tiết mở Công nợ chế độ Tất cả; bấm 1 đơn trong pop-up thì lọc đúng đơn đó. Pop-up còn nhắc đến khi đơn Hoàn thành.
+  - Bàn giao: Chi tiết mở **Chứng từ chờ hoàn trả**, khung mới "Chứng từ mới bàn giao cho tôi – chờ xác nhận" có nút **Đã nhận** từng chứng từ và **Đã nhận tất cả** (`hoAck(token, [{row, code}] | 'all')`, ghi cột L). Chưa bấm thì lần mở app sau nhắc lại. Chỉ nhắc bàn giao từ `HO_ACK_FROM` = 01/12/2026, bỏ qua dòng "Đã hoàn lại". Người giao thấy cột "Người nhận" (✔ Đã nhận lúc …) ở khung chứng từ đã giao. Số trên ô Chứng từ = đang giữ + chưa xác nhận.
 - **Pallet: tab Lịch sử** (giao diện `03/12/2026-b`, máy chủ `2026-12-03a`, không có sheet/cột mới, không cần `setup()`): tab thứ 5 trong Quản lý pallet liệt kê mọi thao tác Cất / Thêm / Chuyển / Lấy ra trộn chung, mới nhất trước, nhóm theo ngày. Mặc định 3 ngày gần nhất, nút **Xem thêm 3 ngày trước**. Ô tìm lọc theo đúng 1 mã hàng (quét barcode, gõ mã hoặc tên rồi chọn gợi ý), khớp cả lần Chuyển của pallet nhiều mã. Bấm mã tem mở chi tiết pallet. Hàm mới `plHistory(token, {before, days, item})` đọc `Pallet Log` từ cuối sheet lên theo khối 400 dòng, gặp dòng cũ hơn mốc thì dừng (tối đa 2.000 dòng mỗi lần). Log không có cột batch nên lịch sử không hiện batch.
 - **Công nợ: sửa ghi chú riêng ngay trong tab Đơn hàng** (giao diện `03/12/2026-a`, máy chủ giữ `2026-12-02a`, không cần cập nhật máy chủ, không cần `setup()`): cột Ghi chú riêng thành ô nhập, Enter hoặc rời ô là lưu qua `debtSaveNote` (dùng chung với tab Quản lý công nợ). Ô gắn theo **mã đơn** (`data-dxnote`), không theo số dòng, nên lọc lại hay tải lại không lưu nhầm đơn. Máy chủ ghi theo đơn + username người đăng nhập, nên mỗi người chỉ sửa được ghi chú của mình.
 
@@ -211,7 +216,7 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 | **TFO / Order / Lich su soan hang** | Soạn hàng: Khách hàng · Item · Product · Batch · SL đặt · Đã soạn · Còn lại. Lịch sử thao tác soạn |
 | **BC Soan hang** | Thời gian · Username · Nhân viên · Mã đơn · Hình thức · Số ảnh · ID ảnh · Link ảnh · Vị trí CCTV · Ghi chú |
 | **CCTV** | Mã CCTV · Vị trí · Ghi chú |
-| **Hand Over** | Thời gian · Người thao tác · Giao từ (username/tên) · Giao cho (username/tên) · Mã chứng từ · Yêu cầu hoàn lại · Trạng thái · Hoàn lại lúc · Ghi chú |
+| **Hand Over** | Thời gian · Người thao tác · Giao từ (username/tên) · Giao cho (username/tên) · Mã chứng từ · Yêu cầu hoàn lại · Trạng thái · Hoàn lại lúc · Ghi chú · **Đã nhận lúc** (cột L, người nhận bấm Đã nhận) |
 | **Cong no** (sổ theo dõi, 16 cột) | Mã đơn · Mã KH · Tên KH · Sale phụ trách · Payment term · Ngày giao · Số tiền · Nguồn số tiền · Hạn thu · Ngày nhắc · Trạng thái · Cập nhật bởi · Cập nhật lúc · Ghi chú · Đã thu · **Sale thu nợ** (chỉ cho đơn không có sale phụ trách) |
 | **KH Cong no** | Customer Account · Customer Name · Invoice account · Sales in charge · Payment term · Balance due (tự tính) · Cập nhật lúc/bởi |
 | **Don no phai thu** | Đơn nợ cũ trước 01/11/2026 do kế toán import: Mã đơn · Mã KH · Tên KH · Sale · Ngày giao · Số tiền · Ghi chú · Thêm lúc/bởi |
@@ -334,7 +339,7 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 - Người có sinh nhật nhận thông báo 🎂 khi có lời chúc mới.
 - Không hiện danh sách sinh nhật sắp tới.
 
-**Thứ tự popup khi mở app:** sinh nhật trước, lời nhắn sau.
+**Thứ tự popup khi mở app:** sinh nhật → lời nhắn → yêu cầu thu nợ (sale có đơn đang Yêu cầu thu nợ) → bàn giao chứng từ (chưa bấm Đã nhận, nhắc lại mỗi lần mở app).
 
 ### 5.6 Đơn hàng Tết
 
