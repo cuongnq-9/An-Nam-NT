@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 03/12/2026 · Phiên bản hiện tại: **giao diện 03/12/2026-c · máy chủ 2026-12-03b**
+> Cập nhật: 03/12/2026 · Phiên bản hiện tại: **giao diện 03/12/2026-c · máy chủ 2026-12-03c**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -39,6 +39,7 @@ CLAUDE.md              ← tài liệu này
 
 **Thay đổi ngày 03/12/2026**
 
+- **Sửa lỗi "Bạn không thể đặt định dạng số của các ô trong một cột đã nhập" khi lưu user** (máy chủ `2026-12-03c`, giao diện giữ nguyên): sheet User ở dạng Bảng có cột định kiểu, Sheets tự đổi định dạng khi ghi ngày (`new Date()`, ngày sinh `25/12`) nên báo lỗi. Mọi lệnh ghi sheet User (`adminSaveUser`, `adminResetPassword`, `changePassword`, `setDob_`) đi qua `userWrite_`: gặp lỗi đó thì ghi lại dạng văn bản (`'...`), vẫn lỗi thì ghi từng ô và báo đúng ô cần sửa loại cột.
 - **Pop-up Yêu cầu thu nợ và Bàn giao chứng từ khi mở app** (giao diện `03/12/2026-c`, máy chủ `2026-12-03b`, sheet `Hand Over` thêm cột L **Đã nhận lúc**, máy chủ tự thêm cột ở lần gọi đầu, không bắt buộc chạy `setup()`):
   - Thứ tự pop-up ở trang chủ: sinh nhật → lời nhắn → yêu cầu thu nợ → bàn giao chứng từ (`runPopups`, `HOME_POPS`). Mỗi pop-up hiện 1 lần mỗi lần mở app (sessionStorage `annt_askpop_<user>`, `annt_hopop_<user>`), có nút **Để sau** và **Chi tiết**.
   - Hàm mới `homeRemind(token)` (gọi song song với `bdHome`): `asks` = đơn trạng thái "Yêu cầu thu nợ" của chính sale (`debtMine_`, gồm cả đơn được giao ở cột P Sale thu nợ), chỉ người có tính năng Công nợ và không phải kế toán/admin; `hos` = chứng từ giao cho mình chưa bấm Đã nhận. Chỉ đọc sổ, không đồng bộ BC.

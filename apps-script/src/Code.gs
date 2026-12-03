@@ -93,7 +93,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-03b';
+const CODE_VERSION = '2026-12-03c';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -314,8 +314,8 @@ function changePassword(token, oldPw, newPw) {
     if (!rec || !checkPassword_(rec, oldPw)) throw new Error('Mật khẩu hiện tại không đúng.');
     const salt = Utilities.getUuid().replace(/-/g, '');
     const sh = getUserSheet_();
-    sh.getRange(rec.row, 5, 1, 2).setValues([[hash_(newPw, salt), salt]]);
-    sh.getRange(rec.row, 8).setValue(new Date());
+    userWrite_(sh.getRange(rec.row, 5, 1, 2), [[hash_(newPw, salt), salt]]);
+    userWrite_(sh.getRange(rec.row, 8), [[new Date()]]);
   } finally {
     lock.releaseLock();
   }
@@ -599,13 +599,13 @@ function adminSaveUser(token, d, isNew) {
       const row = sh.getLastRow() + 1;
       safe_(() => sh.getRange(row, 1, 1, 1).setNumberFormat('@'));
       safe_(() => sh.getRange(row, 5, 1, 2).setNumberFormat('@'));
-      sh.getRange(row, 1, 1, 10).setValues([[username, ROLE_SHEET_VALUE[role], name, String(d.email || '').trim(),
+      userWrite_(sh.getRange(row, 1, 1, 10), [[username, ROLE_SHEET_VALUE[role], name, String(d.email || '').trim(),
                                             pw, '', status, '', features, scope]]);
     } else {
       if (!rec) throw new Error('Không tìm thấy user ' + username);
-      sh.getRange(rec.row, 2, 1, 3).setValues([[ROLE_SHEET_VALUE[role], name, String(d.email || '').trim()]]);
-      sh.getRange(rec.row, 7).setValue(status);
-      sh.getRange(rec.row, 9, 1, 2).setValues([[features, scope]]);
+      userWrite_(sh.getRange(rec.row, 2, 1, 3), [[ROLE_SHEET_VALUE[role], name, String(d.email || '').trim()]]);
+      userWrite_(sh.getRange(rec.row, 7), [[status]]);
+      userWrite_(sh.getRange(rec.row, 9, 1, 2), [[features, scope]]);
     }
     if (d.dob !== undefined) setDob_(username, d.dob);    // ngày sinh (cột "Ngày sinh" sheet User)
   } finally {
@@ -626,7 +626,7 @@ function adminResetPassword(token, username, pw) {
     if (!rec) throw new Error('Không tìm thấy user.');
     const sh = getUserSheet_();
     safe_(() => sh.getRange(rec.row, 5, 1, 2).setNumberFormat('@'));
-    sh.getRange(rec.row, 5, 1, 2).setValues([[pw, '']]);
+    userWrite_(sh.getRange(rec.row, 5, 1, 2), [[pw, '']]);
   } finally {
     lock.releaseLock();
   }
@@ -1533,6 +1533,30 @@ function newSheet_(ss, name) {
 }
 
 function safe_(fn) { try { fn(); } catch (e) { console.log('Bỏ qua định dạng: ' + e.message); } }
+
+/* Ghi vào sheet User an toàn khi sheet là "Bảng" có cột định kiểu.
+   Sheets tự đổi định dạng số khi ghi ngày (new Date(), "25/12") hoặc chuỗi giống số, mà cột định kiểu thì cấm đổi
+   → lỗi "Bạn không thể đặt định dạng số của các ô trong một cột đã nhập". Gặp lỗi đó thì ghi lại dạng văn bản ('...). */
+const TYPED_COL_ERR_ = /định dạng số|cột đã nhập|number format|typed column/i;
+function userText_(v) {
+  if (v === '' || v === null || v === undefined) return '';
+  if (v instanceof Date) v = Utilities.formatDate(v, 'GMT+7', 'dd/MM/yyyy HH:mm:ss');
+  return "'" + String(v);
+}
+function userWrite_(range, values) {
+  try { range.setValues(values); return; }
+  catch (e) { if (!TYPED_COL_ERR_.test(e.message)) throw e; console.log('Sheet User: ghi lại dạng văn bản – ' + e.message); }
+  try { range.setValues(values.map(r => r.map(userText_))); return; }
+  catch (e) { if (!TYPED_COL_ERR_.test(e.message)) throw e; }
+  // Vẫn lỗi: ghi từng ô để ô nào được thì ghi, báo rõ ô không ghi được
+  const bad = [];
+  values.forEach((r, i) => r.forEach((v, j) => {
+    const c = range.getCell(i + 1, j + 1);
+    try { c.setValue(v); } catch (e1) { try { c.setValue(userText_(v)); } catch (e2) { bad.push(c.getA1Notation()); } }
+  }));
+  if (bad.length) throw new Error('Sheet User (dạng Bảng) không cho ghi ô ' + bad.join(', ') +
+    '. Mở sheet User, bấm mũi tên ở tiêu đề cột đó → Chỉnh sửa loại cột → chọn "Văn bản" hoặc bỏ loại cột.');
+}
 
 function requireFeature_(token, f) {
   const u = requireUser_(token);
@@ -3447,7 +3471,7 @@ function dobCol_(sh, create) {
     const n = sh.getLastRow();
     if (n >= 2) {
       const us = sh.getRange(2, 1, n - 1, 1).getValues();
-      sh.getRange(2, col, n - 1, 1).setValues(us.map(r => [m[key_(r[0])] || '']));
+      userWrite_(sh.getRange(2, col, n - 1, 1), us.map(r => [m[key_(r[0])] || '']));
     }
     safe_(() => ss.deleteSheet(old));
   }
@@ -3468,7 +3492,7 @@ function setDob_(username, dob) {
   const i = v.findIndex(r => key_(r[0]) === key_(username));
   if (i === -1) throw new Error('Không tìm thấy người dùng ' + username + '.');
   safe_(() => sh.getRange(i + 2, col).setNumberFormat('@'));
-  sh.getRange(i + 2, col).setValue(d);
+  userWrite_(sh.getRange(i + 2, col), [[d]]);
   return d;
 }
 /** Mỗi người tự cập nhật ngày sinh của mình (Cài đặt) */
