@@ -1396,7 +1396,7 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '02/12/2026-b';
+const APP_VER = '03/12/2026-a';
 const NEED_SERVER = '2026-12-02a';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
@@ -3492,13 +3492,28 @@ function renderOrders(){
   if (!v.rows.length) { $('dx-list').innerHTML = '<div class="empty">Không có đơn phù hợp</div>'; return; }
   const last = v.num[v.num.length - 1];
   const cells = v.rows.slice(0, 1000).map((r, i) => r.map((x, j) => v.num.indexOf(j) !== -1 ? (j === last ? remainHtml(x, 800) : `<span style="font-weight:600">${fmt(x)}</span>`)
-    : j === v.note ? (x ? `<span title="Chỉ mình bạn thấy" style="display:inline-block;min-width:140px;max-width:260px;white-space:normal;font-size:13px">📝 ${esc(x)}</span>` : '')
+    : j === v.note ? `<div class="inl-cell"><input class="inl-in" data-dxnote="${esc(v.src[i].so)}" value="${esc(x)}" placeholder="Ghi chú riêng" title="Chỉ mình bạn thấy · Enter hoặc rời ô để lưu" enterkeyhint="done"><div class="muted inl-st"></div></div>`
     : j === 3 && v.src ? `<b>${esc(x)}</b>${v.src[i].status === 'Hoàn thành' ? ' <span class="badge st-done">Hoàn thành</span>' : ''}` : esc(x)));
   const tot = Array(v.head.length).fill(''); tot[0] = '<b>TỔNG CỘNG</b>';
   [`<b>${fmt(s.total)}</b>`, `<b>${fmt(s.paid)}</b>`, `<b style="color:var(--red)">${fmt(s.remain)}</b>`].forEach((h, k) => tot[v.num[k]] = h);
   cells.push(tot);
   $('dx-list').innerHTML = dataTable(v.head, cells, 1) + (v.rows.length > 1000 ? '<div class="muted" style="font-size:12px;margin-top:6px">Hiển thị 1.000 dòng đầu – file Excel có đầy đủ.</div>' : '');
 }
+// ghi chú riêng trong tab Đơn hàng: lưu theo mã đơn (không theo số dòng), máy chủ chỉ ghi ghi chú của chính người đang đăng nhập
+$('dx-list').addEventListener('change', async e => {
+  const so = e.target.dataset.dxnote; if (so == null || !DB.orders) return;
+  const find = () => DB.orders && DB.orders.rows.find(r => r.so === so);
+  const x = find(), v = e.target.value.trim(), st = e.target.parentNode.querySelector('.inl-st');
+  if (!x || v === (x.myNote || '')) return;
+  st.textContent = 'Đang lưu...';
+  try {
+    const r = await api('debtSaveNote', so, v);
+    const y = find(); if (y) y.myNote = r.note;
+    if (DB.data) DB.data.groups.forEach(g => g.items.forEach(z => { if (z.so === so) z.myNote = r.note; }));   // đồng bộ với tab Quản lý công nợ
+    st.textContent = '✔ Đã lưu'; setTimeout(() => { if (st.isConnected) st.textContent = ''; }, 2000);
+  } catch (err) { st.textContent = '✖ ' + err.message; }
+});
+$('dx-list').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.dxnote != null) e.target.blur(); });
 $('dx-go').addEventListener('click', loadOrders);
 $('dx-q').addEventListener('keydown', e => { if (e.key === 'Enter') loadOrders(); });
 $('dx-by').addEventListener('change', () => DB.orders && renderOrders());
