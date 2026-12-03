@@ -20,6 +20,7 @@ const DATA_SS_ID  = cfg_('DATA_SS_ID'); // file dữ liệu BC Giao hang / BCGH 
 const CS_EMAIL    = 'cs.nhatrang@annam-group.com';
 const VAT_RATE    = 0.08;
 const SESSION_HOURS = 8;           // phiên đăng nhập giữ 8 giờ kể từ lần thao tác cuối
+const STATION_SESSION_DAYS = 365;  // tài khoản Trạm in (vai trò tramin): phiên giữ 365 ngày, tự gia hạn khi trạm còn hỏi lệnh in → máy mở là in được
 const HASH_ROUNDS = 500;
 
 // Biểu tượng tab trình duyệt khi mở bằng link Apps Script (tùy chọn).
@@ -93,7 +94,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-03b';
+const CODE_VERSION = '2026-12-03c';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -278,8 +279,10 @@ function logout(token) {
 }
 
 /* ---- lưu phiên (PropertiesService, không giới hạn 6 giờ như CacheService) ---- */
+/* Thời hạn phiên (giờ): Trạm in giữ rất lâu vì chỉ gọi được các hàm in (stationGuard_). Muốn đăng xuất máy trạm: đổi Trạng thái tài khoản sang ngừng hoạt động. */
+function sessHours_(u) { return normRole_(u && u.role) === 'tramin' ? STATION_SESSION_DAYS * 24 : SESSION_HOURS; }
 function putSession_(token, user) {
-  const data = { u: user, exp: Date.now() + SESSION_HOURS * 3600000 };
+  const data = { u: user, exp: Date.now() + sessHours_(user) * 3600000 };
   PropertiesService.getScriptProperties().setProperty('sess_' + token, JSON.stringify(data));
 }
 function readSession_(token) {
@@ -337,7 +340,7 @@ function requireUser_(token, allowMustChange) {
     const mc = u.mustChange && !rec.salt;
     u = sessionFromRec_(rec); u.mustChange = mc || !rec.salt;
     putSession_(token, u);
-  } else if (s.exp - Date.now() < (SESSION_HOURS - 0.5) * 3600000) {
+  } else if (s.exp - Date.now() < (sessHours_(u) - 0.5) * 3600000) {
     putSession_(token, u);   // gia hạn phiên
   }
   if (u.mustChange && !allowMustChange) throw new Error('MUST_CHANGE_PASSWORD');

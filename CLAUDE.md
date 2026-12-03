@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 03/12/2026 · Phiên bản hiện tại: **giao diện 03/12/2026-c · máy chủ 2026-12-03b**
+> Cập nhật: 03/12/2026 · Phiên bản hiện tại: **giao diện 03/12/2026-d · máy chủ 2026-12-03c**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -38,6 +38,10 @@ CLAUDE.md              ← tài liệu này
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
 
 **Thay đổi ngày 03/12/2026**
+
+- **Trạm in luôn đăng nhập, tem không còn chữ "Ân Nam Nha Trang"** (giao diện `03/12/2026-d`, máy chủ `2026-12-03c`, không có sheet/cột mới, không cần `setup()`):
+  - Tài khoản vai trò `tramin` có phiên **365 ngày** (`STATION_SESSION_DAYS`, `sessHours_`), tự gia hạn mỗi lần trạm hỏi lệnh. Người dùng thường vẫn 8 giờ. An toàn vì tài khoản trạm chỉ gọi được `STATION_FUNCS`. Muốn đăng xuất máy trạm từ xa: đổi Trạng thái tài khoản trong sheet User sang ngừng hoạt động (có hiệu lực trong 5 phút).
+  - `tsPrint` để trống tiêu đề trang (iframe và trang chính) lúc in, vì Chrome bật "Đầu trang và chân trang" sẽ in tên trang "Ân Nam Nha Trang" lên tem. Cách triệt để: trên máy trạm tắt "Đầu trang và chân trang" trong hộp thoại in của Chrome (cùng hồ sơ `C:\TramIn`), Chrome kiosk dùng lại thiết lập in lần trước.
 
 - **Pop-up Yêu cầu thu nợ và Bàn giao chứng từ khi mở app** (giao diện `03/12/2026-c`, máy chủ `2026-12-03b`, sheet `Hand Over` thêm cột L **Đã nhận lúc**, máy chủ tự thêm cột ở lần gọi đầu, không bắt buộc chạy `setup()`):
   - Thứ tự pop-up ở trang chủ: sinh nhật → lời nhắn → yêu cầu thu nợ → bàn giao chứng từ (`runPopups`, `HOME_POPS`). Mỗi pop-up hiện 1 lần mỗi lần mở app (sessionStorage `annt_askpop_<user>`, `annt_hopop_<user>`), có nút **Để sau** và **Chi tiết**.
@@ -134,7 +138,7 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 
 **Thông số chính trong Code.gs**
 
-- `SESSION_HOURS = 8`: phiên đăng nhập giữ 8 giờ kể từ lần thao tác cuối. Mật khẩu được băm `sha256` kèm salt, 500 vòng.
+- `SESSION_HOURS = 8`: phiên đăng nhập giữ 8 giờ kể từ lần thao tác cuối. Riêng tài khoản Trạm in (`tramin`) giữ 365 ngày (`STATION_SESSION_DAYS`). Mật khẩu được băm `sha256` kèm salt, 500 vòng.
 - `CS_EMAIL = cs.nhatrang@annam-group.com`: nhận đơn Tết.
 - `VAT_RATE = 0.08`, `SALES_AMT_FACTOR = 1.08`: số tiền nợ gần đúng = Sales amount × 1.08.
 - `DEBT_START_DATE = 2026-11-01`: công nợ chỉ tính đơn giao từ ngày này. `DEBT_SYNC_MIN = 10`: tự đồng bộ tối đa 10 phút một lần.
