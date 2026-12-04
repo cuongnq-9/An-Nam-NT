@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 04/12/2026 · Phiên bản hiện tại: **giao diện 04/12/2026-b · máy chủ 2026-12-04a**
+> Cập nhật: 04/12/2026 · Phiên bản hiện tại: **giao diện 04/12/2026-f · máy chủ 2026-12-04f**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -36,6 +36,15 @@ CLAUDE.md              ← tài liệu này
 - Hàm mới gọi từ giao diện phải được thêm vào `API_FUNCS` trong `Code.gs`.
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
+
+**Thay đổi ngày 04/12/2026**
+
+- **Tự nhắc công nợ quá hạn** (giao diện `04/12/2026-f`, máy chủ `2026-12-04f`, sheet `Cong no` thêm cột Q **YC thu nợ lúc**, máy chủ tự thêm cột, không cần `setup()`, **không cần trigger**):
+  - Đơn trạng thái "Yêu cầu thu nợ" quá **6 ngày** (`DEBT_LATE_DAYS`) kể từ lúc kế toán Gửi YC thu nợ mà chưa Hoàn thành / chưa xóa → thông báo loại `late` (⏰) **mỗi ngày 1 lần**, từ 8 giờ sáng (`DEBT_LATE_HOUR`). Đơn thu một phần vẫn nhắc (hiện số còn lại). Nội dung theo demo anh John duyệt 04/12/2026.
+  - Sale phụ trách (không có thì sale thu nợ cột P): 1 thông báo gộp liệt kê đơn của mình (mã đơn · KH · còn lại · ngày YC · số ngày). Mọi kế toán + admin: 1 bản tổng hợp theo sale.
+  - Chạy ở lần gọi `notifList` đầu tiên trong ngày sau 8 giờ (`debtLateCheck_`, khóa ngày ở Script Property `DEBT_LATE_DAY`). Thử tay: chạy `testDebtLate()` trong trình soạn Apps Script (gửi ngay).
+  - Ngày YC lấy ở cột Q (`debtSetStatus` ghi khi Gửi YC, gửi lại YC thì tính lại từ đầu). Đơn YC trước bản này lấy giờ thông báo `ask` gần nhất trong `Thong bao`, cuối cùng là cột M. Không dùng cột M làm mốc chính vì Lưu thay đổi ghi đè cột M.
+  - Bấm thông báo → Công nợ, ô tìm điền sẵn các mã đơn cách nhau dấu phẩy (`debtMatch` hiểu danh sách mã).
 
 **Thay đổi ngày 03/12/2026**
 
@@ -223,12 +232,12 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 | **BC Soan hang** | Thời gian · Username · Nhân viên · Mã đơn · Hình thức · Số ảnh · ID ảnh · Link ảnh · Vị trí CCTV · Ghi chú |
 | **CCTV** | Mã CCTV · Vị trí · Ghi chú |
 | **Hand Over** | Thời gian · Người thao tác · Giao từ (username/tên) · Giao cho (username/tên) · Mã chứng từ · Yêu cầu hoàn lại · Trạng thái · Hoàn lại lúc · Ghi chú · **Đã nhận lúc** (cột L, người nhận bấm Đã nhận) |
-| **Cong no** (sổ theo dõi, 16 cột) | Mã đơn · Mã KH · Tên KH · Sale phụ trách · Payment term · Ngày giao · Số tiền · Nguồn số tiền · Hạn thu · Ngày nhắc · Trạng thái · Cập nhật bởi · Cập nhật lúc · Ghi chú · Đã thu · **Sale thu nợ** (chỉ cho đơn không có sale phụ trách) |
+| **Cong no** (sổ theo dõi, 17 cột) | Mã đơn · Mã KH · Tên KH · Sale phụ trách · Payment term · Ngày giao · Số tiền · Nguồn số tiền · Hạn thu · Ngày nhắc · Trạng thái · Cập nhật bởi · Cập nhật lúc · Ghi chú · Đã thu · **Sale thu nợ** (chỉ cho đơn không có sale phụ trách) · **YC thu nợ lúc** (cột Q, mốc nhắc quá hạn) |
 | **KH Cong no** | Customer Account · Customer Name · Invoice account · Sales in charge · Payment term · Balance due (tự tính) · Cập nhật lúc/bởi |
 | **Don no phai thu** | Đơn nợ cũ trước 01/11/2026 do kế toán import: Mã đơn · Mã KH · Tên KH · Sale · Ngày giao · Số tiền · Ghi chú · Thêm lúc/bởi |
 | **So tien thuc te** | Mã đơn · Số tiền thực tế · Cập nhật bởi · Cập nhật lúc |
 | **Cong no trao doi** | Thời gian · Mã đơn · Loại (lời nhắn / ghi chú riêng / tệp) · Username · Người · Nội dung · File ID · Tên file · Kiểu file |
-| **Thong bao** | Thời gian · Người nhận · Loại (`ask` / `msg` / `bd`) · Mã đơn · Nội dung · Người gửi · Đã đọc · Đọc lúc |
+| **Thong bao** | Thời gian · Người nhận · Loại (`ask` / `msg` / `bd` / `late` nhắc quá hạn) · Mã đơn · Nội dung · Người gửi · Đã đọc · Đọc lúc |
 | **Loi chuc** | Thời gian · Mã bài (`BD-<username>-<năm>`) · Username · Người gửi · Nội dung · ID ảnh |
 | **Loi nhan** | Thời gian · Mã (`MSG-…`) · Loại (Thông báo / Lời nhắn) · Người gửi · Tên người gửi · Người nhận (`*` = tất cả) · Tên người nhận · Nội dung |
 | **Loi nhan da xem** | Mã · Username · Thời gian |
@@ -309,7 +318,7 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 
 **Hạn thu** = ngày giao + Payment term (COD, TBD, N7, N15, N20).
 
-**Trạng thái:** Chờ thu → **Yêu cầu thu nợ** (gửi thông báo cho Sale) → **Hoàn thành**, hoặc **Đã xóa khỏi danh sách**.
+**Trạng thái:** Chờ thu → **Yêu cầu thu nợ** (gửi thông báo cho Sale) → **Hoàn thành**, hoặc **Đã xóa khỏi danh sách**. Yêu cầu thu nợ quá 6 ngày chưa xong → mỗi ngày tự nhắc sale + tổng hợp cho kế toán/admin (từ 04/12/2026).
 
 **Đơn không có sale phụ trách** (từ 01/12/2026): khi Gửi YC thu nợ, kế toán chọn sale thu nợ (cột P). Sale đó thấy và thu đơn như đơn của mình. Đơn đã có sale phụ trách thì không đổi người thu.
 

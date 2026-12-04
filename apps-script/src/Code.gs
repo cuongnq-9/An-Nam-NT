@@ -94,7 +94,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-04a';
+const CODE_VERSION = '2026-12-04f';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -2357,7 +2357,8 @@ function docsPending(token) {
  * ===================================================================== */
 const SH_DEBT_CUST = 'KH Cong no', SH_DEBT = 'Cong no', SH_DEBT_AMT = 'So tien thuc te';
 const DEBT_HEADERS = ['Mã đơn', 'Mã KH', 'Tên KH', 'Sale phụ trách', 'Payment term', 'Ngày giao', 'Số tiền', 'Nguồn số tiền',
-                      'Hạn thu', 'Ngày nhắc', 'Trạng thái', 'Cập nhật bởi', 'Cập nhật lúc', 'Ghi chú', 'Đã thu', 'Sale thu nợ'];
+                      'Hạn thu', 'Ngày nhắc', 'Trạng thái', 'Cập nhật bởi', 'Cập nhật lúc', 'Ghi chú', 'Đã thu', 'Sale thu nợ', 'YC thu nợ lúc'];
+// Cột Q "YC thu nợ lúc": lúc kế toán Gửi YC thu nợ (không đổi khi Lưu thay đổi số tiền / đã thu) – dùng để nhắc quá hạn.
 // Cột P "Sale thu nợ": chỉ dùng cho đơn KHÔNG có Sale phụ trách – kế toán chọn sale đi thu khi Gửi YC thu nợ.
 // Đơn đã có Sale phụ trách thì luôn theo sale đó (không đổi được). Cột D vẫn do đồng bộ BC ghi lại như cũ.
 const debtSale_ = r => String(r[3] || '').trim() || String(r[15] || '').trim();          // sale phụ trách, không có thì sale thu nợ
@@ -2656,7 +2657,7 @@ function debtSync_(force) {
       const amt = k in actual ? actual[k] : oa != null ? oa : (sales[k] || 0);
       const src = k in actual ? 'Thực tế' : oa != null ? SRC_OPEN : (sales[k] ? 'Sales amount' : '');
       return [o.so, o.acc, o.name, o.sale, term, o.date, amt, src, du.due, du.remind, DEBT_ST.WAIT, '', '',
-              [o.note, o.open && o.open.note].filter(Boolean).join(' · '), '', ''];
+              [o.note, o.open && o.open.note].filter(Boolean).join(' · '), '', '', ''];
     });
     // 4) Ghi lại toàn bộ sheet 1 lần
     const all = kept.concat(rows);
@@ -3148,6 +3149,7 @@ function debtSetStatus(token, sos, action, collector) {
       if (!want[key_(r[0])]) return;
       sh.getRange(i + 2, 11, 1, 3).setValues([[st, u.name, now]]);
       if (st === DEBT_ST.ASK && collector && !String(r[3] || '').trim()) { sh.getRange(i + 2, 16).setValue(collector); r[15] = collector; }
+      if (st === DEBT_ST.ASK) { safe_(() => sh.getRange(i + 2, 17).setNumberFormat('dd/MM/yyyy HH:mm')); sh.getRange(i + 2, 17).setValue(now); r[16] = now; }
       if (st === DEBT_ST.DONE) sh.getRange(i + 2, 15).setValue(Math.max(num_(r[6]), num_(r[14])));   // giữ số trả dư nếu có
       n++;
     });
@@ -3348,6 +3350,7 @@ function bcsPhoto(token, id) {
  *  THÔNG BÁO TRONG APP (chuông 🔔)
  *  Sheet "Thong bao": Thời gian | Người nhận (username) | Loại | Mã đơn | Nội dung | Người gửi | Đã đọc | Đọc lúc
  *   • Kế toán bấm "Gửi YC thu nợ"  → sale phụ trách đơn + các manager
+ *   • Đơn Yêu cầu thu nợ quá 6 ngày → mỗi ngày 1 lần nhắc sale + tổng hợp cho kế toán/admin (loại 'late', debtLateCheck_)
  *   • Lời nhắn mới trong 1 đơn      → sale phụ trách + kế toán + những ai đã nhắn trong đơn (trừ người gửi)
  * ===================================================================== */
 const SH_NOTIF = 'Thong bao';
@@ -3369,7 +3372,7 @@ function notifyAdd_(list) {      // list: [{ to, type, so, text, from }]
   if (!list.length) return;
   const sh = appSheet_(SH_NOTIF, NOTIF_HEADERS);
   const now = new Date();
-  const rows = list.map(n => [now, n.to, n.type, n.so, String(n.text).slice(0, 500), n.from, '', '']);
+  const rows = list.map(n => [now, n.to, n.type, n.so, String(n.text).slice(0, n.type === 'late' ? 1500 : 500), n.from, '', '']);
   const st = sh.getLastRow() + 1;
   safe_(() => { sh.getRange(st, 1, rows.length, 1).setNumberFormat('dd/MM/yyyy HH:mm:ss'); sh.getRange(st, 4, rows.length, 1).setNumberFormat('@'); });
   sh.getRange(st, 1, rows.length, NOTIF_HEADERS.length).setValues(rows);
@@ -3400,9 +3403,91 @@ function notifyMsg_(u, so, sale, text) {
       .map(x => ({ to: x, type: 'msg', so: so, from: u.name, text: u.name + ' nhắn về đơn ' + so + ': ' + text })));
   } catch (e) {}
 }
+/* ---------- Nhắc công nợ quá hạn (từ 2026-12-04f) ----------
+ * Đơn "Yêu cầu thu nợ" quá DEBT_LATE_DAYS ngày kể từ lúc kế toán gửi yêu cầu mà chưa Hoàn thành / chưa xóa
+ * → mỗi ngày 1 lần (từ DEBT_LATE_HOUR giờ sáng) gửi 1 thông báo gộp (loại 'late'):
+ *   • sale phụ trách (không có thì sale thu nợ cột P): danh sách đơn của mình
+ *   • mọi kế toán + admin: bản tổng hợp theo sale
+ * Không cần trigger: chạy ở lần gọi notifList đầu tiên trong ngày sau 8 giờ (chuông kiểm tra 60 giây/lần). */
+const DEBT_LATE_DAYS = 6, DEBT_LATE_HOUR = 8;
+const vnd_ = n => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + 'đ';
+function debtLateCheck_() {
+  const now = new Date();
+  if (Number(Utilities.formatDate(now, 'GMT+7', 'H')) < DEBT_LATE_HOUR) return;
+  const day = Utilities.formatDate(now, 'GMT+7', 'yyyyMMdd'), cache = CacheService.getScriptCache();
+  if (cache.get('debt_late_day') === day) return;
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('DEBT_LATE_DAY') === day) { cache.put('debt_late_day', day, 21600); return; }
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  try {
+    if (props.getProperty('DEBT_LATE_DAY') === day) return;
+    props.setProperty('DEBT_LATE_DAY', day);           // ghi trước: lỗi giữa chừng cũng không gửi lặp trong ngày
+    debtLateRun_(now);
+  } finally { lock.releaseLock(); cache.put('debt_late_day', day, 21600); }
+}
+/** Lúc gửi yêu cầu thu nợ: cột Q; đơn yêu cầu trước bản này thì lấy thông báo 'ask' gần nhất có mã đơn, cuối cùng là cột M */
+function debtAskTimes_() {
+  const m = {}, sh = SpreadsheetApp.openById(APP_SS_ID).getSheetByName(SH_NOTIF);
+  if (!sh || sh.getLastRow() < 2) return m;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().forEach(r => {
+    if (String(r[2]) !== 'ask' || !(r[0] instanceof Date)) return;
+    String(r[3]).split(',').forEach(so => { const k = key_(so); if (k && (!m[k] || m[k] < r[0])) m[k] = r[0]; });
+  });
+  return m;
+}
+/** Danh sách đơn quá hạn: [{ so, name, sale, collector, remain, at (Date), days }] – mới nhất ở cuối */
+function debtLateList_(now) {
+  const today = dayNo_(now || new Date());
+  const asks = debtLedger_().filter(r => String(r[10]) === DEBT_ST.ASK);
+  if (!asks.length) return [];
+  let old = null;
+  return asks.map(r => {
+    let at = r[16] instanceof Date ? r[16] : null;
+    if (!at) { old = old || debtAskTimes_(); at = old[key_(r[0])] || (r[12] instanceof Date ? r[12] : null); }
+    if (!at) return null;
+    const days = today - dayNo_(at);
+    if (days <= DEBT_LATE_DAYS) return null;
+    return { so: String(r[0]), name: String(r[2] || ''), sale: debtSale_(r), collector: !String(r[3] || '').trim() && !!String(r[15] || '').trim(),
+             remain: num_(r[6]) - num_(r[14]), at: at, days: days };
+  }).filter(Boolean).sort((a, b) => b.days - a.days);
+}
+function debtLateRun_(now) {
+  const late = debtLateList_(now);
+  if (!late.length) return 0;
+  const users = activeUsers_(), out = [];
+  const head = n => 'Nhắc thu nợ quá hạn: ' + n + ' đơn đã yêu cầu thu nợ quá ' + DEBT_LATE_DAYS + ' ngày, chưa có kết quả:';
+  const line = x => '• ' + x.so + ' · ' + x.name + ' · còn ' + vnd_(x.remain) + ' · YC ' + Utilities.formatDate(x.at, 'GMT+7', 'dd/MM') + ' · ' + x.days + ' ngày';
+  const cap = (lines, max) => lines.length > max ? lines.slice(0, max).concat(['… và ' + (lines.length - max) + ' đơn khác']) : lines;
+  // 1) Sale: đơn của mình
+  const bySale = {};
+  late.forEach(x => usersByName_(users, x.sale).forEach(to => (bySale[to] = bySale[to] || []).push(x)));
+  Object.keys(bySale).forEach(to => {
+    const l = bySale[to];
+    out.push({ to: to, type: 'late', so: l.map(x => x.so).join(','), from: 'Hệ thống',
+               text: [head(l.length)].concat(cap(l.map(line), 5)).concat(['Vui lòng thu nợ hoặc nhắn kế toán tình hình thu.']).join('\n') });
+  });
+  // 2) Kế toán + admin: tổng hợp theo sale
+  const g = {};
+  late.forEach(x => { const k = x.sale || 'Chưa có sale'; const o = g[k] || (g[k] = { n: 0, amt: 0, max: 0, col: true }); o.col = o.col && x.collector; o.n++; o.amt += x.remain; o.max = Math.max(o.max, x.days); });
+  const total = late.reduce((s, x) => s + x.remain, 0);
+  const sum = ['Tổng hợp quá hạn thu nợ: ' + late.length + ' đơn yêu cầu thu nợ quá ' + DEBT_LATE_DAYS + ' ngày chưa có kết quả, còn ' + vnd_(total) + ':']
+    .concat(cap(Object.keys(g).sort((a, b) => g[b].amt - g[a].amt).map(k => '• ' + k + (g[k].col ? ' (thu nợ)' : '') + ': ' + g[k].n + ' đơn · ' + vnd_(g[k].amt) + ' · lâu nhất ' + g[k].max + ' ngày'), 8)
+      .map(s => s.replace(' đơn khác', ' sale khác')))
+    .concat(['Bấm để xem danh sách đơn quá hạn.']).join('\n');
+  users.filter(x => x.role === 'accountant' || x.role === 'admin').forEach(x => {
+    if (bySale[x.u]) return;      // hiếm: vừa là sale có đơn vừa là kế toán → đã có thông báo riêng
+    out.push({ to: x.u, type: 'late', so: late.map(y => y.so).join(','), from: 'Hệ thống', text: sum });
+  });
+  notifyAdd_(out);
+  return out.length;
+}
+/** Chạy tay trong trình soạn Apps Script để thử (gửi ngay, bỏ qua mốc 1 lần/ngày) */
+function testDebtLate() { Logger.log(JSON.stringify(debtLateList_(new Date()).map(x => [x.so, x.sale, x.days, x.remain]))); Logger.log('Đã gửi ' + debtLateRun_(new Date()) + ' thông báo'); }
 /** 50 thông báo gần nhất của tôi + số chưa đọc */
 function notifList(token) {
   const u = requireUser_(token);
+  try { debtLateCheck_(); } catch (e) {}
   const sh = SpreadsheetApp.openById(APP_SS_ID).getSheetByName(SH_NOTIF);
   const items = []; let unread = 0;
   if (sh && sh.getLastRow() >= 2) {
