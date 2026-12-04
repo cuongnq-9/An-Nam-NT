@@ -1420,7 +1420,7 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '04/12/2026-a';
+const APP_VER = '04/12/2026-b';
 const NEED_SERVER = '2026-12-04a';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
@@ -1432,7 +1432,9 @@ async function checkUpdate(auto){
     const nv = m[1], url = location.pathname + '?v=' + encodeURIComponent(nv) + location.hash;
     let tried = false; try { tried = sessionStorage.getItem('annt_upd') === nv; sessionStorage.setItem('annt_upd', nv); } catch (e) {}
     const busy = (S.user && S.view !== 'home') || ($('modal-root') && $('modal-root').innerHTML);
-    if (auto && !busy && !tried) { location.replace(url); return; }
+    // Máy trạm in chạy không người trông: đang rảnh (không in dở) thì tự tải bản mới, trạm tự chạy lại nhờ annt_ts_auto
+    const station = S.user && S.view === 'tramin' && !TS.busy;
+    if ((auto && !busy || station) && !tried) { location.replace(url); return; }
     let bar = $('upd-bar');
     if (!bar) { bar = document.createElement('div'); bar.id = 'upd-bar'; bar.className = 'upd-bar'; document.body.appendChild(bar); }
     bar.innerHTML = '🔄 Đã có phiên bản mới <button>Cập nhật</button>';
