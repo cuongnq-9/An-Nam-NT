@@ -680,21 +680,19 @@ table.grid tr.bad td{background:#fdecea}
 .pl3d-wrap{overflow-x:auto}
 .pl3d{width:100%;min-width:300px;max-width:760px;height:auto;display:block;margin:0 auto}
 .pl3d .pl3p.dim{opacity:.18}
-.pl3d.pl-ovsvg{min-width:640px;max-width:1000px}
+.pl3d.pl-ovsvg{max-width:520px}
 .pl-pill{display:flex;justify-content:space-between;gap:6px;border-radius:8px;padding:5px 8px;margin-top:4px;font-size:12.5px;cursor:pointer;color:#10261a}
 .pl-pill span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pl-stat{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-size:13px}
 .pl-stat div{background:var(--pri-l);color:var(--pri);border-radius:10px;padding:6px 10px;font-weight:700}
-.pl-fill{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px;background:#fff}
-.pl-fill .t{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
-.pl-fill .t b{font-size:20px;color:var(--pri)}
-.pl-fill .t .pct{font-size:22px;font-weight:800}
-.pl-fbar{height:10px;border-radius:6px;background:#e9edf0;overflow:hidden;margin:6px 0}
-.pl-fbar>div{display:block;height:100%;border-radius:6px}
-.pl-fsub{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-size:12.5px;font-weight:600}
-.pl-fsub .pl-fbar{margin:3px 0;height:7px}
-.pl-fill .rk{display:flex;gap:6px;flex-wrap:wrap;font-size:12.5px}
-.pl-fill .rk span{background:#f4f6f8;border-radius:8px;padding:3px 8px;font-weight:600}
+.pl-fill{display:flex;flex-direction:column;gap:12px;margin-bottom:12px}
+.pl-fbig .hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:5px}
+.pl-fbig .lb{font-weight:800;font-size:15px}.pl-fbig .lb small{font-weight:600;font-size:11.5px;color:var(--muted);margin-left:4px}
+.pl-fbig .val{font-size:13px;color:var(--muted);font-weight:600}.pl-fbig .val b{font-size:18px;color:var(--text)}
+.pl-ftrk{position:relative;height:26px;border-radius:13px;background:#e9edf0;overflow:hidden;box-shadow:inset 0 1px 3px rgba(0,0,0,.12)}
+.pl-ftrk>div{position:absolute;left:0;top:0;bottom:0;border-radius:13px;min-width:44px;display:flex;align-items:center;justify-content:flex-end;padding-right:9px;color:#fff;font-weight:800;font-size:13.5px;text-shadow:0 1px 1px rgba(0,0,0,.25);transition:width .8s cubic-bezier(.2,.8,.2,1);background-size:28px 28px,100% 100%;animation:plStripe 1.6s linear infinite}
+@keyframes plStripe{from{background-position:0 0,0 0}to{background-position:28px 0,0 0}}
+@media (prefers-reduced-motion:reduce){.pl-ftrk>div{animation:none;transition:none}}
 .pl-row{display:flex;gap:8px}
 .pl-row .inp{min-width:0}
 .pl-lv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
@@ -1481,7 +1479,7 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '05/12/2026-a';
+const APP_VER = '05/12/2026-b';
 const NEED_SERVER = '2026-12-05a';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
@@ -5591,19 +5589,19 @@ $('pl-tabs').addEventListener('click', e => { const b = e.target.closest('button
 function plRenderMap(){
   const m = PL.map; if (!m) return;
   const Z = plZones(), it = plGroup(m.items);
-  const isZ = r => Z.list.indexOf(r) !== -1, inR = it.filter(p => m.racks.indexOf(p.rack) !== -1).length, inF = it.filter(p => isZ(p.rack)).length;
-  const old = it.filter(p => p.rack === 'R0').length, rCap = m.racks.length * m.cols * m.levels, fCap = Z.list.length * Z.cols * Z.levels;
+  const isZ = r => Z.list.indexOf(r) !== -1, inF = it.filter(p => isZ(p.rack)).length;
+  const old = it.filter(p => p.rack === 'R0').length, fCap = Z.list.length * Z.cols * Z.levels;
   // Tỷ lệ lấp đầy kho = kệ R1–R4 chỉ từ tầng 2 trở lên (tầng 1 dành cho soạn hàng) + khu sàn F1–F5 đủ mọi tầng (theo anh John 04/12/2026)
   const kLv = m.levels - 1, kCap = m.racks.length * m.cols * kLv, kN = r => it.filter(p => p.rack === r && Number(p.lv) >= 2).length;
-  const kOn = m.racks.reduce((a, r) => a + kN(r), 0), zN = z => it.filter(p => p.rack === z).length;
-  const pct = (a, b) => b ? Math.round(a * 100 / b) : 0, colr = v => v >= 90 ? '#c0392b' : v >= 75 ? '#d68910' : 'var(--pri)';
-  const tOn = kOn + inF, tCap = kCap + fCap, tPct = pct(tOn, tCap);
-  const bar = (lbl, on, cap) => { const v = pct(on, cap); return `<div class="pl-fsub"><span>${lbl}</span><div class="pl-fbar"><div style="width:${Math.min(v, 100)}%;background:${colr(v)}"></div></div><span><b>${on}</b>/${cap} · <b style="color:${colr(v)}">${v}%</b></span></div>`; };
-  $('pl-fill').innerHTML = `<div class="t"><span>Lấp đầy kho <span class="muted" style="font-size:12px">(kệ tầng 2–${m.levels} + sàn F)</span></span><span><b>${tOn}</b> / ${tCap} pallet · <span class="pct" style="color:${colr(tPct)}">${tPct}%</span></span></div>`
-    + `<div class="pl-fbar"><div style="width:${Math.min(tPct, 100)}%;background:${colr(tPct)}"></div></div>`
-    + bar(`Kệ ${m.racks[0]}–${m.racks[m.racks.length - 1]}`, kOn, kCap) + bar(`Sàn ${Z.list[0]}–${Z.list[Z.list.length - 1]}`, inF, fCap)
-    + `<div class="rk">${m.racks.map(r => `<span>${r}: ${kN(r)}/${m.cols * kLv}</span>`).join('')}${Z.list.map(z => `<span>${z}: ${zN(z)}/${Z.cols * Z.levels}</span>`).join('')}<span>Còn trống: ${tCap - tOn} chỗ</span></div>`;
-  $('pl-stat').innerHTML = `<div>Kệ R: ${inR}/${rCap}</div><div>Sàn F: ${inF}/${fCap}</div><div>Tổng: ${it.length} pallet</div>`;
+  const kOn = m.racks.reduce((a, r) => a + kN(r), 0), pct = (a, b) => b ? Math.round(a * 100 / b) : 0;
+  // 2 thanh lớn (anh John 05/12/2026): bỏ dòng tổng và số từng vị trí
+  const grad = v => v >= 90 ? ['#e74c3c', '#b03a2e'] : v >= 75 ? ['#f5b041', '#ca6f1e'] : ['#3fae6a', '#1e6b40'];
+  const bar = (icon, lbl, sub, on, cap) => { const v = pct(on, cap), g = grad(v);
+    return `<div class="pl-fbig"><div class="hd"><span class="lb">${icon} ${lbl}<small>${sub}</small></span><span class="val"><b>${on}</b> / ${cap} chỗ · còn ${cap - on}</span></div>`
+      + `<div class="pl-ftrk"><div style="width:${Math.max(0, Math.min(v, 100))}%;background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.18) 0 7px,transparent 7px 14px),linear-gradient(90deg,${g[0]},${g[1]})">${v}%</div></div></div>`; };
+  $('pl-fill').innerHTML = bar('🏗️', `Kệ ${m.racks[0]}–${m.racks[m.racks.length - 1]}`, `tầng 2–${m.levels}`, kOn, kCap)
+    + bar('📦', `Sàn ${Z.list[0]}–${Z.list[Z.list.length - 1]}`, 'đủ tầng', inF, fCap);
+  $('pl-stat').innerHTML = `<div>Tổng: ${it.length} pallet</div>`;
   if (PL.rack === 'R0' && !old) PL.rack = 'ALL';
   const btn = (r, t, n) => `<button data-r="${r}" class="${PL.rack === r ? 'on' : ''}">${t}<small>${n}</small></button>`;
   $('pl-racks').innerHTML = btn('ALL', 'Tổng hợp', it.length) + m.racks.map(r => btn(r, r, it.filter(p => p.rack === r).length + '/' + m.cols * m.levels)).join('')
@@ -5629,7 +5627,7 @@ function plRenderMap(){
     h = `<div class="pl-3dbar" id="pl-3dbar"><button data-v="3d" class="${v3 ? 'on' : ''}">🧊 3D</button><button data-v="grid" class="${v3 ? '' : 'on'}">▦ Lưới</button></div>`;
     if (v3) {
       h += '<div class="pl3d-wrap">' + plZone3D(m, Z, f, tip) + '</div>';
-      note = 'F1, F2 trước phòng họp, lối đi, F3–F5 trước văn phòng. Cột 01 ở đầu dãy phía racking, mỗi cột chồng tối đa ' + Z.levels + ' tầng. Mỗi màu là một mặt hàng, khối kẻ sọc là pallet nhiều mã, số trên khối là số lượng. Bấm vào khối để xem chi tiết.';
+      note = 'F1, F2, lối đi, F3 trước phòng họp; F4, F5 trước văn phòng; bên phải là khu nhập hàng. Cột 01 ở đầu dãy phía racking, mỗi cột chồng tối đa ' + Z.levels + ' tầng. Mỗi màu là một mặt hàng, khối kẻ sọc là pallet nhiều mã, số trên khối là số lượng. Bấm vào khối để xem chi tiết.';
     } else h += Z.list.map(z => grid(z, Z.cols, 'Dãy ' + z)).join('');
   } else if (PL.rack === 'R0') {
     const ps = it.filter(p => p.rack === 'R0');
@@ -5660,19 +5658,22 @@ const plPalColors = g => { if (plMulti(g)) return ['url(#pl3s)', 'url(#pl3s)', '
 const PL_STRIPE = '<defs><pattern id="pl3s" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#e9edf1"/><rect width="2.5" height="5" fill="#cfd6de"/></pattern></defs>';
 /* Sơ đồ 3D khu sàn F: mỗi dãy là 1 cột chạy vào trong (cột 01 phía trước = phía racking), mỗi cột chồng tối đa 4 tầng. */
 function plZone3D(m, Z, f, tip){
-  const U = 44, AISLE = 46, W = 32, D = 28, LH = 12, WB = 3, SX = 0.28, SY = 1, step = 60, depth = Z.cols * step + 8, ROOM = 70, GAP_AFTER = 2;
+  const U = 44, AISLE = 26, W = 32, D = 28, LH = 12, WB = 3, SX = 0.28, SY = 1, step = 60, depth = Z.cols * step + 8, ROOM = 70, GAP_AFTER = 2, RECV = 120;
   let x = 0; const zs = [];
   Z.list.forEach((z, i) => { if (i === GAP_AFTER) { zs.push({ gap: true, x }); x += AISLE; } zs.push({ z, x }); x += U; });
-  const totX = x, ox = 26, oy = (depth + ROOM) * SY + Z.levels * LH + 30;
+  const lx = x, totX = x + RECV, ox = 26, oy = (depth + ROOM) * SY + Z.levels * LH + 30;
   const P = (x, y, z) => [ox + x + y * SX, oy - y * SY - z], K = plSvgKit(P);
   let s = `<svg class="pl3d" viewBox="0 0 ${(totX + (depth + ROOM) * SX + ox + 12).toFixed(0)} ${(oy + 34).toFixed(0)}" xmlns="http://www.w3.org/2000/svg">` + PL_STRIPE;
   s += K.poly([P(-8, -6, 0), P(totX + 8, -6, 0), P(totX + 8, depth + ROOM, 0), P(-8, depth + ROOM, 0)], '#eef0ec', '#c9cfc6');
-  const gx = (zs.find(z => z.gap) || { x: totX }).x;   // phòng họp sau F1–F2 (+ lối đi), văn phòng sau F3–F5
-  [[0, gx + AISLE - 2, 'Phòng họp', ['#e8edf3', '#cdd6e0', '#b9c4d0', '#8a99aa'], '#3d4b5c'], [gx + AISLE + 2, totX, 'Văn phòng', ['#3a4656', '#2b3440', '#1f262f', '#11161c'], '#fff']].forEach(([a, b, t, c, tc]) => {
-    s += K.box(a, depth + 14, 0, b - a, ROOM - 18, 26, c) + K.txt(P((a + b) / 2, depth + 14, 13), t, 9, tc, 800, 3);
+  // Theo anh John 05/12/2026: F1, F2, lối đi, F3 trước phòng họp; F4, F5 trước văn phòng; bên phải chừa khu nhập hàng
+  const zx = n => (zs.find(z => z.z === Z.list[n]) || { x: lx }).x, split = Z.list.length > 3 ? zx(3) - 4 : lx;
+  [[-6, split, 'Phòng họp', ['#e8edf3', '#cdd6e0', '#b9c4d0', '#8a99aa'], '#3d4b5c'], [split + 4, totX + 6, 'Văn phòng', ['#3a4656', '#2b3440', '#1f262f', '#11161c'], '#fff']].forEach(([a, b, t, c, tc]) => {
+    s += K.box(a, depth + 16, 0, b - a, ROOM - 20, 26, c) + K.txt(P((a + b) / 2, depth + 16, 13), t, 9, tc, 800, 3);
   });
+  s += K.poly([P(lx + 8, 0, 0), P(totX, 0, 0), P(totX, depth, 0), P(lx + 8, depth, 0)], '#eaf4ea', '#5aa36f', ' stroke-dasharray="6 4" stroke-width="1.3"')
+    + K.txt(P((lx + 8 + totX) / 2, depth / 2, 0), 'KHU NHẬP HÀNG', 10, '#2e7d4a', 800, 3) + K.txt(P((lx + 8 + totX) / 2, depth / 2 - 18, 0), '◀ hàng vào', 8.5, '#2e7d4a', 700, 3);
   zs.forEach(z => {
-    if (z.gap) { s += K.poly([P(z.x + 4, -6, 0), P(z.x + AISLE - 4, -6, 0), P(z.x + AISLE - 4, depth + ROOM, 0), P(z.x + 4, depth + ROOM, 0)], '#f7f3e3', 'none') + K.txt(P(z.x + AISLE / 2, -6, 0), 'Lối đi', 8.5, '#8a7a3c', 700, 14); return; }
+    if (z.gap) { s += K.poly([P(z.x + 3, -6, 0), P(z.x + AISLE - 3, -6, 0), P(z.x + AISLE - 3, depth + 8, 0), P(z.x + 3, depth + 8, 0)], '#f7f3e3', '#e6dcb4') + K.txt(P(z.x + AISLE / 2, -6, 0), 'Lối đi', 7.5, '#8a7a3c', 700, 14); return; }
     s += K.poly([P(z.x + 3, 0, 0), P(z.x + U - 3, 0, 0), P(z.x + U - 3, depth, 0), P(z.x + 3, depth, 0)], 'none', '#f5b301', ' stroke-dasharray="4 3" stroke-width="1.3"');
     for (let c = 1; c <= Z.cols; c++) { const bx = z.x + (U - W) / 2, by = (c - 1) * step + 6; s += K.poly([P(bx, by, 0), P(bx + W, by, 0), P(bx + W, by + D, 0), P(bx, by + D, 0)], '#e3e7e0', '#cfd5cc'); }
     const n = plGroup(m.items.filter(p => p.rack === z.z)).length;
@@ -5695,48 +5696,39 @@ function plZone3D(m, Z, f, tip){
 /* Sơ đồ tổng hợp kho Nha Trang (theo bản vẽ bố trí của anh John, 04/12/2026; tọa độ là px của bản vẽ).
  * Kệ R1–R4 là 4 làn góc dưới bên phải: R1 sát tường phải (Sữa, nước ép) → R4 (Mì & hàng khô) bên trái; cột 01 ở đầu phía lối đi chính.
  * Khu sàn F1–F5 trước phòng họp và 1 phần văn phòng, cột 01 ở đầu phía racking (sát lối đi chính). */
-const PL_OV_R = { R1: 997, R2: 866, R3: 831, R4: 698 }, PL_OV_F = { F1: 744, F2: 780, F3: 852, F4: 888, F5: 924 };
+const PL_OV_R = { R1: 997, R2: 866, R3: 831, R4: 698 }, PL_OV_F = { F1: 742, F2: 768, F3: 816, F4: 852, F5: 878 }, PL_OV_FW = 24;
 function plOverview(m, Z, f){
-  const KY = 0.62, X0 = 70, Y0 = 280, P = (x, y, z) => [x - X0, (y - Y0) * KY - z + 70], K = plSvgKit(P);
+  // Chỉ vẽ phần bên phải bản vẽ (anh John 05/12/2026): khu sàn F, kệ R1–R4, phòng nghỉ/họp, văn phòng
+  const KY = 0.62, X0 = 680, XE = 1046, Y0 = 280, P = (x, y, z) => [x - X0, (y - Y0) * KY - z + 40], K = plSvgKit(P);
   const rect = (x, y, w, d, fl, st, dash) => K.poly([P(x, y, 0), P(x + w, y, 0), P(x + w, y + d, 0), P(x, y + d, 0)], fl, st, ' stroke-width="1.2"' + (dash ? ' stroke-dasharray="5 4"' : ''));
   const T = (x, y, z, t, sz, fl, w) => K.txt(P(x, y, z), t, sz, fl, w || 800);
-  const RACK = ['#3a4656', '#2b3440', '', '#1a2027'], ROOM = ['#e8edf3', '#cdd6e0', '', '#8a99aa'];
-  let s = `<svg class="pl3d pl-ovsvg" viewBox="0 0 ${1060 - X0} ${((1060 - Y0) * KY + 90).toFixed(0)}" xmlns="http://www.w3.org/2000/svg">` + PL_STRIPE;
-  s += rect(82, 288, 958, 760, '#f6f7f4', '#1f262f');
-  s += rect(85, 292, 313, 306, '#e3f6f7', '#2b8a95', 1) + T(240, 540, 0, '❄ KHU A · KHO MÁT (COOL)', 11, '#1d6b74');
-  [[108, 318, 'A1 Rượu'], [248, 318, 'A2 Chocolate'], [108, 416, 'A3 Bánh kẹo'], [248, 416, 'A4 Hàng khô khác']].forEach(([x, y, t]) => {
-    s += rect(x, y, 134, 76, '#f4fbfb', '#7fbcc2') + K.box(x + 8, y + 4, 0, 26, 68, 12, RACK, 1) + K.box(x + 100, y + 4, 0, 26, 68, 12, RACK, 1) + T(x + 67, y + 44, 0, t, 9.5, '#1d6b74');
-  });
-  s += rect(400, 292, 132, 148, '#dcecfa', '#2f6fb3', 1) + T(466, 380, 0, '❄ KHO MÁT', 11, '#2f6fb3');
-  s += rect(400, 442, 132, 156, '#e4e3f7', '#5b55b8', 1) + T(466, 535, 0, '❄ KHO ĐÔNG', 11, '#5b55b8');
-  s += rect(552, 305, 174, 170, '#e6effc', '#3567c9', 1) + T(639, 400, 0, 'KHU TẬP KẾT XUẤT', 11, '#1f4ea0');
+  const ROOM = ['#e8edf3', '#cdd6e0', '', '#8a99aa'], pt = (x, y) => P(x, y, 0).map(v => v.toFixed(1)).join(',');
+  let s = `<svg class="pl3d pl-ovsvg" viewBox="0 0 ${XE - X0} ${((1060 - Y0) * KY + 50).toFixed(0)}" xmlns="http://www.w3.org/2000/svg">` + PL_STRIPE;
+  s += rect(X0, 288, 1040 - X0, 760, '#f6f7f4', 'none') + `<polyline points="${pt(X0, 288)} ${pt(1040, 288)} ${pt(1040, 1048)} ${pt(X0, 1048)}" fill="none" stroke="#1f262f" stroke-width="1.6"/>`;
   s += K.box(740, 292, 0, 105, 72, 12, ROOM, 1) + T(792, 336, 12, 'Phòng nghỉ', 10, '#3d4b5c');
   s += K.box(740, 367, 0, 105, 76, 12, ROOM, 1) + T(792, 413, 12, 'Phòng họp', 10, '#3d4b5c');
   s += K.box(846, 292, 0, 186, 151, 14, ['#2b3440', '#1f262f', '', '#11161c'], 1) + T(939, 380, 14, 'VĂN PHÒNG', 13, '#fff');
-  s += rect(86, 618, 950, 44, '#fbf3e1', 'none') + T(450, 648, 0, 'LỐI ĐI CHÍNH · XE NÂNG', 10, '#b26a00');
-  [[145, 212, 'B Bánh kẹo & Trà', '#b85c00', '#fdf6e6'], [383, 94, 'C Kikkoman', '#b3261e', '#fdeeee'], [503, 170, 'D Hàng khô & Syrup', '#c2410c', '#fdf1ea']]
-    .forEach(([x, w, t, c, bg]) => s += rect(x, 688, w, 350, bg, c) + T(x + w / 2, 714, 0, t, 11, c));
-  [[150, 778, 28, 90], [150, 888, 28, 140], [196, 905, 40, 122], [266, 905, 40, 122], [332, 905, 20, 122], [282, 820, 26, 56],
-   [394, 905, 34, 122], [446, 905, 20, 122], [510, 928, 42, 100], [578, 928, 42, 100], [645, 928, 20, 100]].forEach(([x, y, w, d]) => s += K.box(x, y, 0, w, d, 14, RACK, 1));
-  s += T(640, 270, 0, '▲ XUẤT HÀNG', 11, '#2f6fb3') + T(1012, 560, 0, '◀ NHẬP', 10, '#1f8a3a');
+  s += rect(X0 + 2, 618, 1036 - X0, 44, '#fbf3e1', 'none') + T(870, 648, 0, 'LỐI ĐI CHÍNH · XE NÂNG', 10, '#b26a00')
+    + K.txt(P(X0 + 6, 648, 0), '◀ Khu A, kho mát/đông, xuất', 7.5, '#b9a06a', 700, 0, 'start');
+  s += rect(910, 454, 122, 160, '#eaf4ea', '#5aa36f', 1) + T(971, 528, 0, 'KHU NHẬP HÀNG', 9.5, '#2e7d4a') + T(971, 552, 0, '◀ hàng vào', 8.5, '#2e7d4a', 700);
   // 1 làn (kệ R hoặc dãy F): ô từng cột + khối chồng theo tầng. top0 = cột 01 ở đầu trên (true) hay đầu dưới
-  const lane = (rack, x, y0, y1, cols, top0, lbl, ly) => {
+  const lane = (rack, x, y0, y1, cols, top0, lbl, ly, lw = 30) => {
     const st = (y1 - y0) / cols; let g = '';
     for (let i = 0; i < cols; i++) {   // vẽ từ trên xuống để khối phía dưới (gần người xem) che khối phía trên
       const c = top0 ? i + 1 : cols - i, y = y0 + i * st + 2;
-      g += rect(x, y, 30, st - 4, '#dfe9df', '#b9cbb9');
+      g += rect(x, y, lw, st - 4, '#dfe9df', '#b9cbb9');
       for (let l = 1; l <= m.levels; l++) {
         const p = plPalAt(plCode(rack, c, l))[0]; if (!p) continue;
         const hit = f && p.lines.some(q => f(q.item, q.name));
-        g += `<g${f && !hit ? ' opacity=".2"' : ''}>${K.box(x + 2, y + 2, (l - 1) * 3.6, 26, st - 8, 3.3, plPalColors(p), 1)}</g>`;
+        g += `<g${f && !hit ? ' opacity=".2"' : ''}>${K.box(x + 2, y + 2, (l - 1) * 3.6, lw - 4, st - 8, 3.3, plPalColors(p), 1)}</g>`;
       }
       if (rack === 'F1' || rack === 'R4') g += T(x - 10, y + st / 2 + 2, 0, plPad(c), 8, '#6b7686', 700);
     }
     const n = plGroup(m.items.filter(p => p.rack === rack)).length;
-    return `<g data-plgo="${rack.charAt(0) === 'F' ? 'F' : rack}" style="cursor:pointer">${rect(x - 3, y0 - 3, 36, y1 - y0 + 6, 'rgba(0,0,0,0)', 'none')}${g}${T(x + 15, ly, 0, rack, 10, '#24573c')}${T(x + 15, ly + 11, 0, n + '/' + cols * m.levels, 7.5, '#6b7686', 600)}</g>`;
+    return `<g data-plgo="${rack.charAt(0) === 'F' ? 'F' : rack}" style="cursor:pointer">${rect(x - 3, y0 - 3, lw + 6, y1 - y0 + 6, 'rgba(0,0,0,0)', 'none')}${g}${T(x + lw / 2, ly, 0, rack, 10, '#24573c')}${T(x + lw / 2, ly + 11, 0, n + '/' + cols * m.levels, 7.5, '#6b7686', 600)}</g>`;
   };
-  s += rect(738, 452, 224, 164, '#eef6ee', '#24573c', 1) + rect(816, 454, 32, 160, '#fbf3e1', 'none') + T(905, 652, 0, 'KHU PALLET SÀN F', 9, '#24573c');
-  Z.list.forEach(z => { if (PL_OV_F[z]) s += lane(z, PL_OV_F[z], 456, 612, Z.cols, false, z, 608); });
+  s += rect(736, 452, 170, 164, '#eef6ee', '#24573c', 1) + rect(794, 454, 20, 160, '#fbf3e1', 'none');
+  Z.list.forEach(z => { if (PL_OV_F[z]) s += lane(z, PL_OV_F[z], 456, 590, Z.cols, false, z, 600, PL_OV_FW); });
   m.racks.forEach(r => { if (PL_OV_R[r]) s += rect(PL_OV_R[r] - 2, 764, 34, 270, '#e7ebf0', '#3a4656') + lane(r, PL_OV_R[r], 766, 1032, m.cols, true, r, 755); });
   return s + '</svg>';
 }

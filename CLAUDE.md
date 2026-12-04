@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 05/12/2026 · Phiên bản hiện tại: **giao diện 05/12/2026-a · máy chủ 2026-12-05a**
+> Cập nhật: 05/12/2026 · Phiên bản hiện tại: **giao diện 05/12/2026-b · máy chủ 2026-12-05a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -39,6 +39,12 @@ CLAUDE.md              ← tài liệu này
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
 
 **Thay đổi ngày 05/12/2026**
+
+- **Pallet: gọn lại tab Sơ đồ kệ** (giao diện `05/12/2026-b`, chỉ sửa giao diện, máy chủ giữ nguyên), theo anh John:
+  - Bỏ dòng tổng "Lấp đầy kho" và các ô số từng kệ/dãy. Còn **2 thanh lớn** (`.pl-fbig`, `.pl-ftrk`, có sọc chạy, tắt khi máy bật giảm chuyển động): **Kệ R1–R4** (tầng 2 trở lên, 96 chỗ) và **Sàn F1–F5** (đủ tầng, 100 chỗ), màu xanh < 75%, cam 75–89%, đỏ ≥ 90%. Ô thống kê chỉ còn "Tổng: N pallet".
+  - Sơ đồ **Tổng hợp** cắt bỏ phần bên trái (khu A, kho mát/đông, tập kết xuất, racking B/C/D), chỉ còn khu sàn F, kệ R1–R4, phòng nghỉ/họp, văn phòng, lối đi chính và **khu nhập hàng** (`X0 = 680`). Không còn cuộn ngang.
+  - Vị trí dãy F dồn sang trái: **F1, F2, lối đi, F3 trước phòng họp; F4, F5 trước văn phòng**; bên phải chừa **khu nhập hàng** (`PL_OV_F`, `PL_OV_FW = 24`).
+  - 3D Sàn F (`plZone3D`): lối đi hẹp lại (`AISLE = 26`) và dừng trước phòng, không che phòng họp. Phòng họp sau F1–F3, văn phòng sau F4–F5 kéo sang khu nhập hàng (`RECV`).
 
 - **Chuyển Trợ lý CS vào app** (giao diện `05/12/2026-a`, máy chủ `2026-12-05a`, không có sheet/cột mới, không cần `setup()`): 3 tính năng của web app cũ "TRỢ LÝ CS" (link Apps Script riêng) nay nằm trong app, theo đăng nhập và phân quyền của app:
   - **Hỗ trợ tạo đơn** (`csassist`, tab "Trợ lý bán đơn" cũ), **Xử lý đơn hàng** (`csorder`, gồm cả "In manual picking list"), **Phiếu giao hàng** (`csslip`). Mặc định chỉ vai trò **customer service** và **admin** có; gán thêm qua Tính năng riêng. Người dùng có Tính năng riêng tự đặt thì admin phải tick thêm 3 tính năng này.
