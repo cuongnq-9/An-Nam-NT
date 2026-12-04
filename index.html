@@ -1479,7 +1479,7 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '05/12/2026-c';
+const APP_VER = '05/12/2026-d';
 const NEED_SERVER = '2026-12-05a';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
@@ -5710,8 +5710,9 @@ function plOverview(m, Z, f){
   s += K.box(740, 292, 0, 105, 72, 12, ROOM, 1) + T(792, 336, 12, 'Phòng nghỉ', 10, '#3d4b5c');
   s += K.box(740, 367, 0, 105, 76, 12, ROOM, 1) + T(792, 413, 12, 'Phòng họp', 10, '#3d4b5c');
   s += K.box(846, 292, 0, 186, 151, 14, ['#2b3440', '#1f262f', '', '#11161c'], 1) + T(939, 380, 14, 'VĂN PHÒNG', 13, '#fff');
-  s += rect(X0 + 2, 618, 1036 - X0, 44, '#fbf3e1', 'none') + T(870, 648, 0, 'LỐI ĐI CHÍNH · XE NÂNG', 10, '#b26a00')
-    + K.txt(P(X0 + 6, 648, 0), '◀ Khu A, kho mát/đông, xuất', 7.5, '#b9a06a', 700, 0, 'start');
+  // lối đi chính nằm giữa khu sàn F (đáy y 616) và nhãn kệ R (y ~740), anh John 05/12/2026
+  s += rect(X0 + 2, 656, 1036 - X0, 44, '#fbf3e1', 'none') + T(870, 686, 0, 'LỐI ĐI CHÍNH · XE NÂNG', 10, '#b26a00')
+    + K.txt(P(X0 + 6, 686, 0), '◀ Khu A, kho mát/đông, xuất', 7.5, '#b9a06a', 700, 0, 'start');
   s += rect(910, 454, 122, 160, '#eaf4ea', '#5aa36f', 1) + T(971, 528, 0, 'KHU NHẬP HÀNG', 9.5, '#2e7d4a') + T(971, 552, 0, '◀ hàng vào', 8.5, '#2e7d4a', 700);
   // 1 làn (kệ R hoặc dãy F): ô từng cột + khối chồng theo tầng. top0 = cột 01 ở đầu trên (true) hay đầu dưới
   const lane = (rack, x, y0, y1, cols, top0, lbl, ly, lw = 30) => {
