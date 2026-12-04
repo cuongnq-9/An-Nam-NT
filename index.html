@@ -1420,7 +1420,7 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '04/12/2026-b';
+const APP_VER = '04/12/2026-i';
 const NEED_SERVER = '2026-12-04a';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
@@ -1664,7 +1664,7 @@ const VIEWS = {
   congno:   { title: 'Công nợ',           icon: 'money',  color: 'linear-gradient(135deg,#c62828,#7f0000)', label: 'Công nợ' },
   msg:      { title: 'Lời nhắn',           icon: 'doc',    color: 'linear-gradient(135deg,#1e88e5,#0d47a1)', label: 'Lời nhắn' },
   bday:     { title: 'Sinh nhật',          icon: 'doc',    color: 'linear-gradient(135deg,#ec407a,#ad1457)', label: 'Sinh nhật' },
-  docs:     { title: 'Chứng từ chờ hoàn trả', icon: 'doc', color: 'linear-gradient(135deg,#00897b,#004d40)', label: 'Chứng từ chờ hoàn trả' },
+  docs:     { title: 'Quản lý chứng từ', icon: 'doc', color: 'linear-gradient(135deg,#00897b,#004d40)', label: 'Quản lý chứng từ' },
   lookup:   { title: 'Tra cứu đơn hàng',  icon: 'search', color: 'linear-gradient(135deg,#00acc1,#00838f)', label: 'Tra cứu đơn' },
   bank:     { title: 'Thông tin tài khoản', icon: 'bank', color: 'linear-gradient(135deg,#7e57c2,#5e35b1)', label: 'Thông tin TK' },
   schedule: { title: 'Lịch giao hàng',    icon: 'cal',    color: 'linear-gradient(135deg,#26a69a,#00796b)', label: 'Lịch giao hàng' },
@@ -1673,11 +1673,13 @@ const VIEWS = {
   admin:    { title: 'Quản trị',          icon: 'shield', color: 'linear-gradient(135deg,#455a64,#182e22)', label: 'Quản trị' },
   settings: { title: 'Cài đặt',           icon: 'cog',    color: 'linear-gradient(135deg,#78909c,#455a64)', label: 'Cài đặt' }
 };
+/* Tính năng đang tạm ẩn (không có ô trên trang chủ, không mở được bằng link): Lên đơn Tết, Đơn Tết đã gửi */
+const HIDDEN_VIEWS = ['tetnew', 'tetlist'];
 function tile(k){ const v = VIEWS[k]; return `<button class="app-tile" data-go="${k}"><div class="app-ic" style="background:${v.color}">${ic(v.icon)}</div><span>${v.label}</span></button>`; }
 function renderHome(){
   const u = S.user;
-  const common = (u.common || []).filter(k => VIEWS[k]);
-  const mine = isStation() ? ['tramin'] : (u.features || []).filter(k => VIEWS[k] && (k !== 'tramin' || u.role !== 'admin')).concat(['docs']);   // Trạm in: không có ô, mở bằng link <app>#tramin trên máy cạnh máy in   // Chứng từ chờ hoàn trả: mọi nhân viên
+  const common = (u.common || []).filter(k => VIEWS[k] && !HIDDEN_VIEWS.includes(k));
+  const mine = isStation() ? ['tramin'] : (u.features || []).filter(k => VIEWS[k] && !HIDDEN_VIEWS.includes(k) && (k !== 'tramin' || u.role !== 'admin')).concat(['docs']);   // Trạm in: không có ô, mở bằng link <app>#tramin trên máy cạnh máy in   // Quản lý chứng từ: mọi nhân viên
   $('apps-common').innerHTML = common.map(tile).join('');
   $('apps-mine').innerHTML = mine.map(tile).join('');
   $('sec-mine').classList.toggle('hidden', !mine.length);
@@ -1699,6 +1701,7 @@ function go(view){
   if (S.view === 'tramin' && view !== 'tramin' && TS.run) tsStop(true);   // rời màn hình: dừng nhưng lần sau mở lại vẫn tự chạy
   if (S.user && S.user.mustChange && view !== 'settings') { toast('Vui lòng đổi mật khẩu trước khi sử dụng.'); view = 'settings'; }
   else if (isStation() && view !== 'tramin' && view !== 'settings') view = 'tramin';
+  else if (HIDDEN_VIEWS.includes(view)) view = 'home';
   S.view = view;
   // Ghi nhớ màn hình đang mở → bấm làm mới (F5 / kéo xuống) vẫn ở lại đúng màn hình này
   try { history.replaceState(null, '', view === 'home' ? location.pathname + location.search : '#' + view); } catch (e) {}
@@ -2373,6 +2376,8 @@ async function loadMine(){
         .concat([['<b>Cả tháng</b>', '<b>' + fmt(t.truck) + '</b>', '<b>' + fmt(t.bike) + '</b>', '<b>' + fmt(t.total) + '</b>', '<b>' + vnd(t.money) + '</b>']])) : '<div class="empty">Chưa có dữ liệu</div>';
     $('mn-n').textContent = `(${fmt(d.orders.length)})`;
     const vb = o => `<span class="badge ${o.vehicle === 'Xe máy' ? 'st-wait' : 'st-done'}">${o.vehicle}</span>`;
+    // Mã không phải đơn bán (AFFTO…, RWHTO… phiếu chuyển kho) không có trong BC Giao hàng → ghi rõ loại thay vì "chưa có trong BC"
+    d.orders.forEach(o => { if (/^[A-Z]{3}TO/i.test(o.so) && (!o.customer || /^\(chưa có/.test(o.customer))) o.customer = 'Phiếu chuyển kho (TO)'; });
     $('mn-orders').innerHTML = d.orders.length ? withCards(dataTable(['Thời gian', 'Sales order', 'Khách hàng', 'Loại xe', 'Hoàn chứng từ'],
       d.orders.map(o => [esc(o.time), '<b>' + esc(o.so) + '</b>', esc(o.customer || '-'), vb(o), docHtml(o.doc)]), 2),
       d.orders.map(o => orderCard({ so: o.so, customer: o.customer, badge: vb(o),
