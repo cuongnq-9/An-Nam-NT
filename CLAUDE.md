@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 04/12/2026 · Phiên bản hiện tại: **giao diện 04/12/2026-b · máy chủ 2026-12-04a**
+> Cập nhật: 04/12/2026 · Phiên bản hiện tại: **giao diện 04/12/2026-f · máy chủ 2026-12-04a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -36,6 +36,10 @@ CLAUDE.md              ← tài liệu này
 - Hàm mới gọi từ giao diện phải được thêm vào `API_FUNCS` trong `Code.gs`.
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
+
+**Thay đổi ngày 04/12/2026**
+
+- **Pallet: sơ đồ 3D khu sàn R0** (giao diện `04/12/2026-f`, chỉ sửa giao diện, máy chủ giữ nguyên, không cần `setup()`): ô **R0 sàn** ở Sơ đồ kệ mặc định hiện dạng 3D (`plFloor3D`, SVG thuần, phép chiếu xiên, không dùng thư viện). Mỗi dãy 01–08 là 1 cột, pallet xếp nối tiếp từ đầu dãy vào trong **theo thời gian cất** (cột Cất lúc), khối màu theo mặt hàng (cùng màu với ô kệ), kẻ sọc = pallet nhiều mã, số trên khối = tổng số lượng, gỗ pallet bên dưới. Ô tìm làm mờ pallet không khớp và gắn chấm vàng pallet khớp. Bấm khối mở chi tiết pallet. Nút **3D / Danh sách** chuyển về kiểu danh sách cũ, lựa chọn lưu ở `annt_pl3d`.
 
 **Thay đổi ngày 03/12/2026**
 
@@ -191,7 +195,7 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 | `admin` | **Quản trị** | Người dùng (vai trò, tính năng riêng, phạm vi dữ liệu, ngày sinh, đặt lại mật khẩu), đợt kiểm kê, nhập tồn kho, CCTV |
 | `intem` | **In tem** | 3 loại tem: Rã đông 35×22 (3 tem/hàng), Tem pallet 50×50 (mã ngẫu nhiên → QR), Tùy chỉnh 50×50 (3 phần 50/20/30%). Xem trước, Lệnh in của tôi (đếm ngược 5 phút, Hủy) |
 | `tramin` | **Trạm in tem** | **Không có ô trên trang chủ** (từ giao diện `25/11/2026-c`), chỉ mở bằng link `<link app>#tramin` trên máy tính cạnh máy in: hỏi lệnh mỗi 5 giây, in thẳng (Chrome `--kiosk-printing`), căn khổ giấy, **Xoay trang in** 0/90/270/180° cho từng cuộn (lưu trong `annt_ts_cfg.rot`, từ `25/11/2026-d`), In thử |
-| `pallet` | **Quản lý pallet** | Sơ đồ kệ R1–R4 (8 cột × 4 tầng) và khu sàn R0 (8 dãy), tô màu theo mặt hàng (pallet nhiều mã kẻ sọc), lọc bằng `*`. 1 pallet chứa được nhiều mã hàng. Cất hàng, Chuyển vị trí, Lấy ra theo FEFO. Tra mã tem xem lịch sử. Tab **Lịch sử** xem mọi biến động theo thời gian, lọc theo mã hàng |
+| `pallet` | **Quản lý pallet** | Sơ đồ kệ R1–R4 (8 cột × 4 tầng) và khu sàn R0 (8 dãy), tô màu theo mặt hàng (pallet nhiều mã kẻ sọc), lọc bằng `*`. Khu sàn R0 xem dạng **3D** (mỗi dãy 1 cột) hoặc danh sách. 1 pallet chứa được nhiều mã hàng. Cất hàng, Chuyển vị trí, Lấy ra theo FEFO. Tra mã tem xem lịch sử. Tab **Lịch sử** xem mọi biến động theo thời gian, lọc theo mã hàng |
 | `settings` | **Cài đặt** | Tài khoản, đổi mật khẩu, ngày sinh của tôi, phiên bản giao diện và máy chủ, đăng xuất |
 
 ### 3.3 Hiển thị trên điện thoại

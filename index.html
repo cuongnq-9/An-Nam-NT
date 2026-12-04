@@ -643,6 +643,12 @@ table.grid tr.bad td{background:#fdecea}
 .pl-lanes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .pl-lane{border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;background:#fff;min-width:0}
 .pl-lane .t{font-weight:800;font-size:13.5px;margin-bottom:4px}
+.pl-3dbar{display:flex;gap:0;border:1.5px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:10px;width:max-content}
+.pl-3dbar button{border:0;background:#fff;padding:7px 14px;font:inherit;font-weight:700;font-size:13px;color:var(--text);cursor:pointer}
+.pl-3dbar button.on{background:var(--pri-l);color:var(--pri)}
+.pl3d-wrap{overflow-x:auto}
+.pl3d{width:100%;min-width:300px;max-width:760px;height:auto;display:block;margin:0 auto}
+.pl3d .pl3p.dim{opacity:.18}
 .pl-pill{display:flex;justify-content:space-between;gap:6px;border-radius:8px;padding:5px 8px;margin-top:4px;font-size:12.5px;cursor:pointer;color:#10261a}
 .pl-pill span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pl-stat{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-size:13px}
@@ -952,7 +958,7 @@ table.grid tr.bad td{background:#fdecea}
           <div class="pl-racks" id="pl-racks"></div>
           <input class="inp" id="pl-filter" placeholder="Tìm hàng trên sơ đồ: mã, tên, dùng * (VD: *sua*hop)" style="margin-bottom:10px">
           <div id="pl-map"></div>
-          <div class="muted" style="font-size:12px;margin-top:8px">Mỗi màu là một mặt hàng. Ô kẻ sọc ghi "N mã" là pallet có nhiều mã hàng. Bấm vào ô để xem chi tiết pallet.</div>
+          <div class="muted" id="pl-map-note" style="font-size:12px;margin-top:8px">Mỗi màu là một mặt hàng. Ô kẻ sọc ghi "N mã" là pallet có nhiều mã hàng. Bấm vào ô để xem chi tiết pallet.</div>
         </div>
       </div>
       <!-- Cất hàng -->
@@ -1420,7 +1426,7 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '04/12/2026-b';
+const APP_VER = '04/12/2026-f';
 const NEED_SERVER = '2026-12-04a';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
@@ -5278,6 +5284,7 @@ document.addEventListener('input', e => {
  * Vị trí: kệ R1–R4 × 8 cột × 4 tầng (tem trên kệ chỉ có "R2-05", nhân viên chọn tầng) · R0 = khu sàn 8 dãy.
  * Cất hàng → Chuyển vị trí → Lấy ra (gợi ý FEFO theo batch: batch chính là HSD, batch gần nhất lấy trước). */
 const PL = { tab: 'map', map: null, rack: 'R1', put: { prod: null, loc: null, lines: [], add: null }, mv: { p: null, loc: null }, pk: { item: '', p: null, g: null, list: [] }, busy: false };
+try { PL.floor3d = localStorage.getItem('annt_pl3d') !== '0'; } catch (e) {}
 const plPad = n => ('0' + n).slice(-2);
 const plTemNorm = s => { s = String(s || '').trim().toUpperCase().replace(/\s+/g, ''); const m = s.match(/P-?([A-Z0-9]{6})$/); return m ? 'P-' + m[1] : s; };
 const plCode = (rack, col, lv) => rack === 'R0' ? 'R0-' + plPad(col) : rack + '-' + plPad(col) + '-T' + lv;
@@ -5451,7 +5458,16 @@ function plRenderMap(){
   const cell = g => `<div class="pl-cell full${cls(g)}" style="${plPalStyle(g)}" data-tem="${esc(g.tem)}" title="${esc(tip(g))}"><b>${esc(plPalLabel(g))}</b><span>${g.qty}</span></div>`;
   let h = '';
   if (PL.rack === m.floor) {
-    h = '<div class="pl-lanes">';
+    const v3 = PL.floor3d !== false;
+    h = `<div class="pl-3dbar" id="pl-3dbar"><button data-v="3d" class="${v3 ? 'on' : ''}">🧊 3D</button><button data-v="list" class="${v3 ? '' : 'on'}">☰ Danh sách</button></div>`;
+    if (v3) {
+      const lanes = [];
+      for (let c = 1; c <= m.lanes; c++) lanes.push(plPalAt(plCode('R0', c)).sort((a, b) => (a.at || 0) - (b.at || 0)));
+      $('pl-map').innerHTML = h + '<div class="pl3d-wrap">' + plFloor3D(lanes, { tip, f }) + '</div>';
+      $('pl-map-note').textContent = 'Mỗi cột là một dãy sàn, pallet xếp từ đầu dãy vào trong theo thứ tự cất hàng. Mỗi màu là một mặt hàng, khối kẻ sọc là pallet nhiều mã, số trên khối là số lượng. Bấm vào khối để xem chi tiết pallet.';
+      return;
+    }
+    h += '<div class="pl-lanes">';
     for (let c = 1; c <= m.lanes; c++) {
       const ps = plPalAt(plCode('R0', c));
       h += `<div class="pl-lane"><div class="t">Dãy ${plPad(c)} <span class="muted" style="font-weight:600">· ${ps.length} pallet</span></div>${ps.map(g =>
@@ -5468,7 +5484,56 @@ function plRenderMap(){
     h += '</div></div>';
   }
   $('pl-map').innerHTML = h;
+  $('pl-map-note').textContent = 'Mỗi màu là một mặt hàng. Ô kẻ sọc ghi "N mã" là pallet có nhiều mã hàng. Bấm vào ô để xem chi tiết pallet.';
 }
+/* Sơ đồ 3D khu sàn R0 (từ 04/12/2026): mỗi dãy là 1 cột, pallet xếp nối tiếp từ đầu dãy vào trong.
+ * Phép chiếu xiên, vẽ bằng SVG thuần (không dùng thư viện 3D) cho nhẹ trên điện thoại. */
+function plFloor3D(lanes, o){
+  const n = lanes.length, U = 40, W = 30, D = 18, H = 18, BH = 4, SX = 0.32, SY = 0.8;   // U: bề rộng 1 dãy; W×D×H: khối hàng
+  const maxN = Math.max(4, ...lanes.map(l => l.length)) + 1;      // độ sâu dãy vẽ ra (luôn chừa 1 chỗ trống)
+  const step = D + 17, depth = maxN * step, ox = 18, oy = depth * SY + H + BH + 18;
+  const P = (x, y, z) => [ox + x + y * SX, oy - y * SY - z];      // x: ngang, y: vào sâu, z: cao
+  const pt = a => a.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+  const poly = (a, fl, st) => `<polygon points="${pt(a)}" fill="${fl}" stroke="${st}" stroke-width=".7" stroke-linejoin="round"/>`;
+  const box = (x, y, z, w, d, h, top, front, side, st) =>
+    poly([P(x, y, z + h), P(x + w, y, z + h), P(x + w, y + d, z + h), P(x, y + d, z + h)], top, st) +
+    poly([P(x, y, z), P(x + w, y, z), P(x + w, y, z + h), P(x, y, z + h)], front, st) +
+    poly([P(x + w, y, z), P(x + w, y + d, z), P(x + w, y + d, z + h), P(x + w, y, z + h)], side, st);
+  const hueOf = item => { let h = 0; for (const ch of String(item)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return (h * 137) % 360; };   // cùng màu với plColor
+  const totW = n * U + depth * SX + ox + 10, totH = oy + 30;
+  let s = `<svg class="pl3d" viewBox="0 0 ${totW.toFixed(0)} ${totH.toFixed(0)}" xmlns="http://www.w3.org/2000/svg">`;
+  s += '<defs><pattern id="pl3s" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#e9edf1"/><rect width="3" height="6" fill="#cfd6de"/></pattern></defs>';
+  s += poly([P(-6, -4, 0), P(n * U + 6, -4, 0), P(n * U + 6, depth + 4, 0), P(-6, depth + 4, 0)], '#eef0ec', '#c9cfc6');
+  for (let i = 0; i < n; i++) {
+    s += poly([P(i * U + 3, 0, 0), P(i * U + U - 3, 0, 0), P(i * U + U - 3, depth, 0), P(i * U + 3, depth, 0)], i % 2 ? '#e4e8e1' : '#e9ece6', 'none');
+    if (i) { const a = P(i * U, -4, 0), b = P(i * U, depth + 4, 0);
+      s += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="#f5b301" stroke-width="1.6" stroke-dasharray="5 3"/>`; }
+  }
+  // vẽ từ trong ra ngoài, trái sang phải để khối gần che khối xa
+  for (let k = maxN - 1; k >= 0; k--) for (let i = 0; i < n; i++) {
+    const g = lanes[i][k]; if (!g) continue;
+    const x = i * U + (U - W) / 2, y = k * step + 3, multi = plMulti(g), hue = multi ? 0 : hueOf(g.lines[0].item);
+    const hit = o.f && g.lines.some(l => o.f(l.item, l.name));
+    let b = box(x - 1, y - 1, 0, W + 2, D + 2, BH, '#c9a06a', '#a9804c', '#8f6a3c', '#6f5230');   // pallet gỗ
+    b += multi ? box(x, y, BH, W, D, H, 'url(#pl3s)', 'url(#pl3s)', '#b9c2cc', '#5d6875')
+               : box(x, y, BH, W, D, H, `hsl(${hue},70%,86%)`, `hsl(${hue},62%,74%)`, `hsl(${hue},50%,62%)`, `hsl(${hue},40%,40%)`);
+    const t = P(x + W / 2, y, BH + H - 5);
+    b += `<text x="${t[0].toFixed(1)}" y="${(t[1] + 3.5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#10261a">${g.qty}</text>`;
+    if (hit) { const c = P(x + W / 2, y + D / 2, BH + H); b += `<circle cx="${c[0].toFixed(1)}" cy="${(c[1] - 1).toFixed(1)}" r="4" fill="#f5b301" stroke="#fff" stroke-width="1.2"/>`; }
+    s += `<g class="pl3p${o.f && !hit ? ' dim' : ''}" style="cursor:pointer" data-tem="${esc(g.tem)}"><title>${esc(g.tem + '\n' + o.tip(g))}</title>${b}</g>`;
+  }
+  for (let i = 0; i < n; i++) {
+    const c = P(i * U + U / 2, -4, 0);
+    s += `<text x="${c[0].toFixed(1)}" y="${(c[1] + 13).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="800" fill="#24573c">${plPad(i + 1)}</text>`;
+    s += `<text x="${c[0].toFixed(1)}" y="${(c[1] + 24).toFixed(1)}" text-anchor="middle" font-size="8.5" fill="#6b7686">${lanes[i].length} pl</text>`;
+  }
+  return s + '</svg>';
+}
+$('pl-map').addEventListener('click', e => {
+  const v = e.target.closest('#pl-3dbar button'); if (!v) return;
+  PL.floor3d = v.dataset.v === '3d'; try { localStorage.setItem('annt_pl3d', PL.floor3d ? '1' : '0'); } catch (x) {}
+  plRenderMap();
+});
 $('pl-racks').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; PL.rack = b.dataset.r; plRenderMap(); });
 $('pl-filter').addEventListener('input', () => {
   // Đang lọc mà kệ hiện tại không có hàng khớp → tự chuyển sang kệ có hàng khớp
