@@ -4011,13 +4011,15 @@ function printDone(token, id, ok, err) {
 
 /* ================== QUẢN LÝ PALLET (tem QR dán 1 lần) ==================
  * Vị trí: kệ R1–R4 × 8 cột × 4 tầng → "R2-05-T3" (tem trên kệ chỉ có "R2-05", nhân viên chọn tầng).
- *         R0 = khu để hàng dưới sàn, 8 dãy → "R0-03" (không có tầng, 1 dãy chứa nhiều pallet).
+ *         Khu sàn F1–F5 × 5 cột × 4 tầng → "F1-01-T2" (từ 04/12/2026, theo bố trí kho thật: trước phòng họp và văn phòng).
+ *         Khu R0 cũ (8 dãy, không tầng) đã bỏ: không cất/chuyển vào R0 được nữa, pallet còn ở R0 vẫn chuyển ra / lấy ra được.
  * Mã tem pallet lấy từ sheet "Tem pallet" (do tính năng In tem tạo): Chưa dùng → Đang dùng → Đã đóng.
  * Mỗi ô kệ (kệ-cột-tầng) chứa 1 pallet.
  * 1 pallet có thể chứa NHIỀU mã hàng (từ 29/11/2026): sheet "Pallet" ghi mỗi mã hàng + batch là 1 dòng, cùng Mã tem,
  * cùng vị trí. Dòng lấy hết → "Đã lấy hết"; mọi dòng của tem lấy hết → tem "Đã đóng".
  */
 const PL_RACKS = ['R1', 'R2', 'R3', 'R4'], PL_COLS = 8, PL_LEVELS = 4, PL_FLOOR = 'R0', PL_LANES = 8;
+const PL_ZONES = ['F1', 'F2', 'F3', 'F4', 'F5'], PL_ZCOLS = 5, PL_ZLEVELS = 4;
 const SH_PL = 'Pallet', SH_PL_LOG = 'Pallet Log';
 const PL_HEADERS = ['Mã tem', 'Mã hàng', 'Tên hàng', 'Batch', 'HSD', 'SL cất', 'SL còn', 'Kệ', 'Cột', 'Tầng', 'Vị trí',
                     'Trạng thái', 'Cất lúc', 'Cất bởi', 'Cập nhật lúc', 'Đóng lúc', 'Ghi chú'];
@@ -4040,7 +4042,7 @@ function plVer_(bump) {
   return v;
 }
 function plMapData_(rows) {
-  return { racks: PL_RACKS, cols: PL_COLS, levels: PL_LEVELS, floor: PL_FLOOR, lanes: PL_LANES, now: Date.now(),
+  return { racks: PL_RACKS, cols: PL_COLS, levels: PL_LEVELS, floor: PL_FLOOR, lanes: PL_LANES, zones: PL_ZONES, zcols: PL_ZCOLS, zlevels: PL_ZLEVELS, now: Date.now(),
            items: rows.filter(r => r[11] === PL_ON).map(plOut_) };
 }
 function plCachePut_(m) {
@@ -4059,9 +4061,11 @@ function plCanUse_(u) { if (!hasFeature_(u, 'pallet') && u.role !== 'admin') thr
 function plLoc_(rack, col, lv) {
   rack = String(rack || '').trim().toUpperCase();
   const c = parseInt(col, 10), l = parseInt(lv, 10);
-  if (rack === PL_FLOOR) {
-    if (!(c >= 1 && c <= PL_LANES)) throw new Error('Dãy R0 không hợp lệ (1–' + PL_LANES + ').');
-    return { code: PL_FLOOR + '-' + ('0' + c).slice(-2), rack: rack, col: c, lv: '' };
+  if (rack === PL_FLOOR) throw new Error('Khu R0 đã bỏ. Dùng khu sàn F1–F5 (VD F1-03) hoặc kệ R1–R4.');
+  if (PL_ZONES.indexOf(rack) !== -1) {
+    if (!(c >= 1 && c <= PL_ZCOLS)) throw new Error('Cột khu sàn không hợp lệ (1–' + PL_ZCOLS + ').');
+    if (!(l >= 1 && l <= PL_ZLEVELS)) throw new Error('Chọn tầng (1–' + PL_ZLEVELS + ').');
+    return { code: rack + '-' + ('0' + c).slice(-2) + '-T' + l, rack: rack, col: c, lv: l };
   }
   if (PL_RACKS.indexOf(rack) === -1) throw new Error('Kệ không hợp lệ: ' + rack + '.');
   if (!(c >= 1 && c <= PL_COLS)) throw new Error('Cột không hợp lệ (1–' + PL_COLS + ').');
@@ -4116,7 +4120,6 @@ function plLines_(p) {
 const plSameLine_ = (r, item, batch) => String(r[1]).trim().toUpperCase() === String(item).trim().toUpperCase()
   && String(r[3]).trim().toUpperCase() === String(batch || '').trim().toUpperCase();
 function plCheckFree_(d, loc, selfTem) {
-  if (loc.rack === PL_FLOOR) return;
   const r = d.rows.find(x => x[11] === PL_ON && String(x[10]) === loc.code && String(x[0]).toUpperCase() !== selfTem);
   if (r) throw new Error('Ô ' + loc.code + ' đang có pallet ' + r[0] + ' (' + r[1] + '). Chọn ô khác.');
 }
