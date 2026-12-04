@@ -46,6 +46,7 @@ CLAUDE.md              ← tài liệu này
   - `plMap` trả thêm `zones`, `zcols`, `zlevels`; giao diện có giá trị mặc định nếu máy chủ cũ chưa gửi.
   - Sơ đồ kệ mở đầu bằng **Tổng hợp** (`plOverview`, SVG theo tọa độ bản vẽ): khu A, kho mát, kho đông, tập kết xuất, phòng, văn phòng, lối đi chính, racking B/C/D (chỉ vẽ, không quản lý pallet), kệ R1–R4 và khu F với khối chồng theo tầng. Bấm kệ R hoặc khu F để mở chi tiết (`data-plgo`, không dùng `data-go` vì `data-go` là điều hướng màn hình chung). Điện thoại: sơ đồ rộng tối thiểu 640px, cuộn ngang, tự cuộn sang phải.
   - Nút **Sàn F**: 3D (`plZone3D`, SVG thuần, phép chiếu xiên; phòng họp sau F1–F2, văn phòng sau F3–F5) hoặc **Lưới** (5 lưới cột × tầng như kệ), lựa chọn lưu ở `annt_pl3d`. Ô tìm làm mờ pallet không khớp, chấm vàng pallet khớp.
+- **Pallet: tỷ lệ lấp đầy kệ** (giao diện `04/12/2026-e`, chỉ sửa giao diện, máy chủ giữ nguyên): đầu tab Sơ đồ có khung "Lấp đầy kệ" = số pallet / sức chứa và %, kèm thanh màu (xanh < 75%, cam 75–89%, đỏ ≥ 90%) và số từng kệ. **Chỉ tính 4 kệ R1–R4, chỉ tầng 2 trở lên** (tầng 1 dành cho soạn hàng), không tính sàn R0 (theo anh John). Sức chứa = số kệ × số cột × (số tầng − 1) = 96 ô.
 
 **Thay đổi ngày 03/12/2026**
 
