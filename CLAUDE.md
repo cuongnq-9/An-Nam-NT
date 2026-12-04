@@ -45,6 +45,11 @@ CLAUDE.md              ← tài liệu này
   - Chạy ở lần gọi `notifList` đầu tiên trong ngày sau 8 giờ (`debtLateCheck_`, khóa ngày ở Script Property `DEBT_LATE_DAY`). Thử tay: chạy `testDebtLate()` trong trình soạn Apps Script (gửi ngay).
   - Ngày YC lấy ở cột Q (`debtSetStatus` ghi khi Gửi YC, gửi lại YC thì tính lại từ đầu). Đơn YC trước bản này lấy giờ thông báo `ask` gần nhất trong `Thong bao`, cuối cùng là cột M. Không dùng cột M làm mốc chính vì Lưu thay đổi ghi đè cột M.
   - Bấm thông báo → Công nợ, ô tìm điền sẵn các mã đơn cách nhau dấu phẩy (`debtMatch` hiểu danh sách mã).
+- **Chứng từ bàn giao dạng thẻ** (giao diện `04/12/2026-c`, máy chủ `2026-12-04b`, không có sheet/cột mới, không cần `setup()`):
+  - Màn hình Chứng từ chờ hoàn trả (cả 3 khung: chờ xác nhận, đang giữ, đã giao) hiện **đơn hàng dạng thẻ** giống Báo cáo giao hàng: mã đơn, tên khách hàng (nếu có), **số tiền**, số ngày, kèm tổng tiền mỗi nhóm. **Chứng từ khác** giữ dạng bảng như cũ, nằm dưới mục "Chứng từ khác".
+  - `docsPending(token, {info:1})` gắn `order/cust/amt/est` qua `hoInfo_`: sổ `Cong no` (Tên KH, Số tiền) trước, thiếu thì BC Giao hang (tên KH) + Sales amount × 1.08 (hiện "tạm tính"). Mã là đơn hàng nếu có trong sổ hoặc khớp `HO_ORDER_RX` (AFF/AGM/RWH). Cache 6 giờ mỗi mã (`hoi1_…`, chỉ lưu khi đủ tên + số tiền). Ô đếm trang chủ gọi không có `info` nên không chậm thêm.
+  - Từ giao diện `04/12/2026-d` (theo anh John): màn hình chia rõ **3 nhóm** có dải tiêu đề màu và số thứ tự: **1. Chứng từ giao cho tôi – chờ nhận** (cam), **2. Chứng từ tôi đang giữ** (xanh dương), **3. Chứng từ tôi đã giao** (xám), mỗi nhóm có số đếm, luôn hiện kể cả khi trống.
+  - Màn hình quét Bàn giao có nút chọn **Mã đơn hàng / Chứng từ khác** (`qrKind`). Chứng từ khác: gõ tên/nội dung chứng từ (tối đa 200 ký tự), ghi vào cột Mã chứng từ như cũ.
 
 **Thay đổi ngày 03/12/2026**
 

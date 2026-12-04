@@ -2332,7 +2332,58 @@ function writeHandOver_(u, list, results) {
 }
 
 /** Chứng từ chờ hoàn trả: mine = tôi đang giữ (phải trả lại), waiting = tôi đã giao, đang chờ người khác trả */
-function docsPending(token) {
+/* ---------- Thông tin đơn hàng cho thẻ chứng từ bàn giao: tên khách hàng + số tiền ----------
+ * Thứ tự: sổ Công nợ (Tên KH, Số tiền) → BC Giao hang (tên KH) + Sales amount × 1.08 (số tham khảo, est = true).
+ * Mã không giống mã đơn và không có trong sổ = chứng từ khác (order = false), giữ cách hiển thị cũ.
+ * Kết quả lưu CacheService 6 giờ theo từng mã để không đọc lại các sheet lớn mỗi lần mở. */
+const HO_ORDER_RX = /^(AFF|AGM|RWH)[A-Z0-9\-\/]*$/;
+function hoInfo_(codes) {
+  const out = {}, cache = CacheService.getScriptCache(), ck = k => 'hoi1_' + Utilities.base64EncodeWebSafe(k).slice(0, 200);
+  const want = {};
+  codes.forEach(c => { const k = key_(c); if (k && !(k in want)) want[k] = true; });
+  const keys = Object.keys(want);
+  if (!keys.length) return out;
+  const hit = cache.getAll(keys.map(ck));
+  const miss = keys.filter(k => { const h = hit[ck(k)]; if (h) out[k] = JSON.parse(h); return !h; });
+  if (!miss.length) return out;
+  const found = {};
+  // 1) Sổ Công nợ: A Mã đơn · C Tên KH · G Số tiền · H Nguồn số tiền
+  const need = {}; miss.forEach(k => need[k] = true);
+  safe_(() => debtLedger_().forEach(r => {
+    const k = key_(r[0]); if (!need[k] || found[k]) return;
+    const amt = num_(r[6]);
+    found[k] = { order: true, cust: cleanVal_(r[2]), amt: amt || 0, est: !!amt && !debtExact_(r) };
+  }));
+  // 2) Mã đơn chưa có trong sổ (hoặc thiếu tên/số tiền): BC Giao hang + Sales amount
+  const rest = miss.filter(k => HO_ORDER_RX.test(k) && (!found[k] || !found[k].cust || !found[k].amt));
+  if (rest.length) {
+    safe_(() => {
+      const rep = reportIndex_(), c = rep.col, byKey = {};
+      Object.keys(rep.map).forEach(so => byKey[key_(so)] = rep.map[so]);
+      rest.forEach(k => {
+        const r = byKey[k]; if (!r) return;
+        const f = found[k] = found[k] || { order: true, cust: '', amt: 0, est: false };
+        if (!f.cust) f.cust = cleanVal_(r[c['Customer name']]);
+      });
+    });
+    const noAmt = {}; rest.forEach(k => { if (!found[k] || !found[k].amt) noAmt[k] = true; });
+    if (Object.keys(noAmt).length) safe_(() => {
+      const m = debtSalesAmounts_(noAmt);
+      Object.keys(m).forEach(k => { const f = found[k] = found[k] || { order: true, cust: '', amt: 0, est: false }; f.amt = m[k]; f.est = true; });
+    });
+  }
+  const put = {};
+  miss.forEach(k => {
+    const f = found[k] || { order: HO_ORDER_RX.test(k), cust: '', amt: 0, est: false };
+    out[k] = f;
+    if (found[k] && f.cust && f.amt) put[ck(k)] = JSON.stringify(f);   // chỉ lưu khi đã đủ thông tin
+  });
+  if (Object.keys(put).length) safe_(() => cache.putAll(put, 21600));
+  return out;
+}
+
+/** opt.info = true: kèm tên KH + số tiền cho các mã đơn hàng (màn hình Chứng từ). Ô đếm trên trang chủ không cần. */
+function docsPending(token, opt) {
   const u = requireUser_(token);
   const mine = [], waiting = [];
   const sh = hoSheet_(), v = hoRows_(sh), me = key_(u.username);
@@ -2344,7 +2395,12 @@ function docsPending(token) {
     if (key_(r[4]) === me) mine.push({ row: i + 2, code: String(r[6]), from: String(r[2]), fromName: String(r[3]), time: t, days: days, note: String(r[10] || '') });
     if (key_(r[2]) === me) waiting.push({ code: String(r[6]), to: String(r[4]), toName: String(r[5]), time: t, days: days, note: String(r[10] || ''), ack: ackT(r[11]) });
   });
-  return { mine: mine.reverse(), waiting: waiting.reverse(), unacked: hoUnacked_(u, v) };
+  const res = { mine: mine.reverse(), waiting: waiting.reverse(), unacked: hoUnacked_(u, v) };
+  if (opt && opt.info) {
+    const all = res.mine.concat(res.waiting, res.unacked), inf = hoInfo_(all.map(x => x.code));
+    all.forEach(x => Object.assign(x, inf[key_(x.code)] || { order: false }));
+  }
+  return res;
 }
 
 /* =====================================================================

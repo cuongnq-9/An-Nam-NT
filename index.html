@@ -224,6 +224,30 @@ main{max-width:1180px;margin:0 auto;padding:16px 14px 110px}
 .oc-grid span{font-size:13.5px;overflow-wrap:anywhere}
 .oc-doc{color:var(--amber);font-weight:600}
 .oc-doc.ok{color:var(--green)}
+/* Thẻ chứng từ bàn giao (đơn hàng) */
+.ho-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px;margin-top:10px}
+.ho-cards .ocard{display:flex;flex-direction:column}
+.oc-amt{font-weight:800;color:var(--pri-d);font-variant-numeric:tabular-nums}
+.oc-est{font-size:11px;color:var(--muted);font-weight:600}
+.oc-nocus{color:var(--muted);font-weight:600;font-style:italic}
+.oc-note{font-size:12.5px;color:var(--muted);margin-top:6px;overflow-wrap:anywhere}
+.oc-act{margin-top:auto;padding-top:10px}
+.oc-act .btn{width:100%;padding:9px 12px;font-size:13.5px}
+.ho-sub{font-size:12.5px;font-weight:700;color:var(--muted);margin:12px 0 0;text-transform:uppercase;letter-spacing:.3px}
+.ho-sum{font-size:13px;color:var(--muted);font-weight:600}
+.ho-sum b{color:var(--pri-d)}
+/* 3 nhóm chứng từ: dải tiêu đề màu riêng, đánh số 1-2-3 */
+.dc-grp{padding:0;overflow:hidden;border-top:0}
+.dc-grp>:not(.dc-head){margin-left:14px;margin-right:14px}
+.dc-grp>:last-child{margin-bottom:14px}
+.dc-head{display:flex;align-items:center;gap:10px;padding:12px 14px;color:#fff}
+.dc-no{width:30px;height:30px;border-radius:50%;background:#fff;font-weight:800;font-size:16px;display:flex;align-items:center;justify-content:center;flex:none}
+.dc-tt{flex:1;font-weight:800;font-size:16px;line-height:1.3}
+.dc-tt small{display:block;font-weight:500;font-size:12px;opacity:.9;margin-top:2px}
+.dc-cnt{background:rgba(255,255,255,.25);border-radius:999px;padding:3px 11px;font-weight:800;font-size:14px;flex:none}
+.g1 .dc-head{background:#ef6c00}.g1 .dc-no{color:#ef6c00}.g1 .ocard{border-left-color:#ef6c00}
+.g2 .dc-head{background:#1565c0}.g2 .dc-no{color:#1565c0}.g2 .ocard{border-left-color:#1565c0}
+.g3 .dc-head{background:#546e7a}.g3 .dc-no{color:#546e7a}.g3 .ocard{border-left-color:#546e7a}
 .tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:10px;margin-top:12px}
 .tbl-wrap .tbl{margin-top:0}
 .tbl th,.tbl td{white-space:nowrap}
@@ -787,8 +811,9 @@ table.grid tr.bad td{background:#fdecea}
         <div class="card">
           <div id="qr-note-box"><label class="f" style="margin-top:0">Ghi chú (gắn cho mã quét tiếp theo)</label>
           <input class="inp" id="qr-note"></div>
-          <label class="f">Nhập mã thủ công</label>
-          <div style="display:flex;gap:8px"><input class="inp" id="qr-manual" autocapitalize="characters" enterkeyhint="done">
+          <div class="seg hidden" id="qr-kind" style="margin-top:14px"><button data-k="order" class="on">Mã đơn hàng</button><button data-k="doc">Chứng từ khác</button></div>
+          <label class="f" id="qr-manual-lb">Nhập mã thủ công</label>
+          <div style="display:flex;gap:8px"><input class="inp" id="qr-manual" autocapitalize="characters" enterkeyhint="done" maxlength="200">
             <button class="btn" id="qr-add">Thêm</button></div>
         </div>
         <div class="card">
@@ -1020,19 +1045,24 @@ table.grid tr.bad td{background:#fdecea}
 
     <!-- CHỨNG TỪ CHỜ HOÀN TRẢ -->
     <div class="view hidden" id="v-docs">
-      <div class="card hidden" id="dc-ackbox" style="border:2px solid #fb8c00">
-        <div class="grp-head"><div><div class="t">📥 Chứng từ mới bàn giao cho tôi – chờ xác nhận</div>
-          <div class="note">Kiểm tra đủ chứng từ rồi bấm <b>Đã nhận</b>. Chưa xác nhận thì app sẽ nhắc lại mỗi lần mở.</div></div>
-          <button class="btn" id="dc-ackall" style="padding:8px 12px;white-space:nowrap;flex:none">Đã nhận tất cả</button></div>
-        <div id="dc-ack" style="margin-top:10px"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+        <div class="muted" id="dc-note" style="font-size:13px">Đang tải...</div>
+        <button class="btn ghost" id="dc-reload" style="padding:8px 12px;white-space:nowrap;flex:none">Tải lại</button></div>
+      <div class="card dc-grp g1" id="dc-ackbox">
+        <div class="dc-head"><span class="dc-no">1</span><div class="dc-tt">Chứng từ giao cho tôi – chờ nhận<small>Kiểm tra đủ chứng từ rồi bấm Đã nhận. Chưa xác nhận thì app nhắc lại mỗi lần mở.</small></div>
+          <span class="dc-cnt" id="dc-c1">0</span></div>
+        <button class="btn hidden" id="dc-ackall" style="padding:8px 12px;margin-top:10px">Đã nhận tất cả</button>
+        <div id="dc-ack" style="margin-top:6px"></div>
       </div>
-      <div class="card">
-        <div class="grp-head"><div><div class="t">Chứng từ tôi đang giữ – cần hoàn trả</div>
-          <div class="note" id="dc-note">Đang tải...</div></div><button class="btn ghost" id="dc-reload" style="padding:8px 12px;white-space:nowrap;flex:none">Tải lại</button></div>
-        <div id="dc-mine" style="margin-top:10px"></div>
+      <div class="card dc-grp g2">
+        <div class="dc-head"><span class="dc-no">2</span><div class="dc-tt">Chứng từ tôi đang giữ<small>Cần hoàn trả cho người đã giao</small></div>
+          <span class="dc-cnt" id="dc-c2">0</span></div>
+        <div id="dc-mine" style="margin-top:6px"></div>
       </div>
-      <div class="card"><div class="grp-head"><div><div class="t">Chứng từ tôi đã giao – chờ nhận lại</div></div></div>
-        <div id="dc-wait" style="margin-top:10px"></div></div>
+      <div class="card dc-grp g3">
+        <div class="dc-head"><span class="dc-no">3</span><div class="dc-tt">Chứng từ tôi đã giao<small>Chờ người nhận hoàn lại</small></div>
+          <span class="dc-cnt" id="dc-c3">0</span></div>
+        <div id="dc-wait" style="margin-top:6px"></div></div>
       <button class="btn block" id="dc-new">Bàn giao chứng từ</button>
     </div>
 
@@ -2207,7 +2237,7 @@ async function qrOpen(mode, preset, resume){
   QR.opening = true;
   await qrStopAsync();
   QR.mode = mode; unlockAudio();
-  hoRenderBox();
+  hoRenderBox(); qrKind('order');
   $('qr-pick').classList.add('hidden'); $('qr-run').classList.remove('hidden');
   $('qr-pill').textContent = QR_MODES[mode].label; $('qr-pill').style.background = QR_MODES[mode].color;
   $('view-title').textContent = 'Quét · ' + QR_MODES[mode].label;
@@ -2242,6 +2272,18 @@ function qrOnScan(code){
   QR.last = code; QR.lastT = now;
   qrAdd(code);
 }
+/* Bàn giao: "Chứng từ khác" (không có mã đơn) → gõ tên / nội dung chứng từ thay cho mã */
+function qrKind(k){
+  const ho = QR.mode === 'BAN_GIAO', doc = ho && k === 'doc', inp = $('qr-manual');
+  QR.kind = doc ? 'doc' : 'order';
+  $('qr-kind').classList.toggle('hidden', !ho);
+  $('qr-kind').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === QR.kind));
+  $('qr-manual-lb').textContent = doc ? 'Tên / nội dung chứng từ' : ho ? 'Nhập mã đơn hàng' : 'Nhập mã thủ công';
+  inp.placeholder = doc ? 'VD: Biên bản đối chiếu công nợ T11 – Coop Mart' : '';
+  inp.setAttribute('autocapitalize', doc ? 'sentences' : 'characters');
+  inp.setAttribute('enterkeyhint', doc ? 'send' : 'done');
+}
+$('qr-kind').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) { qrKind(b.dataset.k); $('qr-manual').focus(); } });
 $('qr-add').addEventListener('click', () => { const v = $('qr-manual').value.trim(); if (v) { $('qr-manual').value = ''; qrAdd(v); } });
 $('qr-manual').addEventListener('keydown', e => { if (e.key === 'Enter') $('qr-add').click(); });
 
@@ -3191,21 +3233,25 @@ async function adminImportStock(){
 async function loadDocs(){
   $('dc-note').textContent = 'Đang tải...';
   try {
-    const d = await api('docsPending');
+    const d = await api('docsPending', { info: 1 });
     setBadge('docs', docsCount(d)); renderDocsAck(d.unacked || []);
-    $('dc-note').textContent = `${d.mine.length} chứng từ · cập nhật ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`;
+    $('dc-c2').textContent = d.mine.length; $('dc-c3').textContent = d.waiting.length;
+    $('dc-note').textContent = `Cập nhật ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`;
     // Gom theo người gửi để bấm "Hoàn trả" 1 lần cho cả nhóm
     const by = {};
     d.mine.forEach(x => (by[x.from] = by[x.from] || { name: x.fromName, list: [] }).list.push(x));
     $('dc-mine').innerHTML = d.mine.length ? Object.keys(by).map(k => `<div style="margin-top:8px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Nhận từ ${esc(by[k].name)} (${by[k].list.length})</b>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><b>Nhận từ ${esc(by[k].name)} (${by[k].list.length})</b>${hoSum(by[k].list)}</div>
         <button class="btn" data-hoback="${esc(k)}" style="padding:8px 12px;font-size:13.5px;flex:none">Hoàn trả</button></div>
-      ${dataTable(['Mã chứng từ', 'Nhận lúc', 'Số ngày'], by[k].list.map(x => ['<b>' + esc(x.code) + '</b>', esc(x.time),
-        `<span class="${x.days >= 3 ? 'tag-od' : ''}">${x.days}</span>`]))}</div>`).join('')
+      ${hoSplit(by[k].list, x => hoCard(x, [['Nhận lúc', esc(x.time)]]),
+        l => dataTable(['Chứng từ', 'Nhận lúc', 'Số ngày'], l.map(x => [hoDocName(x), esc(x.time),
+          `<span class="${x.days >= 3 ? 'tag-od' : ''}">${x.days}</span>`]), 0))}</div>`).join('')
       : '<div class="empty">Không có chứng từ nào cần hoàn trả 🎉</div>';
-    $('dc-wait').innerHTML = d.waiting.length ? dataTable(['Mã chứng từ', 'Đang ở', 'Giao lúc', 'Số ngày', 'Người nhận'], d.waiting.map(x => ['<b>' + esc(x.code) + '</b>',
-      esc(x.toName), esc(x.time), `<span class="${x.days >= 3 ? 'tag-od' : ''}">${x.days}</span>`,
-      x.ack ? `<span class="oc-doc ok">✔ Đã nhận ${esc(x.ack)}</span>` : '<span class="muted">Chưa xác nhận</span>']), 1) : '<div class="empty">Không có</div>';
+    const ackTx = x => x.ack ? `<span class="oc-doc ok">✔ Đã nhận ${esc(x.ack)}</span>` : '<span class="muted">Chưa xác nhận</span>';
+    $('dc-wait').innerHTML = d.waiting.length ? hoSum(d.waiting) + hoSplit(d.waiting,
+      x => hoCard(x, [['Đang ở', esc(x.toName)], ['Giao lúc', esc(x.time)], ['Người nhận', ackTx(x)]]),
+      l => dataTable(['Chứng từ', 'Đang ở', 'Giao lúc', 'Số ngày', 'Người nhận'], l.map(x => [hoDocName(x),
+        esc(x.toName), esc(x.time), `<span class="${x.days >= 3 ? 'tag-od' : ''}">${x.days}</span>`, ackTx(x)]), 0)) : '<div class="empty">Không có</div>';
   } catch (e) { $('dc-note').textContent = e.message; }
 }
 /* Số trên ô Chứng từ: đang giữ cần hoàn trả + mới được bàn giao chưa bấm Đã nhận (không đếm trùng) */
@@ -3214,10 +3260,34 @@ function docsCount(d){
   return (d.mine || []).length + (d.unacked || []).filter(x => !rows.has(x.row)).length;
 }
 function renderDocsAck(list){
-  $('dc-ackbox').classList.toggle('hidden', !list.length);
-  $('dc-ack').innerHTML = dataTable(['Mã chứng từ', 'Người giao', 'Giao lúc', 'Hoàn lại', ''], list.map(x => ['<b>' + esc(x.code) + '</b>' + (x.note ? `<div class="muted" style="font-size:12px">${esc(x.note)}</div>` : ''),
-    esc(x.fromName), esc(x.time) + (x.days ? ` <span class="${x.days >= 2 ? 'tag-od' : 'muted'}">(${x.days} ngày)</span>` : ''), x.ret ? 'Có' : 'Không',
-    `<button class="btn" data-hoack="${x.row}" data-code="${esc(x.code)}" style="padding:6px 12px;font-size:13px">Đã nhận</button>`]));
+  $('dc-ackall').classList.toggle('hidden', !list.length); $('dc-c1').textContent = list.length;
+  if (!list.length) { $('dc-ack').innerHTML = '<div class="empty">Không có chứng từ nào chờ nhận</div>'; return; }
+  const btn = x => `<button class="btn" data-hoack="${x.row}" data-code="${esc(x.code)}" style="padding:6px 12px;font-size:13px">Đã nhận</button>`;
+  $('dc-ack').innerHTML = hoSum(list) + hoSplit(list,
+    x => hoCard(x, [['Người giao', esc(x.fromName)], ['Giao lúc', esc(x.time)], ['Hoàn lại', x.ret ? 'Có' : 'Không']], btn(x)),
+    l => dataTable(['Chứng từ', 'Người giao', 'Giao lúc', 'Hoàn lại', ''], l.map(x => [hoDocName(x),
+      esc(x.fromName), esc(x.time) + (x.days ? ` <span class="${x.days >= 2 ? 'tag-od' : 'muted'}">(${x.days} ngày)</span>` : ''), x.ret ? 'Có' : 'Không', btn(x)]), 0));
+}
+/* Chứng từ là ĐƠN HÀNG (máy chủ trả order = true) → thẻ giống Báo cáo giao hàng: mã đơn, tên khách hàng, số tiền.
+ * Chứng từ khác → giữ dạng bảng như cũ. */
+const hoMoney = x => x.amt ? `<span class="oc-amt">${fmt(x.amt)} đ</span>${x.est ? ' <span class="oc-est">(tạm tính)</span>' : ''}` : '<span class="muted">Chưa có</span>';
+const hoDays = x => `<span class="badge ${x.days >= 3 ? 'st-cancel' : x.days ? 'st-wait' : 'st-other'}">${x.days ? x.days + ' ngày' : 'Hôm nay'}</span>`;
+function hoCard(x, fields, act){
+  return `<div class="ocard"><div class="oc-top"><span class="oc-so">${esc(x.code)}</span>${hoDays(x)}</div>
+    <div class="oc-cus">${x.cust ? esc(x.cust) : '<span class="oc-nocus">Chưa có tên khách hàng</span>'}</div>
+    <div class="oc-grid"><div><small>Số tiền</small><span>${hoMoney(x)}</span></div>${fields.map(f => `<div><small>${f[0]}</small><span>${f[1]}</span></div>`).join('')}</div>
+    ${x.note ? `<div class="oc-note">📝 ${esc(x.note)}</div>` : ''}${act ? `<div class="oc-act">${act}</div>` : ''}</div>`;
+}
+const hoDocName = x => '<b>' + esc(x.code) + '</b>' + (x.note ? `<div class="muted" style="font-size:12px">${esc(x.note)}</div>` : '');
+function hoSplit(list, card, table){
+  const o = list.filter(x => x.order), d = list.filter(x => !x.order);
+  return (o.length ? `<div class="ho-cards">${o.map(card).join('')}</div>` : '')
+    + (d.length ? (o.length ? `<div class="ho-sub">Chứng từ khác (${d.length})</div>` : '') + table(d) : '');
+}
+function hoSum(list){
+  const o = list.filter(x => x.order); if (!o.length) return '';
+  const t = o.reduce((a, x) => a + (x.amt || 0), 0), miss = o.filter(x => !x.amt).length;
+  return `<div class="ho-sum">${o.length} đơn hàng · Tổng tiền <b>${fmt(t)} đ</b>${miss ? ` · ${miss} đơn chưa có số tiền` : ''}</div>`;
 }
 async function hoAckDo(list){
   loading(true);
