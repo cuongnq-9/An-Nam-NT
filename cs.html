@@ -1,0 +1,2861 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- ==========================================================================
+       TRỢ LÝ CS – giao diện chuyển nguyên từ web app cũ "TRỢ LÝ CS" (05/12/2026).
+       Trang này chỉ chạy bên trong app Ân Nam (index.html nạp vào khung, xem csOpen).
+       google.script.run bên dưới là lớp giả: mọi lệnh gọi đi qua api('csRun', tên hàm, [đối số])
+       của app chính, dùng đăng nhập và phân quyền của app (Code.gs: csRun, CS_FUNCS).
+       ========================================================================== -->
+  <script>
+    (function () {
+      var P = window.parent;
+      function call(name, args, ok, fail) {
+        if (!P || P === window || typeof P.api !== 'function') { (fail || console.error)(new Error('Mở trang này từ app Ân Nam.')); return; }
+        P.api('csRun', name, args).then(function (r) { if (ok) ok(r); },
+          function (e) { if (fail) fail(e); else console.error('csRun ' + name + ': ' + (e && e.message)); });
+      }
+      function runner(ok, fail) {
+        return new Proxy({}, { get: function (_, k) {
+          if (k === 'withSuccessHandler') return function (f) { return runner(f, fail); };
+          if (k === 'withFailureHandler') return function (f) { return runner(ok, f); };
+          if (k === 'withUserObject') return function () { return runner(ok, fail); };
+          if (typeof k !== 'string' || k === 'then') return undefined;
+          return function () { call(k, Array.prototype.slice.call(arguments), ok, fail); };
+        } });
+      }
+      window.google = { script: { run: runner(null, null) } };
+      // Người đang đăng nhập app (thay cho ô "Tên người thao tác" và mã trình duyệt của bản cũ)
+      window.CS_ME = function () { try { return (P.csUser && P.csUser()) || {}; } catch (e) { return {}; } };
+    })();
+  </script>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    body { background-color: #f4f7f6; padding: 20px; font-family: 'Segoe UI', Tahoma, sans-serif; color: #333; }
+    .nav-tabs { border-bottom: 2px solid #dee2e6; margin-bottom: 20px; }
+    .nav-link { font-weight: bold; color: #6c757d; cursor: pointer; }
+    .nav-link.active { color: #0d6efd !important; border-bottom: 3px solid #0d6efd !important; }
+    
+    /* STYLE GỐC TAB 1 & 2 */
+    .order-group { background: white; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 25px; border: 1px solid #e0e0e0; overflow: hidden; }
+    .order-header { background: #f8f9fa; padding: 12px 20px; border-bottom: 2px solid #eee; }
+    .txt-invoiced { color: #145c32 !important; font-weight: 600; }
+    .txt-open { color: #212529 !important; font-weight: 500; }
+    .txt-canceled { color: #dc3545 !important; font-weight: 600; }
+    .txt-other { color: #6c757d !important; }
+    
+    .col-item-code { width: 12%; } .col-item-name { width: 25%; }
+    .col-qty { width: 90px; text-align: center; } .col-price { width: 120px; text-align: right; }
+    .col-pct { width: 80px; text-align: center; } .col-amount { width: 130px; text-align: right; }
+
+    .loading { display: none; text-align: center; margin: 20px; }
+    .table td { vertical-align: middle; font-size: 13px; border-color: #f1f1f1; }
+    .table thead th { background: #f1f3f5; font-size: 11px; text-transform: uppercase; color: #666; text-align: center; border-bottom: 2px solid #dee2e6; }
+    .text-truncate { max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* STYLE TAB 3 */
+    .table-container { background: white; border-radius: 10px; border: 1px solid #dee2e6; overflow: hidden; }
+    .table thead th { background: #f8f9fa; font-size: 11px; color: #495057; white-space: nowrap; }
+    .td-number { text-align: right; font-family: 'Segoe UI', Tahoma, sans-serif; vertical-align: middle !important; }
+
+    .bg-fa-green-light { background-color: #d1e7dd !important; color: #0f5132 !important; } 
+    .bg-fa-green-dark { background-color: #198754 !important; color: #ffffff !important; } 
+    .bg-fa-red { background-color: #dc3545 !important; color: #ffffff !important; } 
+    .bg-fa-yellow { background-color: #fff3cd !important; color: #856404 !important; } 
+    .bg-fa-orange { background-color: #fd7e14 !important; color: #ffffff !important; } 
+
+    /* STYLE LƯỚI NHẬP LIỆU EXCEL CỦA TAB 4 */
+    .grid-cell { outline: none; padding: 4px 8px !important; min-height: 28px; }
+    .grid-cell:focus { background-color: #e8f0fe; box-shadow: inset 0 0 0 2px #1a73e8; }
+    .result-table-container { background: white; border-radius: 10px; border: 1px solid #20c997; overflow: hidden; }
+    .selectable-table { user-select: all; -webkit-user-select: text; -moz-user-select: text; -ms-user-select: text; }
+    #resultTableBody tr.t4-sel > td { box-shadow: inset 0 -2px 0 #0d6efd; }
+    /* MÀN HÌNH CHÍNH DẠNG ICON ỨNG DỤNG */
+    .app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 26px 16px; max-width: 760px; margin: 30px auto; justify-items: center; }
+    .app-icon { background: none; border: none; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; cursor: pointer; width: 110px; }
+    .app-ico { width: 84px; height: 84px; border-radius: 22px; display: flex; align-items: center; justify-content: center; font-size: 40px; box-shadow: 0 6px 14px rgba(0,0,0,.18); transition: transform .15s, box-shadow .15s; }
+    .app-icon:hover .app-ico { transform: translateY(-4px) scale(1.04); box-shadow: 0 10px 20px rgba(0,0,0,.25); }
+    .app-icon:active .app-ico { transform: scale(.95); }
+    .app-label { font-size: 13px; font-weight: 600; color: #333; text-align: center; line-height: 1.25; }
+    #appBar { display: none; align-items: center; gap: 14px; margin-bottom: 16px; }
+
+    /* TRỢ LÝ BÁN ĐƠN */
+    #asRawBody tr.as-picked > td { background: #d1e7dd !important; }
+    .as-qty { width: 80px; text-align: right; }
+    .as-group-btn { display:inline-flex; align-items:center; gap:8px; cursor:pointer; margin:0; padding:7px 16px; border:2px solid #6f42c1; border-radius:8px; background:#fff; color:#6f42c1; font-weight:800; font-size:14px; user-select:none; white-space:nowrap; }
+    .as-group-btn input { width:20px; height:20px; accent-color:#6f42c1; cursor:pointer; margin:0; }
+    .as-group-btn:has(input:checked) { background:#6f42c1; color:#fff; box-shadow:0 2px 8px rgba(111,66,193,.5); }
+
+    /* PHIẾU GIAO HÀNG */
+    .pgh-types { display:flex; flex-wrap:wrap; gap:12px; }
+    .pgh-type-btn { flex:1 1 300px; text-align:center; cursor:pointer; padding:16px 14px; font-size:17px; font-weight:900; letter-spacing:.4px; border-radius:14px; border:3px solid var(--tc); color:var(--tc); background:#fff; transition:all .15s; display:flex; align-items:center; justify-content:center; gap:10px; margin:0; }
+    .pgh-type-btn .bi { font-size:22px; }
+    .pgh-type-btn.t-manual { --tc:#2563eb; --tg:linear-gradient(135deg,#1d4ed8,#3b82f6); }
+    .pgh-type-btn.t-bb { --tc:#ea580c; --tg:linear-gradient(135deg,#c2410c,#f97316); }
+    .pgh-type-btn:hover { background:color-mix(in srgb, var(--tc) 8%, #fff); }
+    .btn-check:checked + .pgh-type-btn { background:var(--tg); color:#fff; box-shadow:0 8px 18px color-mix(in srgb, var(--tc) 45%, transparent); transform:translateY(-1px); }
+    #pghOverlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 2000; overflow: auto; display: none; padding: 16px; }
+    .pgh-bar { max-width: 210mm; margin: 0 auto 10px; display: flex; gap: 8px; justify-content: flex-end; }
+    .pgh-sheet { background: #fff; width: 210mm; max-width: 100%; margin: 0 auto; padding: 12mm; box-shadow: 0 4px 20px rgba(0,0,0,.35); font-size: 13px; color: #000; font-family: Arial, 'Segoe UI', sans-serif; }
+    .pgh-sheet table.pgh-items { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    .pgh-sheet table.pgh-items th, .pgh-sheet table.pgh-items td { border: 1px solid #000; padding: 4px 6px; font-size: 12px; }
+    .pgh-sheet table.pgh-items th { background: #eee !important; text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .pgh-sign { display: flex; justify-content: space-around; margin-top: 18px; text-align: center; gap: 10px; }
+    .pgh-sign > div { flex: 1; min-height: 110px; }
+    #pghOverlay.land .pgh-bar { max-width: 277mm; }
+    .pgh-sheet.pgh-land { width: 277mm; }
+    @media print {
+      body.pgh-printing > *:not(#pghOverlay) { display: none !important; }
+      body.pgh-printing { background: #fff !important; padding: 0 !important; }
+      body.pgh-printing #pghOverlay { position: static !important; background: #fff !important; padding: 0 !important; overflow: visible !important; display: block !important; }
+      body.pgh-printing .pgh-bar { display: none !important; }
+      body.pgh-printing .pgh-sheet { box-shadow: none !important; width: auto !important; padding: 0 !important; margin: 0 !important; }
+      @page { size: A4; margin: 12mm; }
+      body.pgh-printing .pgh-sheet.pgh-land { page: pghland; }
+    }
+    @page pghland { size: A4 landscape; margin: 10mm; }
+
+    /* ===== GIAO DIỆN HIỆN ĐẠI (v4) ===== */
+    :root { --ink:#1f2937; --muted:#6b7280; --line:#e5e7eb; --brand:#4f46e5; }
+    body { background: linear-gradient(180deg,#eef2ff 0,#f6f8fb 260px,#f6f8fb 100%) fixed; font-family: 'Inter','Segoe UI',system-ui,-apple-system,Tahoma,sans-serif; color: var(--ink); }
+    .app-title { font-weight: 800; letter-spacing: .3px; display:flex; align-items:center; gap:10px; margin:0; color:#312e81; }
+    .app-title .logo { width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center; color:#fff; font-size:20px; background:linear-gradient(135deg,#6366f1,#8b5cf6); box-shadow:0 6px 14px rgba(99,102,241,.4); }
+    .card { border-radius: 14px !important; }
+    .card.shadow-sm { box-shadow: 0 2px 10px rgba(17,24,39,.06) !important; }
+    .card-accent { border-left: 5px solid var(--accent, #6366f1) !important; overflow: hidden; }
+    .card-accent > .card-header, .card-accent > summary.card-header { background: linear-gradient(90deg, color-mix(in srgb, var(--accent, #6366f1) 10%, #fff), #fff) !important; border-bottom: 1px solid var(--line); }
+    .section-head { font-weight: 800; font-size: 13.5px; letter-spacing: .4px; padding: 12px 16px; color: color-mix(in srgb, var(--accent, #6366f1) 80%, #000); display:block; }
+    .section-head.d-flex { display:flex !important; }
+    .section-head > .bi, .section-head span > .bi { margin-right: 6px; font-size: 16px; vertical-align: -2px; }
+    details.card > summary { list-style: none; } details.card > summary::-webkit-details-marker { display:none; }
+    .btn { border-radius: 10px; }
+    .form-control, .form-select { border-radius: 9px; }
+    .form-control:focus, .form-select:focus { border-color:#818cf8; box-shadow: 0 0 0 .2rem rgba(99,102,241,.18); }
+
+    /* Màn hình chính */
+    .app-grid { max-width: 820px; gap: 30px 18px; }
+    .app-ico { width: 88px; height: 88px; border-radius: 26px; font-size: 40px; color:#fff; position: relative; overflow: hidden; }
+    .app-ico::after { content:''; position:absolute; inset:0; background: linear-gradient(160deg, rgba(255,255,255,.35), rgba(255,255,255,0) 55%); }
+    .app-ico .bi { position: relative; z-index: 1; filter: drop-shadow(0 2px 3px rgba(0,0,0,.25)); }
+    .app-label { font-size: 13.5px; font-weight: 700; color: #374151; }
+    #appBar { background:#fff; border:1px solid var(--line); border-radius:14px; padding:8px 14px; box-shadow:0 2px 8px rgba(17,24,39,.05); position: sticky; top: 8px; z-index: 50; }
+    #appBar .btn { display:inline-flex; align-items:center; gap:6px; }
+    #appTitle { display:inline-flex; align-items:center; gap:8px; color:#312e81; }
+
+    /* Tab con (segmented) */
+    .seg-nav { display:inline-flex; gap:4px; padding:5px; background:#e5e7eb; border-radius:14px; margin-bottom:16px; }
+    .seg-nav button { border:0; background:transparent; padding:9px 20px; border-radius:10px; font-weight:700; color:#4b5563; display:inline-flex; align-items:center; gap:8px; transition:all .15s; }
+    .seg-nav button:hover { color:#111827; }
+    .seg-nav button.active { background:#fff; color:#4f46e5; box-shadow:0 2px 8px rgba(17,24,39,.15); }
+
+    /* Nhóm / cụm thao tác */
+    .group-box { border:1px solid var(--line); background:#fafbff; border-radius:14px; padding:14px; margin-bottom:0; }
+    .group-title { font-size:12px; font-weight:800; letter-spacing:.6px; text-transform:uppercase; color:#475569; margin-bottom:10px; display:flex; align-items:center; gap:7px; }
+    .group-title .bi { font-size:15px; }
+    .tet-box { background:linear-gradient(135deg,#fff1f0,#fff7ed); border:2px dashed #ef4444; position:relative; }
+    .tet-box .group-title { color:#b91c1c; }
+    .btn-tet { background:linear-gradient(135deg,#dc2626,#f97316); color:#fff !important; border:0; font-weight:800; padding:9px 16px; box-shadow:0 6px 14px rgba(220,38,38,.35); display:inline-flex; align-items:center; gap:8px; justify-content:center; }
+    .btn-tet:hover { filter:brightness(1.07); transform:translateY(-1px); }
+    .op-step { position:relative; background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px 14px 14px 56px; margin-bottom:12px; }
+    .op-step .step-badge { position:absolute; left:14px; top:14px; width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:800; color:#fff; background:#64748b; }
+    .op-step.s-import { border-color:#cbd5e1; } .op-step.s-import .step-badge { background:#334155; }
+    .op-step.s-fill { border:2px solid #06b6d4; background:linear-gradient(135deg,#ecfeff,#f0fdfa); } .op-step.s-fill .step-badge { background:#0891b2; }
+    .op-title { font-weight:800; font-size:14px; margin-bottom:8px; color:#1f2937; }
+    .btn-fill-big { width:100%; border:0; border-radius:14px; color:#fff; font-weight:800; font-size:17px; letter-spacing:.5px; padding:15px 14px; display:flex; align-items:center; justify-content:center; gap:10px;
+      background:linear-gradient(135deg,var(--g1,#0891b2),var(--g2,#22d3ee)); box-shadow:0 8px 18px rgba(8,145,178,.4); transition:transform .15s, box-shadow .15s, filter .15s; }
+    .btn-fill-big .bi { font-size:21px; }
+    .btn-fill-big:hover { transform:translateY(-2px); filter:brightness(1.06); box-shadow:0 12px 24px rgba(8,145,178,.45); }
+    .btn-fill-big:active { transform:translateY(0) scale(.99); }
+    .btn-return { width:100%; margin-top:10px; border:2px solid #f59e0b; background:#fffbeb; color:#b45309; font-weight:700; border-radius:12px; padding:8px 10px; display:flex; align-items:center; justify-content:center; gap:8px; }
+    .btn-return:hover { background:#f59e0b; color:#fff; }
+
+    /* Picking list (xem trước + in) */
+    .pl-sheet { background:#fff; width:277mm; max-width:none; margin:0 auto 18px; padding:8mm; box-shadow:0 4px 18px rgba(0,0,0,.18); color:#000; font-family:Calibri,'Segoe UI',Arial,sans-serif; }
+    .pl-head { display:grid; grid-template-columns: 1fr auto auto; gap:18px; align-items:center; margin-bottom:8px; }
+    .pl-title { font-size:28px; font-weight:800; color:#e00000; text-align:center; letter-spacing:1px; }
+    .pl-info { font-size:14px; line-height:1.5; } .pl-info span { color:#e00000; font-weight:700; display:inline-block; min-width:78px; text-align:right; margin-right:4px; } .pl-info b { color:#e00000; font-size:16px; } .pl-info .pl-so { font-size:17px; }
+    .pl-total { border:2px solid #000; padding:4px 16px; text-align:center; color:#e00000; font-weight:700; } .pl-total b { font-size:26px; }
+    .pl-table { width:100%; border-collapse:collapse; }
+    .pl-table th { border:1px solid #000; background:#f2f2f2; font-size:13px; padding:4px 5px; text-align:center; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    .pl-table td { border:1px solid #000; font-size:14px; padding:3px 6px; text-align:center; }
+    .pl-table td.pl-l { text-align:left; } .pl-table td.pl-b { font-weight:700; } .pl-table td.pl-qty { font-size:16px; font-weight:800; }
+    .pl-table td.pl-zone { font-weight:700; white-space:nowrap; }
+    .pl-table td.pl-note { font-weight:700; }
+    .pl-table tr { page-break-inside:avoid; break-inside:avoid; }
+    .pl-table thead { display:table-header-group; }
+    .pl-table tr.pl-foc td { font-style:italic; } .pl-table tr.pl-foc td.pl-note { background:#ccffff !important; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    .pl-table tr.pl-low td { background:#ccffcc !important; -webkit-print-color-adjust:exact; print-color-adjust:exact; } .pl-table tr.pl-low td.pl-note { color:#e00000; }
+    .pl-table tr.pl-short td { background:#ffe0e0 !important; font-weight:700; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    .pl-end { text-align:center; margin-top:6px; padding:3px 0; font-size:15px; font-weight:800; background:#e0e0e0; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    #plOverlay { position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:2000; overflow:auto; display:none; padding:16px; }
+    #plOverlay .pl-bar { max-width:277mm; margin:0 auto 10px; display:flex; gap:8px; justify-content:flex-end; }
+    @media print {
+      body.pl-printing > *:not(#plOverlay) { display:none !important; }
+      body.pl-printing { background:#fff !important; padding:0 !important; }
+      body.pl-printing #plOverlay { position:static !important; background:#fff !important; padding:0 !important; overflow:visible !important; display:block !important; }
+      body.pl-printing .pl-bar { display:none !important; }
+      body.pl-printing .pl-sheet { box-shadow:none !important; width:auto !important; padding:0 !important; margin:0 !important; page:pickl; }
+      body.pl-printing .pl-sheet.pl-break { break-after:page; page-break-after:always; }
+    }
+    @page pickl { size: A4 landscape; margin: 8mm; }
+    /* Chạy trong app Ân Nam: ẩn tiêu đề, màn hình icon và thanh "Trang chủ" của bản cũ */
+    body { padding: 12px; }
+    .app-title, #appHome, #appBar { display: none !important; }
+</style>
+</head>
+<body>
+  <div class="container-fluid">
+    <div class="d-flex justify-content-end mb-2 gap-2">
+      <h3 class="app-title"><span class="logo"><i class="bi bi-headset"></i></span>CUSTOMER SERVICE ASSISTANT</h3>
+      <button class="btn btn-sm btn-outline-secondary fw-bold" onclick="refreshData()" title="Dữ liệu tra cứu được lưu tạm tối đa 8 giờ để chạy nhanh. Bấm nút này khi vừa cập nhật sheet và cần xem dữ liệu mới nhất ngay."><i class="bi bi-arrow-repeat"></i> Làm mới dữ liệu</button>
+    </div>
+
+    <!-- MÀN HÌNH CHÍNH: icon ứng dụng (thay cho tab ngang) -->
+    <div id="appHome">
+      <div class="app-grid">
+        <button class="app-icon" onclick="openApp('orderContent')"><span class="app-ico" style="background:linear-gradient(135deg,#4facfe,#0d6efd);"><i class="bi bi-search"></i></span><span class="app-label">Tra cứu đơn hàng</span></button>
+        <button class="app-icon" onclick="openApp('itemContent')"><span class="app-ico" style="background:linear-gradient(135deg,#43e97b,#198754);"><i class="bi bi-box-seam-fill"></i></span><span class="app-label">Tra cứu mã hàng</span></button>
+        <button class="app-icon" onclick="openApp('forecastContent')"><span class="app-ico" style="background:linear-gradient(135deg,#fbc02d,#fd7e14);"><i class="bi bi-graph-up-arrow"></i></span><span class="app-label">Forecast accuracy</span></button>
+        <button class="app-icon" onclick="openApp('assistContent')"><span class="app-ico" style="background:linear-gradient(135deg,#b388ff,#6f42c1);"><i class="bi bi-cart-check-fill"></i></span><span class="app-label">Trợ lý bán đơn</span></button>
+        <button class="app-icon" onclick="openApp('createOrderContent')"><span class="app-ico" style="background:linear-gradient(135deg,#ff8a80,#dc3545);"><i class="bi bi-ui-checks-grid"></i></span><span class="app-label">Xử lý đơn hàng</span></button>
+        <button class="app-icon" onclick="openApp('deliveryContent')"><span class="app-ico" style="background:linear-gradient(135deg,#4dd0e1,#0aa2c0);"><i class="bi bi-truck"></i></span><span class="app-label">Phiếu giao hàng</span></button>
+      </div>
+    </div>
+
+    <div id="appBar">
+      <button class="btn btn-outline-primary btn-sm fw-bold" onclick="goHome()"><i class="bi bi-grid-3x3-gap-fill"></i> Trang chủ</button>
+      <span class="fw-bold fs-5" id="appTitle"></span>
+    </div>
+
+    <div class="tab-content">
+      <div class="tab-pane fade" id="orderContent">
+        <div class="card shadow-sm mb-4 border-0">
+          <div class="card-body bg-white">
+            <div class="input-group">
+              <input type="text" id="orderInput" class="form-control" placeholder="Nhập số SO, PO hoặc tên khách hàng để tra cứu đơn hàng...">
+              <button class="btn btn-primary fw-bold" onclick="handleSearch('order')">TÌM KIẾM</button>
+            </div>
+            <div class="small text-muted mt-1">Chỉ quét các đơn tạo trong 90 ngày gần nhất (tính từ hôm nay).</div>
+          </div>
+        </div>
+        <div id="loadingOrder" class="loading"><div class="spinner-border text-primary"></div><p class="mt-2 text-muted">Đang truy xuất dữ liệu đơn hàng...</p></div>
+        <div id="orderResults"></div>
+      </div>
+
+      <div class="tab-pane fade" id="itemContent">
+        <div class="card shadow-sm mb-4 border-0">
+          <div class="card-body bg-white">
+            <div class="input-group">
+              <input type="text" id="itemInput" class="form-control" placeholder="Nhập mã sản phẩm để xem lịch sử bán hàng chi tiết...">
+              <button class="btn btn-success fw-bold" onclick="handleSearch('item')">XEM LỊCH SỬ</button>
+            </div>
+            <div class="small text-muted mt-1">Chỉ quét các đơn tạo trong 90 ngày gần nhất (tính từ hôm nay).</div>
+          </div>
+        </div>
+        <div id="loadingItem" class="loading"><div class="spinner-border text-success"></div><p class="mt-2 text-muted">Đang truy xuất lịch sử bán hàng...</p></div>
+        <div id="itemResults"></div>
+      </div>
+
+      <div class="tab-pane fade" id="forecastContent">
+        <div class="card shadow-sm mb-4 border-0" style="border-radius: 10px;">
+          <div class="card-body bg-white" style="border-radius: 10px;">
+            <div class="row g-3">
+              <div class="col-md-2"><label class="form-label small fw-bold text-muted">DEPT</label><select id="fDept" class="form-select form-select-sm"><option value="">-- Tất cả --</option></select></div>
+              <div class="col-md-2"><label class="form-label small fw-bold text-muted">CHANNEL</label><select id="fChannel" class="form-select form-select-sm"><option value="">-- Tất cả --</option></select></div>
+              <div class="col-md-2"><label class="form-label small fw-bold text-muted">BRAND</label><select id="fBrand" class="form-select form-select-sm"><option value="">-- Tất cả --</option></select></div>
+              <div class="col-md-2"><label class="form-label small fw-bold text-muted">ITEM ID</label><input type="text" id="fItemID" class="form-control form-select-sm" placeholder="Mã SP..."></div>
+              <div class="col-md-3"><label class="form-label small fw-bold text-muted">ITEM NAME</label><input type="text" id="fItemName" class="form-control form-select-sm" placeholder="Tên sản phẩm..."></div>
+              <div class="col-md-2 d-flex align-items-end"><button class="btn btn-primary btn-sm w-100 fw-bold me-2" onclick="handleForecastSearch()">XEM NHANH</button><button class="btn btn-outline-success btn-sm w-100 fw-bold" onclick="exportForecastToExcel()">XUẤT EXCEL</button></div>
+              <div class="col-12 d-flex flex-wrap align-items-center gap-2">
+                <button class="btn btn-outline-secondary btn-sm fw-bold" onclick="forecastRefreshActual()" title="Tính lại số thực tế từ sheet AFF (chậm). Hệ thống cũng tự tính lại sau 6 giờ.">🔄 Cập nhật số liệu thực tế</button>
+                <span id="fcActInfo" class="small text-muted"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="loadingForecast" class="loading"><div class="spinner-border text-primary"></div><p class="mt-2 text-muted">Đang tính toán Forecast Accuracy...</p></div>
+        <div id="forecastResults" class="table-responsive" style="background: white; border-radius: 10px; border: 1px solid #e0e0e0;"></div>
+      </div>
+
+      <div class="tab-pane fade" id="assistContent">
+        <div class="card shadow-sm border-0 mb-3 card-accent" style="--accent:#7c3aed;">
+          <div class="card-header section-head"><i class="bi bi-person-lines-fill"></i> BƯỚC 1: TÌM KHÁCH HÀNG</div>
+          <div class="card-body bg-white py-3">
+            <div class="input-group">
+              <input type="text" id="asInput" class="form-control" placeholder="Nhập mã khách hàng hoặc tên khách hàng..." onkeydown="if(event.key==='Enter') asSearch()">
+              <button class="btn fw-bold text-white" style="background:linear-gradient(135deg,#7c3aed,#6366f1);" onclick="asSearch()"><i class="bi bi-search"></i> TÌM KIẾM</button>
+            </div>
+            <div class="small text-muted mt-1">Chỉ quét các đơn tạo trong 90 ngày gần nhất (tính từ hôm nay). <span id="asSinceNote" class="fw-bold"></span></div>
+          </div>
+        </div>
+        <div id="asLoading" class="loading"><div class="spinner-border" style="color:#6f42c1;"></div><p class="mt-2 text-muted">Đang tìm dữ liệu khách hàng...</p></div>
+
+        <div id="asRawWrap" style="display:none;">
+          <div class="card shadow-sm border-0 mb-3">
+            <div class="card-header section-head d-flex flex-wrap justify-content-between align-items-center gap-2" style="--accent:#6366f1;">
+              <span><i class="bi bi-table"></i> BƯỚC 2: BẢNG THÔ – gõ Qty rồi bấm ✓ để đưa xuống đơn</span>
+              <span class="d-flex align-items-center gap-2">
+                <span class="input-group input-group-sm" style="width:300px;">
+                  <input type="text" id="asFilter" class="form-control" placeholder="Tìm theo mã hàng hoặc tên hàng..." oninput="asRenderRaw()" onkeydown="if(event.key==='Escape'){this.value='';asRenderRaw();}">
+                  <button class="btn btn-outline-secondary" type="button" onclick="document.getElementById('asFilter').value='';asRenderRaw();" title="Xóa tìm kiếm">✕</button>
+                </span>
+                <label class="as-group-btn" title="Gộp các dòng cùng mã hàng, cộng tổng số lượng, bán nhiều nhất ở trên"><input type="checkbox" id="asGroup" onchange="asRenderRaw()"><span><i class="bi bi-layers-fill"></i> GỘP THEO MÃ HÀNG</span></label>
+                <span id="asCount" class="small text-muted text-nowrap"></span>
+              </span>
+            </div>
+            <div class="table-responsive" style="max-height: 380px; overflow-y: auto;">
+              <table class="table table-sm table-hover mb-0" style="font-size:12px; white-space:nowrap;">
+                <thead class="sticky-top"><tr class="text-center">
+                  <th>Ngày tạo</th><th>Số SO</th><th>Khách hàng</th><th>Item code</th><th>Item name</th><th id="asThQty">SL đã bán</th><th>Giá bán</th><th>Trạng thái</th><th style="width:100px;">Qty</th><th style="width:44px;">✓</th>
+                </tr></thead>
+                <tbody id="asRawBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card shadow-sm border-0 mb-3 card-accent" style="--accent:#059669;">
+          <div class="card-header section-head d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span><i class="bi bi-receipt-cutoff"></i> BƯỚC 3: ĐƠN ĐANG BÁN (dòng nào tick trước nằm trên)</span>
+            <button class="btn btn-sm btn-outline-primary fw-bold" onclick="t4NewOrder(true)" title="Xóa các dòng đã tick và kết quả, giữ nguyên tồn đã trừ của đơn cũ"><i class="bi bi-plus-circle-fill"></i> XỬ LÝ ĐƠN MỚI</button>
+          </div>
+          <div class="card-body bg-white py-3">
+            <div class="row g-2 mb-2">
+              <div class="col-md-4"><label class="form-label small fw-bold text-muted mb-1">PO / số đơn (đưa vào Note)</label><input type="text" id="asPO" class="form-control form-control-sm" placeholder="VD: PO-12345"></div>
+              <div class="col-md-8"><label class="form-label small fw-bold text-muted mb-1">Subject (mặc định = tên khách hàng)</label><input type="text" id="asSubject" class="form-control form-control-sm" placeholder="VD: Đơn bổ sung tuần 45"></div>
+            </div>
+            <div class="table-responsive" style="max-height: 300px; overflow-y: auto; border:1px solid #dee2e6; border-radius:6px;">
+              <table class="table table-sm table-bordered mb-0" style="font-size:12px;">
+                <thead class="sticky-top"><tr class="text-center"><th style="width:50px;">#</th><th style="width:140px;">Item code</th><th>Item name</th><th style="width:110px;">Qty</th><th style="width:44px;"></th></tr></thead>
+                <tbody id="asPickBody"><tr><td colspan="5" class="text-center text-muted py-3">Chưa có dòng nào được tick.</td></tr></tbody>
+              </table>
+            </div>
+            <div class="small fw-bold text-muted mt-1" id="asPickSum"></div>
+            <div class="row g-3 align-items-stretch mt-1">
+              <div class="col-lg-7">
+                <div class="group-box h-100">
+                  <div class="group-title"><i class="bi bi-cart4"></i> Bán đơn thường</div>
+                  <button onclick="triggerProcess('ax')" class="btn btn-success fw-bold px-3"><i class="bi bi-hash"></i> Bán theo Mã AX</button>
+                </div>
+              </div>
+              <div class="col-lg-5">
+                <div class="group-box tet-box h-100">
+                  <div class="group-title"><i class="bi bi-stars"></i> Chương trình Tết 2027</div>
+                  <div class="d-flex flex-column gap-2">
+                    <div class="d-flex gap-2">
+                      <select id="asTetGroup" class="form-select form-select-sm" title="Nhóm khách hàng để tra Scheme Tết"><option value="GT">GT</option><option value="MTI">MTI</option></select>
+                      <select id="asTetLayout" class="form-select form-select-sm" title="Cách hiển thị hàng tặng"><option value="end">Hàng tặng cuối đơn</option><option value="inline">Hàng tặng sau dòng bán</option></select>
+                    </div>
+                    <button onclick="triggerProcess('tet')" class="btn btn-tet"><i class="bi bi-gift-fill"></i> Bán hàng Tết 2027</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="t4Slot_assist"></div>
+      </div>
+
+      <div class="tab-pane fade" id="createOrderContent">
+        <div class="seg-nav">
+          <button id="subBtnProcess" class="active" onclick="showSub('process')"><i class="bi bi-lightning-charge-fill"></i> Xử lý đơn hàng</button>
+          <button id="subBtnPick" onclick="showSub('pick')"><i class="bi bi-clipboard2-check-fill"></i> In manual picking list</button>
+        </div>
+        <div id="subProcess">
+        
+        <div class="card shadow-sm border-0 mb-4 card-accent" style="--accent:#e11d48;">
+          <div class="card-header section-head">
+            <i class="bi bi-inbox-fill"></i> PHẦN 1: NHẬP ĐƠN HÀNG (IMPORT FILE HOẶC COPY/PASTE EXCEL)
+          </div>
+          <div class="card-body bg-white">
+            <div class="row g-3 mb-3 pb-3 border-bottom">
+              <div class="col-md-6">
+                <label class="form-label small fw-bold text-muted">Chọn file đơn hàng (PDF / HTML):</label>
+                <input class="form-control form-control-sm" type="file" id="orderFileSelector" accept=".pdf,.html">
+                <div id="uploadStatus" class="small fw-bold text-muted mt-1"></div>
+              </div>
+              <div class="col-md-6 d-flex align-items-end justify-content-start">
+                <button class="btn btn-danger btn-sm fw-bold me-2 px-3" onclick="uploadOrderFile_VIN()"><i class="bi bi-download"></i> IMPORT ĐH VINPEARL</button>
+                <button class="btn btn-warning btn-sm fw-bold text-white px-3" onclick="uploadOrderFile_MAR()"><i class="bi bi-download"></i> IMPORT ĐH MARRIOTT</button>
+              </div>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="small fw-bold text-muted">Hoặc copy/paste trực tiếp từ Excel vào bảng dưới đây:</span>
+              <button class="btn btn-sm btn-outline-success fw-bold py-0" onclick="addNewInputRow(5)">+ Thêm 5 dòng</button>
+            </div>
+            
+            <div class="table-responsive mb-2" style="max-height: 230px; overflow-y: auto; border: 1px solid #ced4da; border-radius: 5px;">
+              <table class="table table-sm table-bordered table-hover mb-0 bg-white" id="inputGridTable">
+                <thead class="table-light sticky-top">
+                  <tr class="text-center small font-weight-bold">
+                    <th style="width: 5%">STT</th>
+                    <th style="width: 15%">PO NUMBER</th>
+                    <th style="width: 15%">Subject</th>
+                    <th style="width: 10%">Item / Barcode</th>
+                    <th style="width: 25%">Product Desc</th>
+                    <th style="width: 10%">Qty</th>
+                    <th style="width: 7%">Unit</th>
+                    <th style="width: 13%">Price</th>
+                  </tr>
+                </thead>
+                <tbody id="inputGridBody"></tbody>
+              </table>
+            </div>
+            <button class="btn btn-secondary fw-bold btn-sm" onclick="clearInputGrid()">XÓA TRỐNG BẢNG</button>
+          </div>
+        </div>
+
+        <div class="card shadow-sm border-0 mb-4 card-accent" style="--accent:#2563eb;">
+          <div class="card-header section-head d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span><i class="bi bi-lightning-charge-fill"></i> PHẦN 2: XỬ LÝ ĐƠN HÀNG &amp; DÒ MÃ HÀNG</span>
+            <button class="btn btn-sm btn-outline-primary fw-bold" onclick="t4NewOrder(true)" title="Xóa trống bảng nhập và kết quả, giữ nguyên tồn đã trừ của đơn cũ"><i class="bi bi-plus-circle-fill"></i> XỬ LÝ ĐƠN MỚI</button>
+          </div>
+          <div class="card-body bg-white py-3">
+            <p class="small text-muted mb-3">Chọn hình thức xử lý để hệ thống dò mã hàng (chưa fill batch):</p>
+            <div class="row g-3 align-items-stretch">
+              <div class="col-lg-8">
+                <div class="group-box h-100">
+                  <div class="group-title"><i class="bi bi-cart4"></i> Bán đơn thường</div>
+                  <div class="d-flex flex-wrap gap-2">
+                    <button onclick="triggerProcess('vin')" class="btn btn-danger fw-bold px-3"><i class="bi bi-building"></i> ĐH Vinpearl</button>
+                    <button onclick="triggerProcess('mar')" class="btn btn-warning fw-bold text-white px-3"><i class="bi bi-building"></i> ĐH Marriott</button>
+                    <button onclick="triggerProcess('barcode')" class="btn btn-primary fw-bold px-3"><i class="bi bi-upc-scan"></i> Bán theo Barcode</button>
+                    <button onclick="triggerProcess('ax')" class="btn btn-success fw-bold px-3"><i class="bi bi-hash"></i> Bán theo Mã AX</button>
+                  </div>
+                </div>
+              </div>
+              <div class="col-lg-4">
+                <div class="group-box tet-box h-100">
+                  <div class="group-title"><i class="bi bi-stars"></i> Chương trình Tết 2027</div>
+                  <div class="d-flex flex-column gap-2">
+                    <div class="d-flex gap-2">
+                      <select id="t4TetGroup" class="form-select form-select-sm" title="Nhóm khách hàng để tra Scheme Tết"><option value="GT">GT</option><option value="MTI">MTI</option></select>
+                      <select id="t4TetLayout" class="form-select form-select-sm" title="Cách hiển thị hàng tặng"><option value="end">Hàng tặng cuối đơn</option><option value="inline">Hàng tặng sau dòng bán</option></select>
+                    </div>
+                    <button onclick="triggerProcess('tet')" class="btn btn-tet"><i class="bi bi-gift-fill"></i> Bán hàng Tết 2027</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="t4Slot_create"><div id="t4Shared">
+        <div class="card shadow-sm border-0 mb-4 card-accent" style="--accent:#0891b2;">
+          <div class="card-header section-head">
+            <i class="bi bi-boxes"></i> PHẦN 3 (TÙY CHỌN): TỒN KHO &amp; FILL BATCH NUMBER
+          </div>
+          <div class="card-body bg-white py-3">
+            <div class="row g-3">
+
+              <!-- CỘT TRÁI: THAM SỐ -->
+              <div class="col-lg-6">
+                <div class="group-box h-100">
+                  <div class="group-title"><i class="bi bi-sliders2"></i> Tham số fill batch</div>
+                  <div class="row g-2">
+                    <div class="col-sm-6">
+                      <label class="form-label small fw-bold text-muted mb-1">Shelf-life tối thiểu (%) <span class="badge bg-info-subtle text-info-emphasis">gợi ý 40</span></label>
+                      <input type="number" class="form-control form-control-sm" id="t4ShelfLife" value="40" placeholder="Gợi ý: 40">
+                    </div>
+                    <div class="col-sm-6">
+                      <label class="form-label small fw-bold text-muted mb-1">Kiểu fill batch</label>
+                      <select class="form-select form-select-sm" id="t4FillType">
+                        <option value="Chẵn">Chẵn (1 batch đủ số lượng)</option>
+                        <option value="Lẻ">Lẻ (được tách nhiều batch)</option>
+                      </select>
+                    </div>
+                    <div class="col-12">
+                      <label class="form-label small fw-bold text-muted mb-1">Location được phép</label>
+                      <input type="text" class="form-control form-control-sm" id="t4Location" value="R11-CHILLE, R11" placeholder="VD: R11-CHILLE, R11, R12">
+                      <div class="form-text mt-0">Mặc định R11-CHILLE và R11. Gõ thêm location khác (cách nhau dấu phẩy) nếu muốn lấy hàng ở đó; trống = tất cả location.</div>
+                    </div>
+                    <div class="col-12">
+                      <label class="form-label small fw-bold text-muted mb-1">Location ưu tiên (trái → phải)</label>
+                      <input type="text" class="form-control form-control-sm" id="t4LocPriority" value="R11-CHILLE, R11" placeholder="VD: R11-CHILLE, R11">
+                      <div class="form-text mt-0">Ưu tiên R11-CHILLE rồi R11; các location bạn gõ thêm ở ô trên được xét sau.</div>
+                    </div>
+                    <div class="col-12">
+                      <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="t4UseTFO">
+                        <label class="form-check-label small fw-bold text-muted" for="t4UseTFO">Cho phép lấy hàng TFO (Order in total)</label>
+                      </div>
+                      <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="t4Commit" checked>
+                        <label class="form-check-label small fw-bold text-muted" for="t4Commit">Trừ tồn vào bản tồn kho đang chọn (cột On order) sau khi fill</label>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- CỘT PHẢI: THAO TÁC (2 cụm) -->
+              <div class="col-lg-6">
+                <div class="op-step s-import">
+                  <span class="step-badge">1</span>
+                  <div class="op-title"><i class="bi bi-box-arrow-in-down"></i> Import tồn kho</div>
+                  <div class="input-group input-group-sm">
+                    <input class="form-control" type="file" id="t4StockFile" accept=".xlsx,.xls,.csv">
+                    <button class="btn btn-dark fw-bold" onclick="importStockFile()"><i class="bi bi-cloud-upload-fill"></i> IMPORT</button>
+                  </div>
+                  <div class="form-text">File tồn kho (.xlsx / .xls / .csv). Mỗi người có bản tồn kho riêng, không ảnh hưởng người khác.</div>
+                  <div class="input-group input-group-sm mt-1">
+                    <span class="input-group-text"><i class="bi bi-person-badge"></i>&nbsp;Tên bạn</span>
+                    <input class="form-control" type="text" id="t4UserName" placeholder="VD: Lan, Tuấn..." oninput="t4SaveName()">
+                  </div>
+                  <div class="input-group input-group-sm mt-1">
+                    <span class="input-group-text"><i class="bi bi-database"></i>&nbsp;Fill từ</span>
+                    <select class="form-select" id="t4StockSel"></select>
+                    <button class="btn btn-outline-secondary" type="button" title="Làm mới danh sách" onclick="t4RefreshStocks()"><i class="bi bi-arrow-repeat"></i></button>
+                  </div>
+                  <div id="t4StockStatus" class="small fw-bold text-muted mt-1"></div>
+                </div>
+                <div class="op-step s-fill">
+                  <span class="step-badge">2</span>
+                  <div class="op-title"><i class="bi bi-boxes"></i> Fill batch &amp; trả tồn</div>
+                  <button class="btn-fill-big" onclick="runFillBatch()"><i class="bi bi-magic"></i> FILL BATCH NUMBER</button>
+                  <button class="btn-return" onclick="t4UndoCommit()"><i class="bi bi-arrow-counterclockwise"></i> Trả lại tồn trước khi fill batch đơn này</button>
+                  <div id="t4CommitStatus" class="small fw-bold text-success mt-2"></div>
+                </div>
+              </div>
+
+            </div>
+            <div class="small text-muted mt-3">Chạy một trong 4 nút ở Phần 2 trước, sau đó bấm Fill batch number. Có thể đổi tham số và bấm lại nhiều lần, hệ thống luôn tính từ kết quả của Phần 2. Location ưu tiên được xét trước, trong cùng location vẫn lấy batch shelf-life thấp trước (FEFO).</div>
+          </div>
+        </div>
+
+        <div id="loadingCreateOrder" class="loading">
+          <div class="spinner-border text-success"></div>
+          <p class="mt-2 text-muted fw-bold">Đang xử lý dữ liệu...</p>
+        </div>
+
+        <div id="creationResultWrapper" style="display: none;">
+          <div class="alert alert-success py-2 px-3 mb-2" id="t4Alert">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <span class="fw-bold small" id="successMsgText">✅ Xử lý dữ liệu thành công!</span>
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                <button class="btn btn-sm btn-dark fw-bold" onclick="copyResultTable()" title="Copy các dòng đang hiển thị (đã lọc), từ Item code đến Sales Qty, để dán vào Excel / Google Sheets">📋 COPY BẢNG</button>
+                <span id="t4CopyStatus" class="small fw-bold text-success"></span>
+                <input type="text" id="t4FileName" class="form-control form-control-sm" style="width: 210px;" value="Import_WMS_Result" placeholder="Tên file khi tải về">
+                <button class="btn btn-sm btn-primary fw-bold" onclick="exportResultToSpecialCSV()">📥 XUẤT CSV WMS</button>
+                <button class="btn btn-sm btn-success fw-bold" onclick="exportResultToExcel()">📊 XUẤT EXCEL</button>
+              </div>
+            </div>
+          </div>
+          <div class="row g-2 align-items-end mb-2">
+            <div class="col-md-2">
+              <label class="form-label small fw-bold text-muted mb-1">Lọc theo cột</label>
+              <select class="form-select form-select-sm" id="t4FilterCol" onchange="applyResultFilter()">
+                <option value="all">Tất cả các cột</option>
+                <option value="itemCode">Item code</option>
+                <option value="itemName">Item name</option>
+                <option value="batch">Batch number</option>
+                <option value="location">Location</option>
+                <option value="config">Configuration</option>
+                <option value="note">Note</option>
+                <option value="status">Trạng thái</option>
+                <option value="reason">Lý do</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-bold text-muted mb-1">Nội dung lọc (nhiều giá trị cách nhau dấu , hoặc ;)</label>
+              <input type="text" class="form-control form-control-sm" id="t4FilterText" oninput="applyResultFilter()" placeholder="VD: 1010123, 1010456">
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small fw-bold text-muted mb-1">Trạng thái</label>
+              <select class="form-select form-select-sm" id="t4FilterStatus" onchange="applyResultFilter()">
+                <option value="">Tất cả</option>
+                <option value="OK">OK</option>
+                <option value="Thiếu hàng">Thiếu hàng</option>
+                <option value="LOI">Lỗi mã / số lượng</option>
+                <option value="Thêm tay">Thêm tay</option>
+              </select>
+            </div>
+            <div class="col-md-4 d-flex align-items-center flex-wrap gap-2">
+              <button class="btn btn-sm btn-outline-secondary" onclick="clearResultFilter()">Xóa lọc</button>
+              <button class="btn btn-sm btn-outline-success" onclick="t4InsertRow()" title="Chèn dòng trống ngay dưới dòng đang chọn">↳ Chèn dòng dưới dòng chọn</button>
+              <button class="btn btn-sm btn-outline-secondary" onclick="t4AddRow()">+ Thêm cuối bảng</button>
+              <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" id="t4ExportFiltered">
+                <label class="form-check-label small" for="t4ExportFiltered">Chỉ xuất dòng đang lọc</label>
+              </div>
+              <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" id="t4CopyHeader">
+                <label class="form-check-label small" for="t4CopyHeader">Copy kèm tiêu đề</label>
+              </div>
+              <span id="t4FilterCount" class="small text-muted"></span>
+            </div>
+          </div>
+          <div class="small text-muted mb-1">💡 Bấm trực tiếp vào ô trong bảng để sửa nội dung (ô đã sửa có nền xanh). Bấm ✕ để xóa dòng. Kết quả xuất CSV lấy đúng nội dung đang hiển thị.</div>
+          <div class="result-table-container table-responsive" style="max-height: 400px; overflow-y: auto;">
+            <table class="table table-sm table-bordered table-hover mb-0 selectable-table" id="tableExportResult" style="font-size: 12px; white-space: nowrap;">
+              <thead id="resultTableHeader" class="sticky-top"></thead>
+              <tbody id="resultTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+        </div></div>
+
+      </div>
+
+      <!-- ===== TAB CON: IN MANUAL PICKING LIST ===== -->
+      <div id="subPick" style="display:none;">
+        <div class="card shadow-sm border-0 mb-3 card-accent" style="--accent:#0d9488;">
+          <div class="card-header section-head"><i class="bi bi-file-earmark-arrow-up-fill"></i> BƯỚC 1: IMPORT FILE ORDER DETAIL</div>
+          <div class="card-body bg-white">
+            <div class="group-box mb-0">
+              <div class="row g-2 align-items-end">
+                <div class="col-md-8">
+                  <label class="form-label small fw-bold text-muted mb-1">File Order detail (.csv / .xlsx / .xls) – xuất từ AX, có thể chứa nhiều SO</label>
+                  <input class="form-control" type="file" id="plFile" accept=".csv,.xlsx,.xls,.xlsm" onchange="plReadFile()">
+                </div>
+                <div class="col-md-4"><div id="plFileStatus" class="small fw-bold text-muted"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card shadow-sm border-0 mb-3 card-accent" id="plOrdersCard" style="--accent:#6366f1; display:none;">
+          <div class="card-header section-head d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span><i class="bi bi-ui-checks"></i> BƯỚC 2: CHỌN ĐƠN HÀNG CẦN IN</span>
+            <span class="d-flex align-items-center gap-2">
+              <input type="text" id="plOrderFilter" class="form-control form-control-sm" style="width:220px;" placeholder="Lọc theo SO, khách hàng, PO..." oninput="plRenderOrders()">
+              <button class="btn btn-sm btn-outline-primary fw-bold" onclick="plSelectAll(true)">Chọn hết</button>
+              <button class="btn btn-sm btn-outline-secondary fw-bold" onclick="plSelectAll(false)">Bỏ chọn</button>
+            </span>
+          </div>
+          <div class="card-body bg-white">
+            <div class="table-responsive" style="max-height: 260px; overflow-y: auto; border:1px solid #e5e7eb; border-radius:10px;">
+              <table class="table table-sm table-hover mb-0" style="font-size:13px;">
+                <thead class="sticky-top"><tr class="text-center"><th style="width:44px;"></th><th>Số SO</th><th>Khách hàng (sửa được)</th><th>PO</th><th style="width:80px;">Số dòng</th><th style="width:110px;">Tổng SL giao</th></tr></thead>
+                <tbody id="plOrderBody"></tbody>
+              </table>
+            </div>
+            <div class="small text-muted mt-1">Chỉ lấy các dòng còn <b>Deliver remainder &gt; 0</b>, bỏ dòng đã hủy / đã xuất hóa đơn (giống macro Chay_PL).</div>
+
+            <div class="row g-3 mt-1">
+              <div class="col-lg-7">
+                <div class="group-box h-100">
+                  <div class="group-title"><i class="bi bi-sliders"></i> Quy tắc picking list</div>
+                  <div class="row g-2">
+                    <div class="col-sm-6">
+                      <label class="form-label small fw-bold text-muted mb-1">Cảnh báo Shelf-life dưới (%)</label>
+                      <input type="number" class="form-control form-control-sm" id="plWarn" value="50">
+                    </div>
+                    </div>
+                  <div class="small text-muted mt-2">Batch, Shelf-life và Tồn kho lấy <b>hoàn toàn từ file Order detail</b> bạn import, hệ thống không tự tra sheet Stock. Dòng nào trong file chưa có batch thì để trống.</div>
+                </div>
+              </div>
+              <div class="col-lg-5">
+                <div class="group-box h-100 d-flex flex-column justify-content-between">
+                  <div class="group-title"><i class="bi bi-printer-fill"></i> Tạo &amp; in</div>
+                  <button class="btn-fill-big" style="--g1:#0d9488; --g2:#14b8a6;" onclick="plBuild()"><i class="bi bi-list-check"></i> TẠO PICKING LIST</button>
+                  <div id="plBuildStatus" class="small fw-bold mt-2"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="plLoading" class="loading"><div class="spinner-border text-success"></div><p class="mt-2 text-muted fw-bold">Đang dựng picking list...</p></div>
+
+        <div class="card shadow-sm border-0 mb-3 card-accent" id="plResultCard" style="--accent:#f59e0b; display:none;">
+          <div class="card-header section-head d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span><i class="bi bi-eye-fill"></i> KẾT QUẢ PICKING LIST</span>
+            <button class="btn btn-sm btn-primary fw-bold" onclick="plPrint()"><i class="bi bi-printer"></i> IN PICKING LIST</button>
+          </div>
+          <div class="card-body" style="background:#eef1f5;"><div id="plPreview" style="overflow:auto;"></div></div>
+        </div>
+
+        <details class="card shadow-sm border-0 mb-3 card-accent" style="--accent:#64748b;" id="plLocBox">
+          <summary class="card-header section-head" style="cursor:pointer;"><i class="bi bi-geo-alt-fill"></i> VỊ TRÍ (ZONE) THEO MÃ HÀNG <span class="badge bg-secondary ms-2" id="plLocBadge">chưa có</span></summary>
+          <div class="card-body bg-white">
+            <p class="small text-muted mb-2">Bảng này dùng để điền cột <b>Zone</b> và sắp xếp picking list (tương đương cột J:L của sheet <b>Ref</b> trong file Confirm Đơn hàng). Chỉ cần cập nhật khi có thay đổi vị trí.</p>
+            <div class="row g-3">
+              <div class="col-lg-6">
+                <div class="group-box h-100">
+                  <div class="group-title"><i class="bi bi-file-earmark-excel"></i> Cách 1: Import file</div>
+                  <input class="form-control form-control-sm mb-2" type="file" id="plLocFile" accept=".csv,.xlsx,.xls,.xlsm">
+                  <div class="small text-muted mb-2">Nếu chọn file Confirm Đơn hàng (.xlsm) thì tự đọc sheet <b>Ref</b> cột J:L. File khác: lấy 3 cột đầu (Mã hàng, Tên hàng, Zone) hoặc 2 cột (Mã hàng, Zone).</div>
+                  <button class="btn btn-sm btn-dark fw-bold" onclick="plLocImportFile('replace')">Import – thay toàn bộ</button>
+                  <button class="btn btn-sm btn-outline-dark fw-bold" onclick="plLocImportFile('merge')">Import – gộp thêm</button>
+                </div>
+              </div>
+              <div class="col-lg-6">
+                <div class="group-box h-100">
+                  <div class="group-title"><i class="bi bi-clipboard-data"></i> Cách 2: Copy / Paste từ Excel</div>
+                  <textarea class="form-control form-control-sm mb-2" id="plLocPaste" rows="4" placeholder="Dán 2 hoặc 3 cột: Mã hàng [Tab] (Tên hàng) [Tab] Zone"></textarea>
+                  <button class="btn btn-sm btn-dark fw-bold" onclick="plLocImportPaste('replace')">Lưu – thay toàn bộ</button>
+                  <button class="btn btn-sm btn-outline-dark fw-bold" onclick="plLocImportPaste('merge')">Lưu – gộp thêm</button>
+                </div>
+              </div>
+            </div>
+            <div id="plLocStatus" class="small fw-bold mt-2"></div>
+          </div>
+        </details>
+      </div>
+      </div>
+
+      <div class="tab-pane fade" id="deliveryContent">
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <button class="btn btn-sm fw-bold" id="pghBtnForm" onclick="pghShowView('form')">✍️ TẠO PHIẾU</button>
+          <button class="btn btn-sm fw-bold" id="pghBtnHist" onclick="pghShowView('history')">🕘 LỊCH SỬ PHIẾU</button>
+        </div>
+
+        <!-- ===== FORM TẠO / SỬA PHIẾU ===== -->
+        <div id="pghForm">
+          <div id="pghEditBanner" class="alert alert-warning py-2 small fw-bold" style="display:none;"></div>
+          <div class="card shadow-sm border-0 mb-3">
+            <div class="card-body bg-white">
+              <div class="row g-2 align-items-end">
+                <div class="col-12 mb-1">
+                  <label class="form-label small fw-bold text-muted mb-1">Mẫu phiếu</label>
+                  <div class="pgh-types">
+                    <input type="radio" class="btn-check" name="pghType" id="pghTypeManual" value="manual" checked onchange="pghApplyType()">
+                    <label class="pgh-type-btn t-manual" for="pghTypeManual"><i class="bi bi-file-earmark-text-fill"></i> PHIẾU GIAO HÀNG MANUAL</label>
+                    <input type="radio" class="btn-check" name="pghType" id="pghTypeBB" value="bienban" onchange="pghApplyType()">
+                    <label class="pgh-type-btn t-bb" for="pghTypeBB"><i class="bi bi-truck"></i> BIÊN BẢN BÀN GIAO VẬN CHUYỂN</label>
+                  </div>
+                </div>
+                <div class="col-lg-3">
+                  <label class="form-label small fw-bold text-muted mb-1">Chọn form mẫu (logo)</label>
+                  <select id="pghTpl" class="form-select form-select-sm" onchange="pghLogoPreview()">
+                    <option value="AFF">AFF</option><option value="AKD">AKD</option><option value="AGM">AGM</option>
+                  </select>
+                </div>
+                <div class="col-lg-3">
+                  <label class="form-label small fw-bold text-muted mb-1">Số phiếu / SO / TO <span class="text-danger">*</span></label>
+                  <div class="input-group input-group-sm">
+                    <input type="text" id="pghNumber" class="form-control fw-bold" oninput="pghCur.autoNumber=false" placeholder="NTMDN000001" title="Tự động bắt đầu bằng NTMDN, có thể sửa để dùng số SO / TFO">
+                    <button class="btn btn-outline-secondary" type="button" onclick="pghResetNumber()" title="Lấy lại số tự động kế tiếp">↻</button>
+                  </div>
+                </div>
+                <div class="col-lg-2"><label class="form-label small fw-bold text-muted mb-1">PO</label><input type="text" id="pghPO" class="form-control form-control-sm" placeholder="Nhập số PO..."></div>
+                <div class="col-md-3"><label class="form-label small fw-bold text-muted mb-1">Ngày lập</label><input type="text" id="pghDate" class="form-control form-control-sm" readonly></div>
+                <div class="col-md-5"><div id="pghLogoPrev" class="d-flex align-items-center gap-2" style="min-height:44px;"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-lg-6">
+              <div class="card shadow-sm border-0 h-100" style="background:#eef2ff;"><div class="card-header py-2 small fw-bold text-uppercase" style="background:#e0e7ff; color:#312e81;">🚚 Thông tin Bên Giao</div>
+                <div class="card-body"><div class="row g-2">
+                  <div class="col-12"><label class="form-label small text-muted mb-0">Bên giao <span class="text-danger">*</span></label><input type="text" id="pghSName" class="form-control form-control-sm"></div>
+                  <div class="col-12"><label class="form-label small text-muted mb-0">Bộ phận / Địa chỉ</label><input type="text" id="pghSAddr" class="form-control form-control-sm" placeholder="Nhập tên bộ phận, địa chỉ giao nhận..."></div>
+                  <div class="col-6"><label class="form-label small text-muted mb-0">Số điện thoại</label><input type="text" id="pghSPhone" class="form-control form-control-sm"></div>
+                  <div class="col-6"><label class="form-label small text-muted mb-0">Người liên hệ</label><input type="text" id="pghSRep" class="form-control form-control-sm"></div>
+                </div></div></div>
+            </div>
+            <div class="col-lg-6">
+              <div class="card shadow-sm border-0 h-100" style="background:#ecfdf5;"><div class="card-header py-2 small fw-bold text-uppercase" style="background:#d1fae5; color:#064e3b;" id="pghRTitle">🏠 Thông tin Bên Nhận</div>
+                <div class="card-body"><div class="row g-2">
+                  <div class="col-12"><label class="form-label small text-muted mb-0" id="pghRNameLbl">Bên nhận <span class="text-danger">*</span></label><input type="text" id="pghRName" class="form-control form-control-sm" placeholder="Nhập tên người nhận hoặc doanh nghiệp..."></div>
+                  <div class="col-12"><label class="form-label small text-muted mb-0" id="pghRAddrLbl">Bộ phận / Địa chỉ</label><input type="text" id="pghRAddr" class="form-control form-control-sm" placeholder="Nhập tên bộ phận, địa chỉ giao nhận..."></div>
+                  <div class="col-6"><label class="form-label small text-muted mb-0">Số điện thoại</label><input type="text" id="pghRPhone" class="form-control form-control-sm"></div>
+                  <div class="col-6"><label class="form-label small text-muted mb-0">Người liên hệ</label><input type="text" id="pghRRep" class="form-control form-control-sm"></div>
+                </div></div></div>
+            </div>
+          </div>
+
+          <div class="card shadow-sm border-0 mb-3"><div class="card-body bg-white py-2">
+            <label class="form-label small fw-bold text-muted mb-1" id="pghContentLbl">Nội dung giao hàng</label>
+            <input type="text" id="pghContent" class="form-control form-control-sm" placeholder="Nhập nội dung ghi chú giao hàng...">
+          </div></div>
+
+          <div class="card shadow-sm border-0 mb-3">
+            <div class="card-header bg-light py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <span><span class="fw-bold small text-uppercase">Chi tiết hàng hóa giao nhận</span><br><span class="small text-muted">Có thể copy từ Excel rồi bấm Ctrl+V vào ô bất kỳ (dán nguyên bảng hoặc từng cột).</span></span>
+              <span class="d-flex flex-wrap align-items-center gap-2">
+                <button class="btn btn-sm btn-outline-secondary fw-bold py-0" onclick="pghImportFromT4()" title="Lấy các dòng trong bảng kết quả của Xử lý đơn hàng / Trợ lý bán đơn">⬇️ Lấy từ kết quả xử lý đơn</button>
+                <button class="btn btn-sm btn-outline-primary fw-bold py-0" onclick="pghAddLines(5)">+ Thêm dòng trống</button>
+                <button class="btn btn-sm btn-outline-danger fw-bold py-0" onclick="pghClearLines()">Xóa sạch bảng</button>
+              </span>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-sm table-bordered mb-0" style="font-size:12px; min-width:1000px;">
+                <thead id="pghHead"></thead>
+                <tbody id="pghBody"></tbody>
+                <tfoot><tr class="fw-bold table-light"><td colspan="5" class="text-end text-uppercase">Tổng cộng:</td><td class="text-end" id="pghTotQty">0</td><td></td><td colspan="2"></td><td class="text-end" id="pghTotAmt">0</td><td colspan="2"></td></tr></tfoot>
+              </table>
+            </div>
+          </div>
+
+          <div class="d-flex flex-wrap align-items-center mb-2" style="gap:12px 48px;">
+            <div class="d-flex flex-wrap gap-2">
+              <button class="btn btn-light border fw-bold" onclick="pghSave('DRAFT')">💾 Lưu nháp</button>
+              <button class="btn fw-bold text-white" id="pghBtnPick" style="background:linear-gradient(135deg,#0d9488,#14b8a6);" onclick="pghPrintPicking()" title="Tự lưu nháp rồi in bảng picking list giấy ngang (không logo, không Bên giao, không giá)"><i class="bi bi-printer-fill"></i> IN PICKING LIST</button>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              <button class="btn btn-primary fw-bold" onclick="pghSave('CONFIRMED')">✅ Xác nhận tạo phiếu (lưu + xem trước / in)</button>
+              <button class="btn btn-outline-danger fw-bold" onclick="pghNew(true)">🆕 Phiếu mới</button>
+            </div>
+          </div>
+          <div class="small text-muted">Cột Đơn giá / VAT / Thành tiền tự ẩn trên bản in nếu không nhập giá. "IN PICKING LIST" tự lưu nháp phiếu, không cần bấm "Lưu nháp".</div>
+          <div id="pghMsg" class="small fw-bold mt-1"></div>
+        </div>
+
+        <!-- ===== LỊCH SỬ ===== -->
+        <div id="pghHistory" style="display:none;">
+          <div class="card shadow-sm border-0 mb-3"><div class="card-body bg-white">
+            <div class="input-group">
+              <input type="text" id="pghHistQ" class="form-control" placeholder="Tìm theo số phiếu, PO, bên nhận, mã / tên hàng..." onkeydown="if(event.key==='Enter') pghLoadHistory()">
+              <button class="btn btn-primary fw-bold" onclick="pghLoadHistory()">TÌM</button>
+            </div>
+          </div></div>
+          <div id="pghHistLoading" class="loading"><div class="spinner-border text-primary"></div><p class="mt-2 text-muted">Đang tải lịch sử phiếu...</p></div>
+          <div id="pghHistList"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- In picking list -->
+  <div id="plOverlay">
+    <div class="pl-bar">
+      <button class="btn btn-primary fw-bold" onclick="window.print()"><i class="bi bi-printer"></i> In</button>
+      <button class="btn btn-light fw-bold" onclick="plClosePrint()"><i class="bi bi-x-lg"></i> Đóng</button>
+    </div>
+    <div id="plSheetHost"></div>
+  </div>
+
+  <!-- Xem lại / in phiếu giao hàng -->
+  <div id="pghOverlay">
+    <div class="pgh-bar">
+      <button class="btn btn-light fw-bold" id="pghBtnBack" style="display:none;" onclick="pghCloseOverlay()">← Sửa lại thông tin</button>
+      <button class="btn btn-primary fw-bold" id="pghBtnPrint" onclick="window.print()">🖨️ In phiếu giao hàng</button>
+      <button class="btn btn-light fw-bold" onclick="pghCloseOverlay()">✕ Đóng</button>
+    </div>
+    <div id="pghSheet" class="pgh-sheet"></div>
+  </div>
+
+  <script>
+    window.onload = function() {
+      initInputGrid();
+    };
+
+    function populateFilters(options) {
+      const fillSelect = (id, arr) => {
+        const sel = document.getElementById(id);
+        arr.forEach(val => {
+          let opt = document.createElement('option');
+          opt.value = val; opt.innerHTML = val; sel.appendChild(opt);
+        });
+      };
+      fillSelect('fDept', options.depts);
+      fillSelect('fChannel', options.channels);
+      fillSelect('fBrand', options.brands);
+    }
+
+    function fNum(val) {
+      if (!val || val === "0") return "0";
+      let n = parseFloat(val);
+      return isNaN(n) ? "0" : n.toLocaleString('vi-VN');
+    }
+
+    // TAB 1 & TAB 2 SEARCH LOGIC
+    function handleSearch(type) {
+      const inputId = type === 'order' ? 'orderInput' : 'itemInput';
+      const loadingId = type === 'order' ? 'loadingOrder' : 'loadingItem';
+      const resultsId = type === 'order' ? 'orderResults' : 'itemResults';
+      const keyword = document.getElementById(inputId).value;
+
+      document.getElementById(loadingId).style.display = 'block';
+      document.getElementById(resultsId).innerHTML = '';
+
+      google.script.run.withSuccessHandler(function(jsonRaw) {
+        document.getElementById(loadingId).style.display = 'none';
+        const res = JSON.parse(jsonRaw);
+        if(res.error) {
+          document.getElementById(resultsId).innerHTML = `<div class="alert alert-danger">${res.error}</div>`;
+          return;
+        }
+        const data = Array.isArray(res) ? res : res.rows;
+        const sinceNote = res.since ? `<div class="small text-muted mb-2">Đang quét các đơn tạo từ ${res.since} đến nay (${res.days} ngày gần nhất).</div>` : '';
+        if(!data || data.length === 0) {
+          document.getElementById(resultsId).innerHTML = sinceNote + '<div class="alert alert-warning text-center fw-bold">Không tìm thấy dữ liệu phù hợp trong ' + (res.days || 90) + ' ngày gần nhất.</div>';
+          return;
+        }
+        if (type === 'order') renderOrderGroups(data, resultsId);
+        else renderItemTable(data, resultsId);
+        document.getElementById(resultsId).insertAdjacentHTML('afterbegin', sinceNote);
+        if (res.truncated) {
+          document.getElementById(resultsId).insertAdjacentHTML('afterbegin',
+            `<div class="alert alert-info py-2 small fw-bold">Có ${res.total.toLocaleString('vi-VN')} dòng phù hợp, đang hiển thị ${data.length.toLocaleString('vi-VN')} dòng mới nhất. Nhập từ khóa cụ thể hơn để thu hẹp kết quả.</div>`);
+        }
+      }).searchData(keyword, type);
+    }
+
+    function refreshData() {
+      google.script.run.withSuccessHandler(function() {
+        alert('Đã làm mới. Lần tra cứu tiếp theo sẽ lấy dữ liệu mới nhất từ sheet.');
+      }).clearDataCache();
+    }
+
+    function getStatusClass(status) {
+      const s = String(status).toLowerCase();
+      if (s.includes('invoiced') || s.includes('delivered')) return 'txt-invoiced';
+      if (s.includes('open order')) return 'txt-open';
+      if (s.includes('canceled')) return 'txt-canceled';
+      return 'txt-other';
+    }
+
+    function renderOrderGroups(data, targetId) {
+      const groups = new Map();   // Map giữ đúng thứ tự đã sắp xếp từ server (object thường tự xếp lại các khóa là số)
+      data.forEach(row => {
+        const key = String(row.salesNo);
+        if(!groups.has(key)) {
+          groups.set(key, {
+            salesNo: row.salesNo, custReq: row.custReq, custName: row.custName,
+            custCode: row.custCode, date: row.date, status: row.status, rows: []
+          });
+        }
+        groups.get(key).rows.push(row);
+      });
+
+      let html = '';
+      Array.from(groups.values()).forEach(g => {
+        let totalAmt = g.rows.reduce((sum, r) => sum + parseFloat(r.netAmt || 0), 0);
+        html += `
+          <div class="order-group">
+            <div class="order-header">
+              <div class="row align-items-center g-2">
+                <div class="col-md-3"><strong>SO:</strong> <span class="text-primary fw-bold">${g.salesNo}</span></div>
+                <div class="col-md-3 text-truncate"><strong>Khách:</strong> [${g.custCode}] ${g.custName}</div>
+                <div class="col-md-2"><strong>PO/Req:</strong> <span class="text-secondary fw-bold">${g.custReq || 'N/A'}</span></div>
+                <div class="col-md-2"><strong>Ngày tạo:</strong> ${g.date}</div>
+                <div class="col-md-2 text-md-end"><span class="${getStatusClass(g.status)}">${g.status}</span></div>
+              </div>
+            </div>
+            <table class="table table-hover table-sm mb-0">
+              <thead>
+                <tr>
+                  <th class="col-item-code">Mã hàng</th><th class="col-item-name">Tên mặt hàng</th><th class="col-qty">S.Lượng</th><th class="col-qty">Đã giao</th><th class="col-price">Đơn giá</th><th class="col-pct">CK (%)</th><th class="col-amount">Thành tiền</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${g.rows.map(r => `
+                  <tr>
+                    <td class="fw-bold text-secondary text-center">${r.itemCode}</td><td>${r.itemName}</td>
+                    <td class="td-number fw-bold text-primary">${fNum(r.salesQty)}</td><td class="td-number fw-bold text-success">${fNum(r.delivQty)}</td>
+                    <td class="td-number text-muted">${fNum(r.price)}</td><td class="text-center text-danger">${r.linePct}%</td><td class="td-number fw-bold">${fNum(r.netAmt)}</td>
+                  </tr>
+                `).join('')}
+                <tr class="table-light fw-bold text-dark">
+                  <td colspan="6" class="text-end text-uppercase small text-muted">Tổng cộng giá trị đơn hàng:</td><td class="td-number text-primary fs-6">${fNum(totalAmt)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>`;
+      });
+      document.getElementById(targetId).innerHTML = html;
+    }
+
+    function renderItemTable(data, targetId) {
+      let html = `
+        <div class="table-container shadow-sm bg-white">
+          <table class="table table-striped table-hover table-sm mb-0">
+            <thead>
+              <tr><th>Ngày tạo</th><th>Số SO</th><th>Mã Khách</th><th>Tên Khách Hàng</th><th>Mã Hàng</th><th>Tên Mặt Hàng</th><th class="text-end">S.Lượng</th><th class="text-end">Đã Giao</th><th>Trạng Thái</th></tr>
+            </thead>
+            <tbody>
+              ${data.map(r => `
+                <tr>
+                  <td class="text-center">${r.date}</td><td class="fw-bold text-primary">${r.salesNo}</td><td class="text-center text-secondary">${r.custCode}</td><td class="text-truncate" style="max-width:180px;">${r.custName}</td>
+                  <td class="fw-bold text-secondary text-center">${r.itemCode}</td><td class="text-truncate" style="max-width:200px;">${r.itemName}</td>
+                  <td class="td-number fw-bold text-primary">${fNum(r.salesQty)}</td><td class="td-number fw-bold text-success">${fNum(r.delivQty)}</td><td><span class="${getStatusClass(r.status)}">${r.status}</span></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>`;
+      document.getElementById(targetId).innerHTML = html;
+    }
+
+    // TAB 3 FORECAST ACCURACY LOGIC
+    let currentForecastData = null; let currentForecastMonths = [];
+    function handleForecastSearch() {
+      const filters = {
+        dept: document.getElementById('fDept').value, channel: document.getElementById('fChannel').value,
+        brand: document.getElementById('fBrand').value, itemID: document.getElementById('fItemID').value, itemName: document.getElementById('fItemName').value
+      };
+      document.getElementById('loadingForecast').style.display = 'block';
+      document.getElementById('forecastResults').innerHTML = '';
+
+      google.script.run.withSuccessHandler(function(raw) {
+        document.getElementById('loadingForecast').style.display = 'none';
+        const res = JSON.parse(raw);
+        if(res.error) { document.getElementById('forecastResults').innerHTML = `<div class="alert alert-danger m-3">${res.error}</div>`; return; }
+        currentForecastData = res.data; currentForecastMonths = res.months; fcShowActInfo(res.actBuiltAt);
+        renderForecastTable(res.data, res.months);
+      }).getForecastReportData(filters);
+    }
+
+    function getFaColorClass(fa) {
+      if (fa >= 90 && fa <= 110) return 'bg-fa-green-light';
+      if (fa > 110 && fa <= 130) return 'bg-fa-green-dark';
+      if (fa > 130) return 'bg-fa-red';
+      if (fa >= 70 && fa < 90) return 'bg-fa-yellow';
+      return 'bg-fa-orange';
+    }
+
+    function renderForecastTable(data, months) {
+      if(data.length === 0) { document.getElementById('forecastResults').innerHTML = '<div class="alert alert-warning m-3 text-center fw-bold">Không tìm thấy dữ liệu Forecast.</div>'; return; }
+      let html = `<table class="table table-bordered table-sm mb-0 align-middle"><thead><tr>`;
+      html += `<th rowspan="2" class="text-center bg-light">Mã sản phẩm</th><th rowspan="2" class="text-center bg-light" style="min-width:180px;">Tên sản phẩm</th><th colspan="3" class="text-center table-primary fw-bold">Trung bình 3 tháng qua</th>`;
+      months.forEach(m => { html += `<th colspan="3" class="text-center bg-light fw-bold">${m}</th>`; });
+      html += `</tr><tr><th class="text-center table-primary">FC</th><th class="text-center table-primary">ACT</th><th class="text-center table-primary">FA</th>`;
+      months.forEach(() => { html += `<th class="text-center text-muted">FC</th><th class="text-center text-muted">ACT</th><th class="text-center text-muted">FA</th>`; });
+      html += `</tr></thead><tbody>`;
+
+      data.forEach(item => {
+        html += `<tr><td class="text-center fw-bold text-secondary">${item.id}</td><td class="text-truncate" style="max-width:220px;">${item.name}</td>`;
+        html += `<td class="td-number table-primary fw-bold text-dark">${fNum(item.avg3m.fc)}</td><td class="td-number table-primary fw-bold text-primary">${fNum(item.avg3m.act)}</td><td class="text-center fw-bold ${getFaColorClass(item.avg3m.fa)}">${item.avg3m.fa}%</td>`;
+        months.forEach(m => {
+          let v = item.values[m] || {fc:0, act:0, fa:0};
+          html += `<td class="td-number text-muted">${fNum(v.fc)}</td><td class="td-number fw-bold text-primary">${fNum(v.act)}</td><td class="text-center fw-bold ${getFaColorClass(v.fa)}">${v.fa}%</td>`;
+        });
+        html += `</tr>`;
+      });
+      document.getElementById('forecastResults').innerHTML = html + `</tbody></table>`;
+    }
+
+    function exportForecastToExcel() {
+      if(!currentForecastData || currentForecastData.length === 0) { alert('Vui lòng hiển thị dữ liệu trước!'); return; }
+      let headers1 = ["Mã sản phẩm", "Tên sản phẩm", "Trung bình 3 tháng qua", "", ""];
+      let headers2 = ["", "", "FC", "ACT", "FA"];
+      currentForecastMonths.forEach(m => { headers1.push(m, "", ""); headers2.push("FC", "ACT", "FA"); });
+      let rows = [headers1, headers2];
+
+      currentForecastData.forEach(item => {
+        let r = [item.id, item.name, item.avg3m.fc, item.avg3m.act, item.avg3m.fa / 100];
+        currentForecastMonths.forEach(m => { let v = item.values[m] || {fc:0, act:0, fa:0}; r.push(v.fc, v.act, v.fa / 100); });
+        rows.push(r);
+      });
+
+      let wb = XLSX.utils.book_new(); let ws = XLSX.utils.aoa_to_sheet(rows);
+      if(!ws['!merges']) ws['!merges'] = [];
+      ws['!merges'].push({s:{r:0,c:0}, e:{r:1,c:0}}, {s:{r:0,c:1}, e:{r:1,c:1}}, {s:{r:0,c:2}, e:{r:0,c:4}});
+      let colIdx = 5; currentForecastMonths.forEach(() => { ws['!merges'].push({s:{r:0,c:colIdx}, e:{r:0,c:colIdx+2}}); colIdx += 3; });
+
+      for(let r=2; r<rows.length; r++) {
+        let cellFA = ws[XLSX.utils.encode_cell({r:r, c:4})]; if(cellFA) cellFA.z = '0%';
+        for(let m=0; m<currentForecastMonths.length; m++) {
+          let cellM_FA = ws[XLSX.utils.encode_cell({r:r, c:5 + m*3 + 2})]; if(cellM_FA) cellM_FA.z = '0%';
+        }
+      }
+      XLSX.utils.book_append_sheet(wb, ws, "Forecast Accuracy"); XLSX.writeFile(wb, "Forecast_Accuracy_Report.xlsx");
+    }
+
+    // TAB 4 GRID & EXCEL PROCESS LOGIC (ĐÚNG THEO FILE GỐC)
+    function initInputGrid() {
+      const tbody = document.getElementById('inputGridBody');
+      tbody.innerHTML = '';
+      addNewInputRow(15);
+    }
+
+    function addNewInputRow(count) {
+      const tbody = document.getElementById('inputGridBody');
+      const startIdx = tbody.children.length + 1;
+      for (let i = 0; i < count; i++) {
+        const rowIdx = startIdx + i;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="text-center text-muted bg-light small align-middle">${rowIdx}</td>
+          <td contenteditable="true" class="grid-cell" data-col="0"></td><td contenteditable="true" class="grid-cell" data-col="1"></td>
+          <td contenteditable="true" class="grid-cell" data-col="2"></td><td contenteditable="true" class="grid-cell" data-col="3"></td>
+          <td contenteditable="true" class="grid-cell" data-col="4"></td>
+        `;
+        tbody.appendChild(tr);
+      }
+      bindPasteEventToCells();
+    }
+
+    function clearInputGrid() { initInputGrid(); document.getElementById('creationResultWrapper').style.display = 'none'; }
+
+    function bindPasteEventToCells() {
+      const cells = document.querySelectorAll('#inputGridBody .grid-cell');
+      cells.forEach(cell => {
+        cell.onpaste = function(e) {
+          e.preventDefault();
+          const text = (e.clipboardData || window.clipboardData).getData('text'); if (!text) return;
+          const rowsData = text.split('\n').map(r => r.split('\t'));
+          const currentTd = e.target; const currentTr = currentTd.parentElement;
+          const startColIdx = parseInt(currentTd.getAttribute('data-col'));
+          const tbody = document.getElementById('inputGridBody');
+          let allTrs = Array.from(tbody.children); const startRowIdx = allTrs.indexOf(currentTr);
+
+          for (let r = 0; r < rowsData.length; r++) {
+            if (rowsData[r].length === 1 && rowsData[r][0].trim() === "") continue;
+            let targetRowIdx = startRowIdx + r;
+            if (targetRowIdx >= allTrs.length) { addNewInputRow(5); allTrs = Array.from(tbody.children); }
+            const tr = allTrs[targetRowIdx];
+            for (let c = 0; c < rowsData[r].length; c++) {
+              let targetColIdx = startColIdx + c; if (targetColIdx > 4) break;
+              const td = tr.querySelector(`.grid-cell[data-col="${targetColIdx}"]`);
+              if (td) td.innerText = rowsData[r][c].replace(/[\r\n]+/g, "").trim();
+            }
+          }
+        };
+      });
+    }
+
+
+
+    // ==========================================
+    // PHẦN 1: IMPORT & ĐỌC ĐƠN HÀNG ĐỔ VÀO LƯỚI NHẬP LIỆU THÔ
+    // ==========================================
+
+    // Lệnh Import file Vinpearl
+    function uploadOrderFile_VIN() {
+      const fileEl = document.getElementById('orderFileSelector');
+      const statusEl = document.getElementById('uploadStatus');
+      if (fileEl.files.length === 0) { statusEl.innerHTML = "❌ Vui lòng chọn một file Vinpearl trước."; return; }
+      
+      const file = fileEl.files[0]; 
+      statusEl.innerHTML = "⏳ Đang đọc và trích xuất dữ liệu thô file Vinpearl...";
+      
+      const reader = new FileReader();
+      reader.onload = function(e) {
+      google.script.run
+      .withSuccessHandler(handleImportResponse) // Gọi đúng hàm đã viết ở dưới
+      .executeProcess_VIN_WebApp(e.target.result, file.name);   
+    };
+      reader.readAsDataURL(file);
+    }
+
+    // Lệnh Import file Marriott
+    function uploadOrderFile_MAR() {
+      const fileEl = document.getElementById('orderFileSelector');
+      const statusEl = document.getElementById('uploadStatus');
+      if (fileEl.files.length === 0) { statusEl.innerHTML = "❌ Vui lòng chọn một file Marriott trước."; return; }
+      
+      const file = fileEl.files[0]; 
+      statusEl.innerHTML = "⏳ Đang đọc và trích xuất dữ liệu thô file Marriott...";
+      
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        google.script.run
+        .withSuccessHandler(handleImportResponse) // Gọi đúng hàm đã viết ở dưới
+          .executeProcess_MAR_WebApp(e.target.result, file.name); // Sử dụng dữ liệu thực tế từ file
+      };
+      reader.readAsDataURL(file);
+    }
+
+  function handleImportResponse(responseStr) {
+  const statusEl = document.getElementById('uploadStatus');
+  
+  try {
+    // Thử phân tích JSON (trường hợp Backend gửi dữ liệu chuẩn)
+    const res = JSON.parse(responseStr);
+    
+    if (res.error) {
+      statusEl.innerHTML = "❌ " + res.error;
+      return;
+    }
+    
+    statusEl.innerHTML = "✅ " + res.message;
+    if (res.outputMatrix && res.outputMatrix.length > 0) {
+      renderHtmlTable(res.outputMatrix);
+    }
+    
+  } catch (e) {
+    // NẾU LỖI: Có thể do Backend gửi văn bản thuần, ta hiển thị thông báo
+    statusEl.innerHTML = "ℹ️ " + responseStr;
+    
+    // TỰ ĐỘNG GỌI LẤY DỮ LIỆU TỪ SHEET (Cơ chế dự phòng)
+    // Sau khi quét xong, chắc chắn dữ liệu đã nằm trên Sheet Dashboard
+    statusEl.innerHTML += "<br>⏳ Đang đồng bộ dữ liệu từ Sheet...";
+    
+    google.script.run
+      .withSuccessHandler(function(matrix) {
+        if (matrix && matrix.length > 0) {
+          renderHtmlTable(matrix);
+          statusEl.innerHTML = "✅ Đã nạp thành công " + matrix.length + " dòng từ Sheet lên bảng.";
+        } else {
+          statusEl.innerHTML = "⚠️ Sheet trống hoặc không đọc được dữ liệu.";
+        }
+      })
+      .getRawDataFromSheet(); // Gọi đúng hàm lấy dữ liệu từ sheet mà bạn đã có
+  }
+}
+
+    // ==========================================
+    // PHẦN 2: ĐIỀU HƯỚNG NÚT BẤM XỬ LÝ ĐƠN HÀNG
+    // ==========================================
+
+
+/**
+ * GỌI LỆNH TỪ 4 NÚT BẤM (Gắn onclick="triggerProcess('tên_lệnh')" vào nút tương ứng)
+ */
+
+/**
+ * THU THẬP DỮ LIỆU ĐÃ CHỈNH SỬA TỪ BẢNG THÔ
+ */
+/**
+ * XỬ LÝ KẾT QUẢ TRẢ VỀ VÀ VẼ LẠI BẢNG
+ */
+
+
+
+function renderHtmlTable(matrix) {
+  // 1. Kiểm tra ID bảng
+  const tableBody = document.getElementById('inputGridBody'); 
+  if (!tableBody) {
+    console.error("Không tìm thấy thẻ có ID 'inputGridBody'. Kiểm tra lại HTML!");
+    return;
+  }
+
+  // 2. Xóa dữ liệu cũ
+  tableBody.innerHTML = ''; 
+  
+  // 3. Duyệt qua từng hàng dữ liệu từ Sheet (đã được backend sắp xếp)
+  matrix.forEach((rowData, rowIndex) => {
+    let tr = document.createElement('tr');
+    
+    // --- CỘT 1: GIỮ NGUYÊN STT (Đã có sẵn trong bảng thô) ---
+    let tdStt = document.createElement('td');
+    tdStt.innerText = rowIndex + 1; // Đánh số thứ tự tự động
+    tdStt.className = "text-center"; 
+    tr.appendChild(tdStt);
+    
+    // --- CÁC CỘT CÒN LẠI: DÁN VÀO INPUT ĐỂ CHỈNH SỬA ---
+    rowData.forEach((cellData, colIndex) => {
+      let td = document.createElement('td');
+      
+      let input = document.createElement('input');
+      input.type = "text";
+      input.value = cellData || ""; 
+      input.className = "form-control form-control-sm"; 
+      
+      // Gán tọa độ để quản lý dữ liệu
+      input.dataset.row = rowIndex; 
+      input.dataset.col = colIndex + 1; // Bắt đầu từ 1 vì cột 0 là STT
+      
+      td.appendChild(input);
+      tr.appendChild(td);
+    });
+    
+    tableBody.appendChild(tr);
+  });
+  
+  console.log("Đã đổ xong " + matrix.length + " dòng vào bảng.");
+}
+
+
+
+    // ==========================================================================
+    // TAB 4 (MỚI): LẤY DỮ LIỆU BẢNG -> GỌI BACKEND -> HIỂN THỊ KẾT QUẢ -> XUẤT CSV WMS
+    // ==========================================================================
+    let t4BaseRows = [];   // kết quả bước 1 (4 nút) - dùng làm đầu vào cho bước fill batch
+    let t4LastRows = [];   // kết quả đang hiển thị / sẽ xuất CSV
+    let t4Stage = 'base';  // 'base' = sau 4 nút, 'fill' = sau fill batch
+    let t4CommitId = '';   // mã lần trừ tồn (On order) của lần fill gần nhất cho đơn đang xử lý
+    let t4Dirty = false;   // true khi người dùng đã sửa tay / xóa / thêm dòng
+
+    // Cấu hình cột CSV WMS: chỉ số cột (bắt đầu từ 0) trong 17 cột của dòng tiêu đề
+    // 0 ItemId | 1 Quantity | 2 Unit | 3 Barcode | 4 Vintage | 5 Batch number | 6 WMSLocation | 7 Serial number | 8 Comment | 9.. Dim_1..Dim_8
+    const T4_CSV_HEADER = "ItemId;Quantity;Unit;Barcode;Vintage;Batch number;WMSLocation;Serial number;Comment;Dim_1;Dim_2;Dim_3;Dim4;Dim_5;Dim_6;Dim_7;Dim_8";
+    const T4_CSV_MAP = { itemCode: 0, qty: 1, batch: 5, location: 6, note: 8 };
+
+    // IMPORT TỒN KHO: đọc file Excel/CSV ngay trên trình duyệt rồi ghi vào sheet Stock
+    // Các cột dạng mã (Item number, Batch number, Configuration, Location): lấy đúng chuỗi đang hiển thị trong file
+    // (vd ô số định dạng 00000 hiển thị 00123 nhưng giá trị thô là 123) để không mất các số 0 ở đầu
+    function t4KeepCodeText(raw, shown) {
+      const CODE_HEADERS = ['itemnumber', 'itemno', 'itemid', 'mãhàng', 'configuration', 'config', 'cấuhình', 'batchnumber', 'batchno', 'batch', 'lot', 'lotnumber', 'sốlô', 'location', 'wmslocation', 'vịtrí'];
+      const key = function (x) { return String(x === null || x === undefined ? '' : x).replace(/\u00A0/g, ' ').toLowerCase().replace(/[.\s]+/g, ''); };
+      let hr = -1;
+      for (let i = 0; i < Math.min(raw.length, 15); i++) {
+        if (raw[i].some(function (c) { return key(c) === 'itemnumber'; })) { hr = i; break; }
+      }
+      if (hr === -1) return;
+      const cols = [];
+      raw[hr].forEach(function (c, j) { if (CODE_HEADERS.indexOf(key(c)) !== -1) cols.push(j); });
+      for (let i = hr + 1; i < raw.length; i++) {
+        cols.forEach(function (j) {
+          if (typeof raw[i][j] === 'number' && shown[i] && shown[i][j] !== undefined && String(shown[i][j]).trim() !== '') raw[i][j] = String(shown[i][j]).trim();
+        });
+      }
+    }
+
+    // ---- Tồn kho theo từng người ----
+    // clientKey: mã riêng của trình duyệt này (lưu localStorage); mỗi lần import thành 1 bản tồn kho riêng trên server
+    let t4ClientKey = '';
+    function t4GetClientKey() {
+      if (!t4ClientKey && CS_ME().username) t4ClientKey = 'u-' + String(CS_ME().username).toLowerCase();   // app Ân Nam: mỗi tài khoản 1 bản tồn kho
+      if (t4ClientKey) return t4ClientKey;
+      try { t4ClientKey = localStorage.getItem('annam_t4_key') || ''; } catch (e) {}
+      if (!t4ClientKey) {
+        t4ClientKey = 'k' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+        try { localStorage.setItem('annam_t4_key', t4ClientKey); } catch (e) {}
+      }
+      return t4ClientKey;
+    }
+    function t4SaveName() {
+      try { localStorage.setItem('annam_t4_name', document.getElementById('t4UserName').value.trim()); } catch (e) {}
+    }
+    function t4LoadName() {
+      const me = CS_ME(), el = document.getElementById('t4UserName');
+      if (me.name) { el.value = me.name; el.readOnly = true; return; }   // app Ân Nam: lấy tên theo tài khoản đăng nhập
+      try { document.getElementById('t4UserName').value = localStorage.getItem('annam_t4_name') || ''; } catch (e) {}
+    }
+    // Làm mới danh sách bản tồn kho; selectId = bản cần chọn sẵn (mặc định: bản của mình, mới nhất)
+    function t4RefreshStocks(selectId) {
+      const sel = document.getElementById('t4StockSel');
+      if (!sel) return;
+      const keep = selectId || sel.value;
+      google.script.run.withSuccessHandler(function (raw) {
+        let res; try { res = JSON.parse(raw); } catch (e) { return; }
+        if (res.error) return;
+        let html = '', mineId = '';
+        (res.list || []).forEach(function (s) {
+          if (s.mine && !mineId) mineId = s.id;
+          html += '<option value="' + s.id + '">' + (s.mine ? '⭐ Của tôi' : '👤 ' + s.owner) + ' – ' + (s.mine ? s.owner + ' – ' : '') + s.time + ' – ' + s.rows + ' dòng</option>';
+        });
+        html = (html || '<option value="">(Chưa có bản tồn kho nào – hãy import)</option>') +
+               '<option value="SHARED">📄 Sheet Stock chung (cũ)</option>';
+        sel.innerHTML = html;
+        const want = keep && sel.querySelector('option[value="' + keep + '"]') ? keep : (mineId || (sel.options[0] && sel.options[0].value) || '');
+        sel.value = want;
+      }).tab4_listStocks(t4GetClientKey());
+    }
+    window.addEventListener('load', function () { t4LoadName(); t4RefreshStocks(); });
+
+    function importStockFile() {
+      const el = document.getElementById('t4StockFile');
+      const st = document.getElementById('t4StockStatus');
+      if (!el.files.length) { st.innerHTML = "❌ Vui lòng chọn file tồn kho trước."; return; }
+      if (!confirm("Import sẽ tạo (hoặc thay) bản tồn kho RIÊNG của bạn. Bản của người khác không bị ảnh hưởng. Tiếp tục?")) return;
+      st.innerHTML = "⏳ Đang đọc file...";
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        let matrix;
+        try {
+          // raw:true cho CSV để SheetJS không tự đổi chuỗi "00123" thành số
+          const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array', raw: true });
+          const ws0 = wb.Sheets[wb.SheetNames[0]];
+          matrix = XLSX.utils.sheet_to_json(ws0, { header: 1, raw: true, defval: "" });
+          t4KeepCodeText(matrix, XLSX.utils.sheet_to_json(ws0, { header: 1, raw: false, defval: "" }));
+        } catch (err) { st.innerHTML = "❌ Không đọc được file: " + err.message; return; }
+        st.innerHTML = "⏳ Đang lưu " + Math.max(matrix.length - 1, 0) + " dòng tồn kho của bạn...";
+        google.script.run
+          .withSuccessHandler(function (raw) {
+            let res; try { res = JSON.parse(raw); } catch (e2) { st.innerHTML = "❌ " + raw; return; }
+            st.innerHTML = res.error ? "❌ " + res.error : "✅ " + res.message;
+            if (!res.error) { t4CommitId = ''; t4SetCommitStatus(''); t4RefreshStocks(res.stockId); }
+
+          })
+          .withFailureHandler(function (err) { st.innerHTML = "❌ Lỗi: " + (err && err.message ? err.message : err); })
+          .tab4_importStock(matrix, { clientKey: t4GetClientKey(), name: document.getElementById('t4UserName').value.trim() });
+      };
+      reader.readAsArrayBuffer(el.files[0]);
+    }
+
+    // Thu thập bảng nhập: trả về [[PO, Subject, Item, Desc, Qty], ...] (bỏ dòng trống, bỏ cột STT)
+    function getEditedData() {
+      const matrix = [];
+      document.querySelectorAll('#inputGridBody tr').forEach(function (tr) {
+        const cells = tr.querySelectorAll('td');
+        const val = function (i) {            // i = 0 là PO; cells[0] là STT
+          const td = cells[i + 1];
+          if (!td) return '';
+          const inp = td.querySelector('input');
+          return (inp ? inp.value : td.innerText).trim();
+        };
+        const row = [val(0), val(1), val(2), val(3), val(4)];
+        if (row[2] !== '') matrix.push(row);
+      });
+      return matrix;
+    }
+
+    function triggerProcess(actionType) {
+      const matrix = t4Owner === 'assist' ? asGetMatrix() : getEditedData();
+      if (matrix.length === 0) { alert(t4Owner === 'assist' ? "⚠️ Chưa có dòng nào được tick (nhập Qty rồi bấm ✓ ở bảng thô)." : "⚠️ Bảng nhập chưa có dòng nào có Item / Barcode."); return; }
+
+      // Lần Fill batch trước đã trừ tồn: hỏi người dùng đây là đơn mới hay xử lý lại đơn cũ
+      if (t4CommitId) {
+        t4ShowChoice(
+          "Đơn trước đã được trừ tồn trong sheet Stock",
+          "Bạn muốn xử lý như thế nào?",
+          [
+            { label: "🆕 Xử lý đơn mới", sub: "Xóa trống bảng nhập, giữ nguyên phần tồn đã trừ của đơn cũ. Sau đó nhập đơn mới.", cls: "btn-primary",
+              onClick: function () { t4NewOrder(false); } },
+            { label: "➡️ Bảng hiện tại đã là đơn mới", sub: "Không xóa bảng, xử lý luôn với phần tồn đã trừ của đơn cũ.", cls: "btn-outline-primary",
+              onClick: function () { t4CommitId = ''; t4SetCommitStatus(''); t4StartProcess(matrix, actionType); } },
+            { label: "♻️ Xử lý lại đơn cũ", sub: "Hoàn tác phần tồn đã trừ rồi xử lý lại bảng này.", cls: "btn-outline-warning",
+              onClick: function () {
+                document.getElementById('loadingCreateOrder').style.display = 'block';
+                google.script.run
+                  .withSuccessHandler(function () { t4CommitId = ''; t4SetCommitStatus('↩️ Đã hoàn tác trừ tồn của đơn cũ.'); t4StartProcess(matrix, actionType); })
+                  .withFailureHandler(handleActionError)
+                  .tab4_undoCommit(t4CommitId);
+              } },
+            { label: "Đóng", cls: "btn-light border" }
+          ]
+        );
+        return;
+      }
+      t4StartProcess(matrix, actionType);
+    }
+
+    // Bắt đầu đơn mới: xóa trống bảng nhập + kết quả, GIỮ nguyên phần tồn đã trừ (cột On order) của các đơn trước
+    function t4NewOrder(askConfirm) {
+      const hasData = (t4Owner === 'assist' ? asTicked.length > 0 : getEditedData().length > 0) || (t4LastRows && t4LastRows.length > 0);
+      if (askConfirm && hasData && !confirm("Xóa trống bảng nhập / các dòng đã tick và bảng kết quả để xử lý đơn mới?\n\nPhần tồn đã trừ của các đơn trước vẫn được giữ nguyên.")) return;
+      if (t4Owner === 'assist') asClearTicks(); else initInputGrid();
+      t4BaseRows = []; t4LastRows = []; t4Dirty = false; t4CommitId = '';
+      document.getElementById('resultTableBody').innerHTML = '';
+      document.getElementById('creationResultWrapper').style.display = 'none';
+      clearResultFilter();
+      t4SetCommitStatus('🆕 Đã xóa trống bảng. Phần tồn đã trừ của các đơn trước được giữ nguyên, đơn mới sẽ tính trên phần tồn còn lại.');
+    }
+
+    // Hộp thoại lựa chọn (không phụ thuộc thư viện)
+    function t4ShowChoice(title, message, buttons) {
+      const old = document.getElementById('t4ChoiceOverlay');
+      if (old) old.parentNode.removeChild(old);
+      const ov = document.createElement('div');
+      ov.id = 't4ChoiceOverlay';
+      ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.45);z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px;';
+      const box = document.createElement('div');
+      box.style.cssText = 'background:#fff;border-radius:8px;max-width:480px;width:100%;padding:20px;box-shadow:0 8px 30px rgba(0,0,0,.3);';
+      box.innerHTML = '<div class="fw-bold mb-1">' + t4Esc(title) + '</div><div class="small text-muted mb-3">' + t4Esc(message) + '</div>';
+      buttons.forEach(function (b) {
+        const btn = document.createElement('button');
+        btn.className = 'btn ' + b.cls + ' w-100 text-start mb-2';
+        btn.innerHTML = '<div class="fw-bold">' + t4Esc(b.label) + '</div>' + (b.sub ? '<div class="small" style="opacity:.85">' + t4Esc(b.sub) + '</div>' : '');
+        btn.onclick = function () { ov.parentNode.removeChild(ov); if (b.onClick) b.onClick(); };
+        box.appendChild(btn);
+      });
+      ov.appendChild(box);
+      ov.addEventListener('click', function (e) { if (e.target === ov) ov.parentNode.removeChild(ov); });
+      document.body.appendChild(ov);
+    }
+
+    function t4StartProcess(matrix, actionType) {
+      document.getElementById('creationResultWrapper').style.display = 'none';
+      document.getElementById('loadingCreateOrder').style.display = 'block';
+      google.script.run
+        .withSuccessHandler(handleBackendResponse)
+        .withFailureHandler(handleActionError)
+        .tab4_processOrder(matrix, actionType, actionType === 'tet' ? document.getElementById(t4Owner === 'assist' ? 'asTetGroup' : 't4TetGroup').value : '', actionType === 'tet' ? document.getElementById(t4Owner === 'assist' ? 'asTetLayout' : 't4TetLayout').value : '');
+    }
+
+    function t4SetCommitStatus(msg) {
+      const el = document.getElementById('t4CommitStatus');
+      if (el) el.innerText = msg || '';
+    }
+
+    function t4UndoCommit() {
+      if (!t4CommitId) { alert("Chưa có lần trừ tồn nào của đơn đang xử lý để hoàn tác."); return; }
+      document.getElementById('loadingCreateOrder').style.display = 'block';
+      google.script.run
+        .withSuccessHandler(function (raw) {
+          document.getElementById('loadingCreateOrder').style.display = 'none';
+          let res; try { res = JSON.parse(raw); } catch (e) { alert(raw); return; }
+          if (res.error) { alert("❌ " + res.error); return; }
+          t4CommitId = '';
+          t4SetCommitStatus("↩️ " + res.message);
+        })
+        .withFailureHandler(handleActionError)
+        .tab4_undoCommit(t4CommitId);
+    }
+
+    function handleBackendResponse(raw) {
+      document.getElementById('loadingCreateOrder').style.display = 'none';
+      let res;
+      try { res = JSON.parse(raw); } catch (e) { alert("Lỗi định dạng dữ liệu từ Backend:\n" + raw); return; }
+      if (res.error) { alert("❌ " + res.error); return; }
+      t4BaseRows = res.rows || [];
+      renderResultTable(t4BaseRows, res.summary, 'base');
+    }
+
+    // BƯỚC 2: dò tồn kho & fill batch number từ kết quả bước 1
+    function runFillBatch() {
+      if (!t4BaseRows || t4BaseRows.length === 0) { alert("Hãy chạy một trong 4 nút xử lý đơn hàng trước."); return; }
+      if (t4Stage === 'fill' && t4Dirty && !confirm("Chạy lại Fill batch number sẽ làm mất các chỉnh sửa tay trên bảng kết quả. Tiếp tục?")) return;
+      // Ưu tiên: danh sách ưu tiên (mặc định R11-CHILLE, R11), sau đó đến các location người dùng gõ thêm ở ô "Location được phép"
+      const splitLoc = function (s) { return String(s || '').split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(Boolean); };
+      const allowedList = splitLoc(document.getElementById('t4Location').value);
+      const prio = splitLoc(document.getElementById('t4LocPriority').value);
+      allowedList.forEach(function (l) { if (!prio.some(function (p) { return p.toLowerCase() === l.toLowerCase(); })) prio.push(l); });
+      const params = {
+        shelfLife: document.getElementById('t4ShelfLife').value,
+        fillType: document.getElementById('t4FillType').value,
+        location: allowedList.join(','),
+        locPriority: prio.join(','),
+        useTFO: document.getElementById('t4UseTFO').checked,
+        commit: document.getElementById('t4Commit').checked,
+        prevCommitId: t4CommitId,
+        stockId: document.getElementById('t4StockSel').value
+      };
+      if (!params.stockId) { alert("Bạn chưa import file tồn kho của mình. Hãy import ở Bước 1 trước khi Fill batch."); return; }
+      document.getElementById('loadingCreateOrder').style.display = 'block';
+      google.script.run
+        .withSuccessHandler(function (raw) {
+          document.getElementById('loadingCreateOrder').style.display = 'none';
+          let res;
+          try { res = JSON.parse(raw); } catch (e) { alert("Lỗi định dạng dữ liệu từ Backend:\n" + raw); return; }
+          if (res.error) { alert("❌ " + res.error); return; }
+          renderResultTable(res.rows, res.summary, 'fill');
+          t4CommitId = res.commitId || '';
+          let msg = '';
+          if (res.reverted) msg += 'Đã hoàn tác lần trừ tồn trước. ';
+          if (res.committed) msg += '✅ Đã trừ tồn vào cột On order của bản tồn kho đang chọn (' + res.committed + ' lô).';
+          else if (document.getElementById('t4Commit').checked && !res.commitWarn) msg += 'Không có lô nào cần trừ tồn.';
+          if (res.commitWarn) msg += '⚠️ ' + res.commitWarn;
+          t4SetCommitStatus(msg);        })
+        .withFailureHandler(handleActionError)
+        .tab4_fillBatch(t4BaseRows, params);
+    }
+
+    function handleActionError(err) {
+      document.getElementById('loadingCreateOrder').style.display = 'none';
+      alert("❌ Lỗi kết nối Backend: " + (err && err.message ? err.message : err));
+    }
+
+    function t4Esc(s) {
+      return String(s === null || s === undefined ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    // ---------- HIỂN THỊ, CHỈNH SỬA, LỌC KẾT QUẢ ----------
+    (function () {
+      const st = document.createElement('style');
+      st.innerHTML = '.t4-edited{background:#e7f1ff !important}.t4-ed:focus{background:#e8f0fe !important;outline:2px solid #1a73e8}';
+      document.head.appendChild(st);
+    })();
+
+    const T4_EDIT_KEYS = ['itemCode', 'itemName', 'batch', 'shelfLife', 'config', 'location', 'qty', 'note'];
+
+    function t4ParseNum(txt) {
+      let s = String(txt).replace(/\s+/g, '');
+      if (s === '') return '';
+      if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+      else if (/^\d+,\d+$/.test(s)) s = s.replace(',', '.');
+      else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
+      const n = parseFloat(s);
+      return isNaN(n) ? 0 : n;
+    }
+
+    function renderResultTable(rows, summary, stage) {
+      t4Stage = stage || 'base';
+      t4Dirty = false;
+      // bước 1: dùng chung mảng với t4BaseRows để chỉnh sửa được đưa vào bước fill; bước fill: bản sao riêng
+      t4LastRows = (t4Stage === 'base') ? (rows || []) : JSON.parse(JSON.stringify(rows || []));
+
+      const heads = ["STT", "Item code", "Item name", "Batch number", "Shelf-life %", "Configuration", "Location", "Sales Qty", "Note", "Trạng thái", "Lý do", ""];
+      document.getElementById('resultTableHeader').innerHTML =
+        '<tr class="text-center table-success fw-bold">' + heads.map(function (h) { return '<th class="px-3 py-2">' + h.toUpperCase() + '</th>'; }).join('') + '</tr>';
+      t4RenderBody();
+
+      const s = summary || {};
+      const alertEl = document.getElementById('t4Alert');
+      let text, warn;
+      if (t4Stage === 'fill') {
+        warn = (s.short || 0) + (s.bad || 0) > 0;
+        text = 'Đã fill batch ' + (s.total || 0) + ' dòng: ' + (s.ok || 0) + ' đủ hàng' +
+          (s.short ? ', ' + s.short + ' thiếu hàng' : '') + (s.bad ? ', ' + s.bad + ' lỗi mã/số lượng' : '') + '. Có thể sửa trực tiếp trên bảng trước khi xuất CSV.';
+      } else {
+        warn = (s.bad || 0) > 0;
+        text = 'Đã dò mã ' + (s.total || 0) + ' dòng: ' + (s.ok || 0) + ' dòng có mã' +
+          (s.bad ? ', ' + s.bad + ' lỗi mã/số lượng (có thể sửa trực tiếp trên bảng)' : '') + '. Cần fill batch thì bấm "Fill batch number".';
+      }
+      alertEl.className = 'alert py-2 px-3 mb-2 ' + (warn ? 'alert-warning' : 'alert-success');
+      document.getElementById('successMsgText').innerText = (warn ? '⚠️ ' : '✅ ') + text;
+      document.getElementById('creationResultWrapper').style.display = 'block';
+    }
+
+    function t4RowClass(r) {
+      if (r.status === 'Thiếu hàng' || r.status === 'CHƯA CHIA') return 'table-warning';
+      if (r.status !== 'OK' && r.status !== 'Thêm tay') return 'table-danger';
+      return '';
+    }
+
+    function t4RenderBody() {
+      let html = '';
+      t4LastRows.forEach(function (r, i) {
+        html += '<tr data-i="' + i + '" class="' + t4RowClass(r) + '"><td class="text-center">' + (i + 1) + '</td>';
+        T4_EDIT_KEYS.forEach(function (k) {
+          let v = r[k];
+          if (k === 'qty') v = (v === '' || v === null || v === undefined) ? '' : fNum(v);
+          const edited = r._e && r._e[k] ? ' t4-edited' : '';
+          const align = k === 'qty' ? ' text-end' : (['batch', 'shelfLife', 'config', 'location'].indexOf(k) !== -1 ? ' text-center' : '');
+          html += '<td contenteditable="true" class="t4-ed' + align + edited + '" data-key="' + k + '">' + t4Esc(v) + '</td>';
+        });
+        html += '<td class="text-center fw-bold t4-status">' + t4Esc(r.status) + '</td>' +
+                '<td class="small text-muted t4-reason" title="' + t4Esc(r.tip || r.reason) + '">' + t4Esc(r.reason) + '</td>' +
+                '<td class="text-center"><button class="btn btn-sm btn-outline-danger py-0 px-1" onclick="t4DeleteRow(' + i + ')" title="Xóa dòng">✕</button></td></tr>';
+      });
+      document.getElementById('resultTableBody').innerHTML = html ||
+        '<tr><td colspan="12" class="text-center text-muted py-3">Không có dữ liệu kết quả.</td></tr>';
+      applyResultFilter();
+    }
+
+    // Gõ trực tiếp vào ô: cập nhật dữ liệu ngay
+    document.addEventListener('input', function (e) {
+      const td = e.target.closest ? e.target.closest('td.t4-ed') : null;
+      if (!td) return;
+      const tr = td.parentElement;
+      const row = t4LastRows[parseInt(tr.getAttribute('data-i'), 10)];
+      if (!row) return;
+      const key = td.getAttribute('data-key');
+      const txt = td.innerText.replace(/[\r\n]+/g, ' ').trim();
+      row[key] = (key === 'qty') ? t4ParseNum(txt) : txt;
+      row._e = row._e || {};
+      row._e[key] = true;
+      td.classList.add('t4-edited');
+      t4Dirty = true;
+      if (t4Stage === 'base') t4Revalidate(row, tr);
+    });
+    document.addEventListener('focusout', function (e) {
+      const td = e.target.closest ? e.target.closest('td.t4-ed') : null;
+      if (!td) return;
+      const row = t4LastRows[parseInt(td.parentElement.getAttribute('data-i'), 10)];
+      if (row && td.getAttribute('data-key') === 'qty' && row.qty !== '') td.innerText = fNum(row.qty);
+      applyResultFilter();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target.closest && e.target.closest('td.t4-ed')) { e.preventDefault(); e.target.blur(); }
+    });
+    document.addEventListener('paste', function (e) {
+      if (!(e.target.closest && e.target.closest('td.t4-ed'))) return;
+      e.preventDefault();
+      const text = (e.clipboardData || window.clipboardData).getData('text').replace(/[\r\n\t]+/g, ' ');
+      document.execCommand('insertText', false, text);
+    });
+
+    // Ở bước 1: sửa mã / số lượng thì tính lại trạng thái để dòng đó được fill batch
+    function t4Revalidate(row, tr) {
+      if (row.status === 'Thêm tay') return;
+      if (!row.itemCode) { row.status = 'KHÔNG TÌM THẤY MÃ'; row.reason = 'Không tìm thấy mã trong danh mục'; }
+      else if (!(Number(row.qty) > 0)) { row.status = 'THIẾU SỐ LƯỢNG'; row.reason = 'Số lượng trống hoặc bằng 0'; }
+      else { row.status = 'OK'; row.reason = ''; }
+      if (row.itemCode && !row.config) row.config = 'NA';
+      tr.className = t4RowClass(row);
+      tr.querySelector('.t4-status').innerText = row.status;
+      tr.querySelector('.t4-reason').innerText = row.reason;
+    }
+
+    function t4DeleteRow(i) {
+      t4LastRows.splice(i, 1);
+      t4Dirty = true;
+      t4RenderBody();
+    }
+
+    let t4SelIdx = -1;
+    document.addEventListener('focusin', function (e) {
+      const tr = e.target.closest ? e.target.closest('#resultTableBody tr[data-i]') : null;
+      if (!tr) return;
+      t4SelIdx = parseInt(tr.getAttribute('data-i'), 10);
+      document.querySelectorAll('#resultTableBody tr.t4-sel').forEach(function (x) { x.classList.remove('t4-sel'); });
+      tr.classList.add('t4-sel');
+    });
+    // Chèn dòng trống ngay DƯỚI dòng đang chọn (chưa chọn dòng nào => thêm cuối bảng)
+    function t4InsertRow() { t4AddRow(t4SelIdx >= 0 && t4SelIdx < t4LastRows.length ? t4SelIdx + 1 : -1); }
+
+    function t4AddRow(at) {
+      const newRow = {
+        itemCode: '', itemName: '', batch: '', shelfLife: '', config: '', location: '', qty: '', note: '',
+        status: t4Stage === 'base' ? 'KHÔNG TÌM THẤY MÃ' : 'Thêm tay',
+        reason: t4Stage === 'base' ? 'Dòng thêm tay, cần nhập Item code và số lượng' : '', po: '', subject: ''
+      };
+      if (typeof at === 'number' && at >= 0) { t4LastRows.splice(at, 0, newRow); t4SelIdx = at; }
+      else { t4LastRows.push(newRow); t4SelIdx = -1; }
+      t4Dirty = true;
+      document.getElementById('creationResultWrapper').style.display = 'block';
+      t4RenderBody();
+    }
+
+    // Lọc
+    function t4RowMatches(r) {
+      const col = document.getElementById('t4FilterCol').value;
+      const txt = document.getElementById('t4FilterText').value.trim().toLowerCase();
+      const st = document.getElementById('t4FilterStatus').value;
+      if (st) {
+        if (st === 'LOI') { if (r.status === 'OK' || r.status === 'Thiếu hàng' || r.status === 'Thêm tay' || r.status === 'CHƯA CHIA') return false; }
+        else if (r.status !== st) return false;
+      }
+      if (txt) {
+        const terms = txt.split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+        const keys = col === 'all' ? ['itemCode', 'itemName', 'batch', 'shelfLife', 'config', 'location', 'note', 'status', 'reason'] : [col];
+        const hay = keys.map(function (k) { return String(r[k] === null || r[k] === undefined ? '' : r[k]).toLowerCase(); });
+        if (!terms.some(function (t) { return hay.some(function (h) { return h.indexOf(t) !== -1; }); })) return false;
+      }
+      return true;
+    }
+
+    function applyResultFilter() {
+      let shown = 0;
+      document.querySelectorAll('#resultTableBody tr[data-i]').forEach(function (tr) {
+        const r = t4LastRows[parseInt(tr.getAttribute('data-i'), 10)];
+        const ok = r && t4RowMatches(r);
+        tr.style.display = ok ? '' : 'none';
+        if (ok) shown++;
+      });
+      const c = document.getElementById('t4FilterCount');
+      if (c) c.innerText = 'Đang hiện ' + shown + '/' + t4LastRows.length + ' dòng';
+    }
+
+    function clearResultFilter() {
+      document.getElementById('t4FilterCol').value = 'all';
+      document.getElementById('t4FilterText').value = '';
+      document.getElementById('t4FilterStatus').value = '';
+      applyResultFilter();
+    }
+
+    // ---------- XUẤT CSV WMS (lấy đúng nội dung đang hiển thị, đã gồm chỉnh sửa tay) ----------
+    function exportResultToSpecialCSV() {
+      if (!t4LastRows || t4LastRows.length === 0) { alert("Chưa có kết quả để xuất."); return; }
+      const onlyFiltered = document.getElementById('t4ExportFiltered').checked;
+      const pool = t4LastRows.filter(function (r) { return !onlyFiltered || t4RowMatches(r); });
+
+      const valid = pool.filter(function (r) { return r.itemCode && Number(r.qty) > 0; });
+      const skipped = pool.length - valid.length;
+      if (valid.length === 0) { alert("Không có dòng hợp lệ (có Item code và số lượng) để xuất."); return; }
+      if (skipped > 0 && !confirm("Có " + skipped + " dòng thiếu Item code / số lượng sẽ bị bỏ qua. Vẫn xuất " + valid.length + " dòng hợp lệ?")) return;
+
+      const lines = [T4_CSV_HEADER];
+      valid.forEach(function (r) {
+        const f = new Array(17).fill('');
+        f[T4_CSV_MAP.itemCode] = String(r.itemCode).replace(/;/g, ',');
+        f[T4_CSV_MAP.qty] = String(r.qty);
+        f[T4_CSV_MAP.batch] = String(r.batch || '').replace(/;/g, ',');
+        f[T4_CSV_MAP.location] = String(r.location || '').replace(/;/g, ',');
+        f[T4_CSV_MAP.note] = String(r.note || '').replace(/;/g, ',');
+        lines.push(f.join(';'));
+      });
+
+      const blob = new Blob([lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = t4GetFileName("csv");
+      document.body.appendChild(link); link.click(); document.body.removeChild(link);
+    }
+
+    // Tên file do người dùng đặt (bỏ ký tự không hợp lệ, tự thêm đuôi file)
+    function t4GetFileName(ext) {
+      let n = (document.getElementById('t4FileName').value || '').trim()
+        .replace(/[\\\/:*?"<>|]+/g, '_').replace(/\.(csv|xlsx)$/i, '').trim();
+      if (!n) n = 'Import_WMS_Result';
+      return n + '.' + ext;
+    }
+
+    // Xuất bảng kết quả (đang hiển thị, đã gồm chỉnh sửa tay) ra file Excel
+    function exportResultToExcel() {
+      if (!t4LastRows || t4LastRows.length === 0) { alert("Chưa có kết quả để xuất."); return; }
+      const onlyFiltered = document.getElementById('t4ExportFiltered').checked;
+      const pool = t4LastRows.filter(function (r) { return !onlyFiltered || t4RowMatches(r); });
+      if (pool.length === 0) { alert("Không có dòng nào để xuất."); return; }
+
+      const aoa = [["STT", "Item code", "Item name", "Batch number", "Shelf-life %", "Configuration", "Location", "Sales Qty", "Note", "Trạng thái", "Lý do"]];
+      pool.forEach(function (r, i) {
+        aoa.push([i + 1, r.itemCode || '', r.itemName || '', r.batch || '', r.shelfLife || '', r.config || '', r.location || '',
+                  (r.qty === '' || r.qty === null || r.qty === undefined) ? '' : Number(r.qty), r.note || '', r.status || '', r.reason || '']);
+      });
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws['!cols'] = [{ wch: 6 }, { wch: 16 }, { wch: 34 }, { wch: 16 }, { wch: 12 }, { wch: 14 }, { wch: 10 }, { wch: 11 }, { wch: 34 }, { wch: 14 }, { wch: 40 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Ket qua");
+      XLSX.writeFile(wb, t4GetFileName('xlsx'));
+    }
+
+
+    // ---------- COPY BẢNG KẾT QUẢ ----------
+    // Cho phép bôi đen / Ctrl+C trực tiếp trên bảng kết quả (CSS cũ đặt user-select: all nên không chọn được từng ô)
+    (function () {
+      const st = document.createElement('style');
+      st.innerHTML = '#tableExportResult, #tableExportResult * { -webkit-user-select: text !important; user-select: text !important; }';
+      document.head.appendChild(st);
+    })();
+
+    function t4CopyText(text) {
+      const fallback = function () {            // execCommand chạy được cả trong khung iframe của Apps Script
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+        document.body.appendChild(ta);
+        ta.focus(); ta.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        document.body.removeChild(ta);
+        return ok;
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        return navigator.clipboard.writeText(text).then(function () { return true; }).catch(function () { return fallback(); });
+      }
+      return Promise.resolve(fallback());
+    }
+
+    // Copy các dòng đang hiển thị (đã lọc), dạng cột cách nhau bằng Tab để dán thẳng vào Excel / Google Sheets
+    function copyResultTable() {
+      if (!t4LastRows || t4LastRows.length === 0) { alert("Chưa có kết quả để copy."); return; }
+      const rows = t4LastRows.filter(function (r) { return t4RowMatches(r); });
+      if (rows.length === 0) { alert("Không có dòng nào đang hiển thị để copy."); return; }
+
+      const clean = function (v) { return String(v === null || v === undefined ? '' : v).replace(/[\t\r\n]+/g, ' ').trim(); };
+      const lines = [];
+      if (document.getElementById('t4CopyHeader').checked) {
+        lines.push(["Item code", "Item name", "Batch number", "Shelf-life %", "Configuration", "Location", "Sales Qty"].join('\t'));
+      }
+      rows.forEach(function (r) {
+        lines.push([r.itemCode, r.itemName, r.batch, r.shelfLife, r.config, r.location, r.qty].map(clean).join('\t'));
+      });
+
+      const el = document.getElementById('t4CopyStatus');
+      t4CopyText(lines.join('\r\n')).then(function (ok) {
+        el.className = 'small fw-bold ' + (ok ? 'text-success' : 'text-danger');
+        el.innerText = ok ? '✅ Đã copy ' + rows.length + ' dòng' : '❌ Trình duyệt chặn copy, hãy bôi đen bảng rồi Ctrl+C';
+        setTimeout(function () { el.innerText = ''; }, 4000);
+      });
+    }
+
+
+    // ==========================================
+    // MÀN HÌNH CHÍNH (ICON) & ĐIỀU HƯỚNG
+    // ==========================================
+    const APP_TITLES = {
+      orderContent: '<i class="bi bi-search"></i> Tra cứu đơn hàng', itemContent: '<i class="bi bi-box-seam-fill"></i> Tra cứu mã hàng', forecastContent: '<i class="bi bi-graph-up-arrow"></i> Forecast accuracy',
+      assistContent: '<i class="bi bi-cart-check-fill"></i> Trợ lý bán đơn', createOrderContent: '<i class="bi bi-ui-checks-grid"></i> Xử lý đơn hàng', deliveryContent: '<i class="bi bi-truck"></i> Phiếu giao hàng'
+    };
+
+    function openApp(id) {
+      document.getElementById('appHome').style.display = 'none';
+      document.getElementById('appBar').style.display = 'flex';
+      document.getElementById('appTitle').innerHTML = APP_TITLES[id] || '';
+      document.querySelectorAll('.tab-content > .tab-pane').forEach(function (p) { p.classList.remove('show', 'active'); });
+      const pane = document.getElementById(id);
+      if (pane) pane.classList.add('show', 'active');
+      if (id === 'createOrderContent') t4ClaimShared('create');
+      if (id === 'assistContent') { t4ClaimShared('assist'); setTimeout(function () { document.getElementById('asInput').focus(); }, 50); }
+      if (id === 'deliveryContent') pghOnOpen();
+      window.scrollTo(0, 0);
+    }
+
+    function goHome() {
+      document.querySelectorAll('.tab-content > .tab-pane').forEach(function (p) { p.classList.remove('show', 'active'); });
+      document.getElementById('appBar').style.display = 'none';
+      document.getElementById('appHome').style.display = 'block';
+      window.scrollTo(0, 0);
+    }
+
+    // Tab Forecast: cập nhật số liệu thực tế (tính lại từ sheet AFF, chậm - chỉ cần khi vừa có dữ liệu mới)
+    function forecastRefreshActual() {
+      if (!confirm('Tính lại số thực tế từ sheet AFF có thể mất vài chục giây. Tiếp tục?')) return;
+      const el = document.getElementById('fcActInfo');
+      el.innerText = '⏳ Đang tính lại số thực tế từ sheet AFF...';
+      google.script.run.withSuccessHandler(function (raw) {
+        const r = JSON.parse(raw);
+        if (r.error) { el.innerText = '❌ ' + r.error; return; }
+        fcShowActInfo(r.builtAt);
+      }).withFailureHandler(function (e) { el.innerText = '❌ ' + (e && e.message ? e.message : e); }).forecastRefreshActual();
+    }
+
+    function fcShowActInfo(ts) {
+      const el = document.getElementById('fcActInfo');
+      if (!ts) { el.innerText = ''; return; }
+      const d = new Date(Number(ts)), p = function (n) { return String(n).padStart(2, '0'); };
+      el.innerText = 'Số thực tế (ACT) cập nhật lúc ' + p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ' – tự tính lại sau 6 giờ.';
+    }
+
+    // ==========================================
+    // TAB "XỬ LÝ ĐƠN HÀNG" & "TRỢ LÝ BÁN ĐƠN" DÙNG CHUNG PHẦN FILL BATCH + BẢNG KẾT QUẢ
+    // ==========================================
+    let t4Owner = 'create';    // 'create' (Xử lý đơn hàng) | 'assist' (Trợ lý bán đơn)
+    function t4ClaimShared(owner) {
+      const slot = document.getElementById(owner === 'assist' ? 't4Slot_assist' : 't4Slot_create');
+      const box = document.getElementById('t4Shared');
+      if (box.parentNode !== slot) slot.appendChild(box);
+      if (owner !== t4Owner) {            // đổi tab: bỏ kết quả của tab kia (tồn đã trừ vẫn giữ nguyên trong sheet Stock)
+        t4Owner = owner;
+        t4BaseRows = []; t4LastRows = []; t4Dirty = false; t4CommitId = '';
+        document.getElementById('resultTableBody').innerHTML = '';
+        document.getElementById('creationResultWrapper').style.display = 'none';
+        clearResultFilter();
+        t4SetCommitStatus('');
+      }
+    }
+
+    // ==========================================
+    // TAB "TRỢ LÝ BÁN ĐƠN"
+    // ==========================================
+    let asAll = [], asView = [], asTicked = [], asSeq = 0;
+
+    function asFail(e) {
+      document.getElementById('asLoading').style.display = 'none';
+      alert('❌ ' + (e && e.message ? e.message : e));
+    }
+
+    function asSearch() {
+      const kw = document.getElementById('asInput').value.trim();
+      if (!kw) { alert('Nhập mã khách hàng hoặc tên khách hàng.'); return; }
+      document.getElementById('asLoading').style.display = 'block';
+      document.getElementById('asRawWrap').style.display = 'none';
+      google.script.run.withSuccessHandler(function (raw) {
+        document.getElementById('asLoading').style.display = 'none';
+        let res;
+        try { res = JSON.parse(raw); } catch (e) { alert('Lỗi định dạng dữ liệu từ Backend:\n' + raw); return; }
+        if (res.error) { alert('❌ ' + res.error); return; }
+        asAll = (res.rows || []).map(function (r, i) { r.id = i; return r; });
+        document.getElementById('asSinceNote').innerText = '(đang quét từ ' + res.since + ')';
+        document.getElementById('asRawWrap').style.display = 'block';
+        if (!asAll.length) {
+          document.getElementById('asRawBody').innerHTML = '<tr><td colspan="10" class="text-center text-warning fw-bold py-3">Không tìm thấy dòng bán nào của khách hàng này trong ' + res.days + ' ngày gần nhất.</td></tr>';
+          document.getElementById('asCount').innerText = '';
+          return;
+        }
+        asTicked = []; asSeq = 0; asRenderPicked();     // tìm khách khác thì bắt đầu lại danh sách tick
+        asRenderRaw();
+        if (res.truncated) document.getElementById('asCount').innerText = 'Có ' + res.total + ' dòng, hiển thị ' + asAll.length + ' dòng mới nhất';
+      }).withFailureHandler(asFail).searchCustomerLines(kw);
+    }
+
+    function asFold(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase(); }
+
+    function asRenderRaw() {
+      const filt = asFold(document.getElementById('asFilter').value).trim();
+      const group = document.getElementById('asGroup').checked;
+      let rows = asAll;
+      if (filt) {
+        const words = filt.split(/\s+/);
+        rows = rows.filter(function (r) {
+          if (r.fold === undefined) r.fold = asFold(r.itemCode + ' ' + r.itemName);
+          return words.every(function (w) { return r.fold.indexOf(w) !== -1; });
+        });
+      }
+      if (group) {      // gộp theo (khách hàng + mã hàng): cộng SL, đếm số đơn, lấy ngày/giá/trạng thái của lần bán mới nhất, bán nhiều nhất lên đầu
+        const m = new Map();
+        rows.forEach(function (r) {          // asAll đã sắp mới nhất trước nên dòng đầu tiên gặp là lần bán gần nhất
+          const k = r.custCode + '|' + String(r.itemCode).toUpperCase();
+          let g = m.get(k);
+          if (!g) { g = Object.assign({}, r, { cnt: 0, sum: 0, soSet: new Set() }); m.set(k, g); }
+          g.sum += parseFloat(r.salesQty) || 0; g.cnt++; g.soSet.add(r.salesNo);
+        });
+        rows = Array.from(m.values()).sort(function (a, b) { return (b.sum - a.sum) || (b.dateValue - a.dateValue); });
+      }
+      document.getElementById('asThQty').innerText = group ? 'Tổng SL bán (90 ngày)' : 'SL đã bán';
+      asView = rows;
+      const pickedIds = new Set(asTicked.map(function (t) { return t.id; }));
+      let html = '';
+      rows.forEach(function (r) {
+        const ticked = pickedIds.has(r.id);
+        const t = ticked ? asTicked.find(function (x) { return x.id === r.id; }) : null;
+        const hint = Math.round(group ? r.sum : (parseFloat(r.salesQty) || 0));
+        html += '<tr data-id="' + r.id + '" class="' + (ticked ? 'as-picked' : '') + '">' +
+          '<td class="text-center">' + t4Esc(r.date) + '</td>' +
+          '<td>' + t4Esc(group ? (r.soSet.size > 1 ? r.soSet.size + ' đơn' : r.salesNo) : r.salesNo) + '</td>' +
+          '<td>' + t4Esc(r.custName) + ' <span class="text-muted">(' + t4Esc(r.custCode) + ')</span></td>' +
+          '<td class="fw-bold">' + t4Esc(r.itemCode) + '</td>' +
+          '<td style="max-width:320px; overflow:hidden; text-overflow:ellipsis;" title="' + t4Esc(r.itemName) + '">' + t4Esc(r.itemName) + (group && r.cnt > 1 ? ' <span class="badge bg-secondary">' + r.cnt + ' dòng</span>' : '') + '</td>' +
+          '<td class="text-end' + (group ? ' fw-bold' : '') + '">' + fNum(group ? r.sum : r.salesQty) + '</td>' +
+          '<td class="text-end">' + fNum(r.price) + '</td>' +
+          '<td class="text-center ' + getStatusClass(r.status) + '">' + t4Esc(r.status) + '</td>' +
+          '<td><input type="text" inputmode="decimal" class="form-control form-control-sm as-qty" id="asq_' + r.id + '" placeholder="' + (hint || '') + '" value="' + (ticked ? t4Esc(t.qty) : '') + '"' + (ticked ? ' readonly' : '') +
+          ' onkeydown="if(event.key===\'Enter\'){asTick(' + r.id + ');}" oninput="this.classList.remove(\'is-invalid\')"></td>' +
+          '<td class="text-center"><button class="btn btn-sm ' + (ticked ? 'btn-success' : 'btn-outline-success') + ' py-0 px-2 fw-bold" id="asb_' + r.id + '" onclick="asTick(' + r.id + ')" title="' + (ticked ? 'Bỏ tick' : 'Đưa xuống đơn') + '">' + (ticked ? '✔' : '✓') + '</button></td>' +
+          '</tr>';
+      });
+      document.getElementById('asRawBody').innerHTML = html || '<tr><td colspan="10" class="text-center text-muted py-3">Không có dòng nào khớp.</td></tr>';
+      document.getElementById('asCount').innerText = rows.length + (filt || group ? '/' + asAll.length : '') + ' dòng' + (asTicked.length ? ' · đã tick ' + asTicked.length : '');
+    }
+
+    function asTick(id) {
+      const idx = asTicked.findIndex(function (t) { return t.id === id; });
+      if (idx >= 0) {
+        const old = asTicked[idx];
+        asTicked.splice(idx, 1);
+        asUpdateRow(id, old.qty);
+        asRenderPicked();
+        return;
+      } else {
+        const row = asAll[id];
+        const inp = document.getElementById('asq_' + id);
+        const q = asNum(inp ? inp.value : '');
+        if (!(q > 0)) { if (inp) { inp.classList.add('is-invalid'); inp.focus(); } return; }
+        asTicked.push({ id: id, code: row.itemCode, name: row.itemName, qty: q, seq: ++asSeq });
+      }
+      asUpdateRow(id);
+      asRenderPicked();
+    }
+
+    // Cập nhật riêng dòng vừa tick (không vẽ lại cả bảng để không mất số đang gõ ở các dòng khác)
+    function asUpdateRow(id, keepQty) {
+      const tr = document.querySelector('#asRawBody tr[data-id="' + id + '"]');
+      if (tr) {
+        const t = asTicked.find(function (x) { return x.id === id; });
+        const inp = document.getElementById('asq_' + id), b = document.getElementById('asb_' + id);
+        tr.className = t ? 'as-picked' : '';
+        inp.readOnly = !!t;
+        inp.value = t ? t.qty : (keepQty !== undefined ? keepQty : '');
+        b.className = 'btn btn-sm ' + (t ? 'btn-success' : 'btn-outline-success') + ' py-0 px-2 fw-bold';
+        b.innerText = t ? '✔' : '✓';
+        b.title = t ? 'Bỏ tick' : 'Đưa xuống đơn';
+      }
+      document.getElementById('asCount').innerText = asView.length + ' dòng' + (asTicked.length ? ' · đã tick ' + asTicked.length : '');
+    }
+
+    function asNum(s) {
+      s = String(s === null || s === undefined ? '' : s).trim().replace(/\s/g, '');
+      if (!s) return 0;
+      if (s.indexOf(',') !== -1 && s.indexOf('.') !== -1) s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+      else if (s.indexOf(',') !== -1) s = /,\d{3}$/.test(s) ? s.replace(/,/g, '') : s.replace(',', '.');
+      else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+      const n = parseFloat(s);
+      return isFinite(n) ? n : 0;
+    }
+
+    function asRenderPicked() {
+      let html = '', total = 0;
+      asTicked.forEach(function (t, i) {
+        total += Number(t.qty) || 0;
+        html += '<tr><td class="text-center">' + (i + 1) + '</td><td class="fw-bold">' + t4Esc(t.code) + '</td><td>' + t4Esc(t.name) + '</td>' +
+          '<td><input type="text" inputmode="decimal" class="form-control form-control-sm as-qty" value="' + t4Esc(t.qty) + '" oninput="asEditQty(' + i + ', this.value)"></td>' +
+          '<td class="text-center"><button class="btn btn-sm btn-outline-danger py-0 px-1" onclick="asRemove(' + i + ')" title="Bỏ dòng này">✕</button></td></tr>';
+      });
+      document.getElementById('asPickBody').innerHTML = html || '<tr><td colspan="5" class="text-center text-muted py-3">Chưa có dòng nào được tick.</td></tr>';
+      document.getElementById('asPickSum').innerText = asTicked.length ? (asTicked.length + ' dòng · tổng Qty ' + total.toLocaleString('vi-VN')) : '';
+    }
+
+    function asEditQty(i, v) {
+      if (!asTicked[i]) return;
+      asTicked[i].qty = asNum(v);
+      let total = 0; asTicked.forEach(function (t) { total += Number(t.qty) || 0; });
+      document.getElementById('asPickSum').innerText = asTicked.length + ' dòng · tổng Qty ' + total.toLocaleString('vi-VN');
+    }
+
+    function asRemove(i) {
+      const old = asTicked[i];
+      asTicked.splice(i, 1);
+      asRenderPicked();
+      if (old) asUpdateRow(old.id, old.qty);
+    }
+
+    // Ma trận gửi lên backend: [PO, Subject, Item, Desc, Qty] theo đúng thứ tự tick
+    function asGetMatrix() {
+      const po = document.getElementById('asPO').value.trim();
+      let subject = document.getElementById('asSubject').value.trim();
+      if (!subject && asAll.length) subject = asAll[0].custName || '';
+      return asTicked.filter(function (t) { return t.code && t.qty > 0; }).map(function (t) { return [po, subject, t.code, t.name, t.qty]; });
+    }
+
+    function asClearTicks() {
+      asTicked = []; asSeq = 0;
+      asRenderPicked();
+      if (asAll.length) asRenderRaw();
+    }
+
+    // ==========================================
+    // TAB CON "IN MANUAL PICKING LIST"
+    // ==========================================
+    let plOrders = [];           // [{so, customer, po, lines:[...], checked}]
+    let plHtml = '';
+    let plInited = false;
+
+    function plEsc(s) { return String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    function plId(id) { return document.getElementById(id); }
+    function plNum(v) {
+      if (typeof v === 'number') return v;
+      const s = String(v === null || v === undefined ? '' : v).replace(/,/g, '').replace(/\s/g, '');
+      const n = parseFloat(s);
+      return isFinite(n) ? n : 0;
+    }
+    function plFmt(n) { return (Number(n) || 0).toLocaleString('vi-VN'); }
+    function plStatus(id, msg, ok) { const el = plId(id); el.className = 'small fw-bold ' + (ok === false ? 'text-danger' : (ok === true ? 'text-success' : 'text-muted')); el.innerText = msg || ''; }
+
+    function showSub(which) {
+      plId('subProcess').style.display = which === 'process' ? 'block' : 'none';
+      plId('subPick').style.display = which === 'pick' ? 'block' : 'none';
+      plId('subBtnProcess').classList.toggle('active', which === 'process');
+      plId('subBtnPick').classList.toggle('active', which === 'pick');
+      if (which === 'pick') plOnOpen();
+      window.scrollTo(0, 0);
+    }
+
+    function plOnOpen() {
+      if (plInited) return;
+      plInited = true;
+      plLocInfo();
+    }
+
+    // ---------- đọc file ----------
+    function plParseCsv(text) {
+      const rows = []; let row = [], cur = '', q = false;
+      for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        if (q) {
+          if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c;
+        } else if (c === '"') q = true;
+        else if (c === ',') { row.push(cur); cur = ''; }
+        else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+        else if (c !== '\r') cur += c;
+      }
+      if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+      return rows;
+    }
+
+    function plReadMatrix(file, opts, cb) {
+      const name = file.name.toLowerCase();
+      const fr = new FileReader();
+      if (name.endsWith('.csv')) {
+        fr.onload = function () { cb(plParseCsv(String(fr.result).replace(/^﻿/, ''))); };
+        fr.readAsText(file, 'UTF-8');
+      } else {
+        fr.onload = function () {
+          try {
+            const wb = XLSX.read(new Uint8Array(fr.result), Object.assign({ type: 'array', cellDates: false }, opts && opts.read || {}));
+            let sn = wb.SheetNames[0];
+            if (opts && opts.prefer) { const f = wb.SheetNames.find(function (n) { return n.toLowerCase() === opts.prefer; }); if (f) sn = f; }
+            const m = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: '' });
+            cb(m, sn);
+          } catch (e) { cb(null, null, e); }
+        };
+        fr.readAsArrayBuffer(file);
+      }
+    }
+
+    // Map tên cột (đã chuẩn hoá) -> chỉ số; hỗ trợ 2 dạng file
+    function plNorm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9%]/g, ''); }
+    function plBuildOrders(m) {
+      if (!m || m.length < 2) throw new Error('File không có dữ liệu.');
+      const hi = {};
+      m[0].forEach(function (h, i) { const k = plNorm(h); if (k && hi[k] === undefined) hi[k] = i; });
+      const g = function (r, keys) { for (let i = 0; i < keys.length; i++) { const ix = hi[keys[i]]; if (ix !== undefined) return r[ix]; } return ''; };
+      const fmtA = hi['itemnumber'] !== undefined && hi['deliverremainder'] !== undefined;     // dạng sheet "Detail" của file Confirm
+      const fmtB = hi['salesid'] !== undefined && hi['itemid'] !== undefined;                    // dạng báo cáo Sale order details
+      if (!fmtA && !fmtB) throw new Error('Không nhận ra định dạng file. Cần có cột SalesID/ItemID (báo cáo Sale order details) hoặc Sales order/Item number/Deliver remainder (sheet Detail).');
+      const map = new Map();
+      let kept = 0, skipped = 0;
+      for (let i = 1; i < m.length; i++) {
+        const r = m[i];
+        if (!r || !r.length) continue;
+        let L;
+        if (fmtB) {
+          const status = String(g(r, ['textbox271']) || '').trim();
+          const remain = plNum(g(r, ['textbox287']));
+          L = { so: String(g(r, ['salesid'])).trim(), custCode: String(g(r, ['textbox258'])).trim(), customer: String(g(r, ['textbox259'])).trim(),
+                po: String(g(r, ['textbox309'])).trim(), itemCode: String(g(r, ['itemid'])).trim(), name: String(g(r, ['textbox267'])).trim(),
+                barcode: String(g(r, ['textbox270'])).trim(), unit: String(g(r, ['textbox278'])).trim(), qty: remain, price: plNum(g(r, ['textbox277'])),
+                batch: '', shelf: '', avail: '', focNote: '', status: status };
+          if (/^(canceled|cancelled|invoiced)$/i.test(status)) { skipped++; continue; }
+        } else {
+          const status = String(g(r, ['linestatus']) || '').trim();
+          let name = String(g(r, ['productname']) || '').trim();
+          const cut = name.indexOf(' /'); if (cut > 0) name = name.substring(0, cut);
+          const cm = String(g(r, ['lineheading', 'comment']) || '');
+          const hash = cm.indexOf('#');
+          const dim = String(g(r, ['angdimension']) || '').split(',');
+          L = { so: String(g(r, ['salesorder'])).trim(), custCode: (dim[5] || '').trim(), customer: '', po: String(g(r, ['customerrequisition'])).trim(),
+                itemCode: String(g(r, ['itemnumber'])).trim(), name: name, barcode: String(g(r, ['barcode'])).trim(), unit: String(g(r, ['unit'])).trim(),
+                qty: plNum(g(r, ['deliverremainder'])), price: plNum(g(r, ['unitprice'])),
+                batch: String(g(r, ['batchnumber'])).trim(), shelf: String(g(r, ['shelflife%', 'shelflife'])).trim() === '' ? '' : plNum(g(r, ['shelflife%', 'shelflife'])),
+                avail: String(g(r, ['availablephysical'])).trim() === '' ? '' : plNum(g(r, ['availablephysical'])),
+                focNote: hash >= 0 ? cm.substring(hash + 1).trim() : '', status: status };
+          if (/^(canceled|cancelled)$/i.test(status)) { skipped++; continue; }
+        }
+        if (!L.itemCode || !(L.qty > 0)) { skipped++; continue; }
+        const key = L.so || '(không có SO)';
+        if (!map.has(key)) map.set(key, { so: key, customer: L.customer, custCode: L.custCode, po: L.po, lines: [], checked: false });
+        const o = map.get(key);
+        if (!o.custCode && L.custCode) o.custCode = L.custCode;
+        if (!o.customer && L.customer) o.customer = L.customer;
+        if (!o.po && L.po) o.po = L.po;
+        o.lines.push(L); kept++;
+      }
+      return { orders: Array.from(map.values()), kept: kept, skipped: skipped, fmt: fmtB ? 'Sale order details' : 'Detail' };
+    }
+
+    function plReadFile() {
+      const f = plId('plFile').files[0];
+      if (!f) return;
+      plStatus('plFileStatus', '⏳ Đang đọc file...');
+      plId('plResultCard').style.display = 'none';
+      plReadMatrix(f, {}, function (m, sn, err) {
+        if (err) { plStatus('plFileStatus', '❌ ' + err.message, false); return; }
+        try {
+          const res = plBuildOrders(m);
+          plOrders = res.orders;
+          if (plOrders.length === 1) plOrders[0].checked = true;
+          plStatus('plFileStatus', '✅ Đọc xong (' + res.fmt + '): ' + plOrders.length + ' SO còn hàng cần giao, ' + res.kept + ' dòng' + (res.skipped ? ' (bỏ ' + res.skipped + ' dòng đã hủy / đã xuất / hết SL giao)' : '') + '.', true);
+          plId('plOrdersCard').style.display = plOrders.length ? 'block' : 'none';
+          plRenderOrders();
+          const need = plOrders.filter(function (o) { return !o.customer && o.custCode; }).map(function (o) { return o.custCode; });
+          if (need.length) google.script.run.withSuccessHandler(function (raw) {
+            let r; try { r = JSON.parse(raw); } catch (e) { return; }
+            plOrders.forEach(function (o) { if (!o.customer && o.custCode) o.customer = (r.names && r.names[o.custCode.toUpperCase()]) || o.custCode; });
+            plRenderOrders();
+          }).pl_custNames(need);
+        } catch (e) { plStatus('plFileStatus', '❌ ' + e.message, false); plId('plOrdersCard').style.display = 'none'; }
+      });
+    }
+
+    function plRenderOrders() {
+      const kw = plId('plOrderFilter').value.toLowerCase().trim();
+      let html = '';
+      plOrders.forEach(function (o, i) {
+        if (kw && (o.so + ' ' + o.customer + ' ' + o.po).toLowerCase().indexOf(kw) === -1) return;
+        const tot = o.lines.reduce(function (a, l) { return a + l.qty; }, 0);
+        html += '<tr><td class="text-center"><input type="checkbox" class="form-check-input" ' + (o.checked ? 'checked' : '') + ' onchange="plOrders[' + i + '].checked=this.checked"></td>' +
+          '<td class="fw-bold">' + plEsc(o.so) + '</td>' +
+          '<td><input type="text" class="form-control form-control-sm" value="' + plEsc(o.customer) + '" oninput="plOrders[' + i + '].customer=this.value"></td>' +
+          '<td>' + plEsc(o.po) + '</td><td class="text-center">' + o.lines.length + '</td><td class="text-end">' + plFmt(tot) + '</td></tr>';
+      });
+      plId('plOrderBody').innerHTML = html || '<tr><td colspan="6" class="text-center text-muted py-3">Không có SO nào khớp.</td></tr>';
+    }
+    function plSelectAll(v) {
+      const kw = plId('plOrderFilter').value.toLowerCase().trim();
+      plOrders.forEach(function (o) { if (!kw || (o.so + ' ' + o.customer + ' ' + o.po).toLowerCase().indexOf(kw) !== -1) o.checked = v; });
+      plRenderOrders();
+    }
+
+    // ---------- dựng & in ----------
+    function plBuild() {
+      const sel = plOrders.filter(function (o) { return o.checked; });
+      if (!sel.length) { alert('Hãy tick chọn ít nhất 1 SO cần in.'); return; }
+      const payload = {
+        warnPct: plNum(plId('plWarn').value) || 50,
+        orders: sel.map(function (o) { return { so: o.so, customer: o.customer || o.custCode || '', po: o.po, lines: o.lines }; })
+      };
+      plId('plLoading').style.display = 'block';
+      plStatus('plBuildStatus', '');
+      google.script.run.withSuccessHandler(function (raw) {
+        plId('plLoading').style.display = 'none';
+        let r; try { r = JSON.parse(raw); } catch (e) { alert(raw); return; }
+        if (r.error) { plStatus('plBuildStatus', '❌ ' + r.error, false); return; }
+        plHtml = plRenderSheets(r);
+        plId('plPreview').innerHTML = plHtml;
+        plId('plResultCard').style.display = 'block';
+        const notes = [];
+        if (!r.locCount) notes.push('Chưa có bảng vị trí nên cột Zone chưa có dữ liệu (xem mục "Vị trí (Zone) theo mã hàng").');
+        const miss = r.orders.reduce(function (a, o) { return a + o.rows.filter(function (x) { return x.short; }).length; }, 0);
+        if (miss) notes.push(miss + ' dòng thiếu hàng (in đậm, ghi "THIẾU HÀNG").');
+        plStatus('plBuildStatus', '✅ Đã tạo ' + r.orders.length + ' picking list.' + (notes.length ? ' ⚠️ ' + notes.join(' ') : ''), !notes.length ? true : undefined);
+        plId('plResultCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }).withFailureHandler(function (e) { plId('plLoading').style.display = 'none'; plStatus('plBuildStatus', '❌ ' + (e && e.message ? e.message : e), false); }).pl_build(payload);
+    }
+
+    function plRenderSheets(r) {
+      const warn = r.warnPct;
+      return r.orders.map(function (o, oi) {
+        const body = o.rows.map(function (x, i) {
+          const cls = (x.short ? 'pl-short ' : '') + (x.foc ? 'pl-foc ' : '') + (x.low ? 'pl-low' : '');
+          return '<tr class="' + cls + '"><td>' + plEsc(x.barcode) + '</td><td class="pl-b">' + plEsc(x.itemCode) + '</td><td class="pl-l">' + plEsc(x.name) + '</td>' +
+            '<td class="pl-qty">' + plFmt(x.qty) + '</td><td>' + plEsc(x.unit) + '</td><td>' + plEsc(x.batch) + '</td>' +
+            '<td>' + (x.shelf === '' ? '' : plEsc(x.shelf)) + '</td><td>' + (x.avail === '' ? '' : plFmt(x.avail)) + '</td>' +
+            '<td class="pl-note">' + plEsc(x.note) + '</td><td class="pl-l">' + plEsc(x.focNote) + '</td><td class="pl-zone">' + plEsc(x.zone) + '</td></tr>';
+        }).join('');
+        return '<div class="pl-sheet' + (oi < r.orders.length - 1 ? ' pl-break' : '') + '">' +
+          '<div class="pl-head"><div class="pl-title">MANUAL PICKING LIST</div>' +
+          '<div class="pl-info"><div><span>Customer:</span> <b>' + plEsc(o.customer) + '</b></div><div><span>SO number:</span> <b class="pl-so">' + plEsc(o.so) + '</b></div><div><span>PO:</span> <b>' + plEsc(o.po) + '</b></div></div>' +
+          '<div class="pl-total"><span>Tổng:</span> <b>' + o.count + '</b> <span>lines</span></div></div>' +
+          '<table class="pl-table"><thead><tr><th>Bar code</th><th>Item number</th><th>Product name</th><th>SL giao</th><th>Unit</th><th>Batch number</th><th>Shelf-Life</th><th>Tồn kho</th><th>Picking Note</th><th>FOC Note</th><th>Vị trí</th></tr></thead><tbody>' + body +
+          '</tbody></table><div class="pl-end">--- The END --- &nbsp; TỔNG SỐ HÀNG PICK: ' + plFmt(o.rows.reduce(function (s, x) { return s + (Number(x.qty) || 0); }, 0)) + '</div></div>';
+      }).join('');
+    }
+
+    function plPrint() {
+      if (!plHtml) return;
+      plId('plSheetHost').innerHTML = plHtml;
+      plId('plOverlay').style.display = 'block';
+      document.body.classList.add('pl-printing');
+      setTimeout(function () { window.print(); }, 250);
+    }
+    function plClosePrint() {
+      plId('plOverlay').style.display = 'none';
+      document.body.classList.remove('pl-printing');
+    }
+
+    // ---------- bảng vị trí ----------
+    function plLocInfo() {
+      google.script.run.withSuccessHandler(function (raw) {
+        const r = JSON.parse(raw);
+        if (r.error) return;
+        plId('plLocBadge').innerText = r.count ? (r.count + ' mã' + (r.updated ? ' · cập nhật ' + r.updated : '')) : 'chưa có';
+        plId('plLocBadge').className = 'badge ms-2 ' + (r.count ? 'bg-success' : 'bg-danger');
+        if (!r.count) plId('plLocBox').open = true;
+      }).pl_locInfo();
+    }
+    function plLocRowsFromMatrix(m, fromRef) {
+      const out = [];
+      m.forEach(function (r, i) {
+        let a, b, c;
+        if (fromRef) { a = r[9]; b = r[10]; c = r[11]; }
+        else if (r.length >= 3) { a = r[0]; b = r[1]; c = r[2]; }
+        else { a = r[0]; b = ''; c = r[1]; }
+        a = String(a === undefined ? '' : a).trim(); c = String(c === undefined ? '' : c).trim();
+        if (!a || !c) return;
+        if (/item|mã hàng|ma hang/i.test(a) && /zone|location|vị trí|vi tri/i.test(c)) return;      // dòng tiêu đề
+        out.push([a, String(b === undefined ? '' : b).trim(), c]);
+      });
+      return out;
+    }
+    function plLocSave(rows, mode) {
+      if (!rows.length) { plStatus('plLocStatus', '❌ Không có dòng hợp lệ (cần Mã hàng và Zone).', false); return; }
+      plStatus('plLocStatus', '⏳ Đang lưu ' + rows.length + ' dòng...');
+      google.script.run.withSuccessHandler(function (raw) {
+        const r = JSON.parse(raw);
+        if (r.error) { plStatus('plLocStatus', '❌ ' + r.error, false); return; }
+        plStatus('plLocStatus', '✅ Đã lưu. Bảng vị trí hiện có ' + r.count + ' mã hàng.', true);
+        plLocInfo();
+      }).withFailureHandler(function (e) { plStatus('plLocStatus', '❌ ' + (e && e.message ? e.message : e), false); }).pl_saveLocMap(rows, mode);
+    }
+    function plLocImportFile(mode) {
+      const f = plId('plLocFile').files[0];
+      if (!f) { alert('Chọn file trước.'); return; }
+      if (mode === 'replace' && !confirm('Thay toàn bộ bảng vị trí bằng nội dung file này?')) return;
+      plStatus('plLocStatus', '⏳ Đang đọc file...');
+      plReadMatrix(f, { prefer: 'ref', read: { sheets: undefined } }, function (m, sn, err) {
+        if (err || !m) { plStatus('plLocStatus', '❌ Không đọc được file.', false); return; }
+        plLocSave(plLocRowsFromMatrix(m, String(sn || '').toLowerCase() === 'ref'), mode);
+      });
+    }
+    function plLocImportPaste(mode) {
+      const txt = plId('plLocPaste').value;
+      if (!txt.trim()) { alert('Hãy dán dữ liệu vào ô trước.'); return; }
+      if (mode === 'replace' && !confirm('Thay toàn bộ bảng vị trí bằng dữ liệu vừa dán?')) return;
+      const m = txt.split(/\r?\n/).filter(function (l) { return l.trim(); }).map(function (l) { return l.indexOf('\t') !== -1 ? l.split('\t') : l.split(/[;,]/); });
+      plLocSave(plLocRowsFromMatrix(m, false), mode);
+    }
+
+    // ==========================================
+    // TAB "PHIẾU GIAO HÀNG"
+    // ==========================================
+    // Link logo theo form mẫu (giữ đúng quy tắc file TẠO PHIẾU GIAO HÀNG cũ): chọn mẫu nào thì tải đúng các logo của mẫu đó
+    const TEMPLATE_LOGOS = {
+      AFF: ['https://drive.google.com/thumbnail?id=1XGZ38I0zHMUtfQWeKjMgnGOa8GXonaTk'],
+      AKD: ['https://drive.google.com/thumbnail?id=1XGZ38I0zHMUtfQWeKjMgnGOa8GXonaTk', 'https://drive.google.com/thumbnail?id=1hTxfmYdidzMkt4qorFeQgDbn-BuRe4-c'],
+      AGM: ['https://drive.google.com/thumbnail?id=1XGZ38I0zHMUtfQWeKjMgnGOa8GXonaTk', 'https://drive.google.com/thumbnail?id=1Ua5jUFXb6zob7ksfoKPyVbVCWxqrD0dh']
+    };
+    const PGH_COLS = ['barcode', 'code', 'name', 'batch', 'qty', 'unit', 'price', 'vat'];     // thứ tự cột khi dán từ Excel
+
+    let pghItemMap = null, pghBarcodeIdx = null, pghInited = false;
+    const pghCur = { editing: '', autoNumber: true, created: '', status: '' };
+
+    function pghEsc(s) {
+      return String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function pghId(id) { return document.getElementById(id); }
+    function pghType() { return pghId('pghTypeBB').checked ? 'bienban' : 'manual'; }
+    function pghToday() { const d = new Date(), p = function (n) { return String(n).padStart(2, '0'); }; return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear(); }
+    function pghMsg(t, ok) { const el = pghId('pghMsg'); el.className = 'small fw-bold mt-1 ' + (ok ? 'text-success' : 'text-danger'); el.innerText = t; }
+    function pghFail(e) { pghMsg('❌ ' + (e && e.message ? e.message : e), false); }
+    function pghFmt(n) { return (!n || isNaN(n)) ? '0' : Math.round(n).toLocaleString('vi-VN'); }
+
+    function pghNumFrom(s) {      // "1.200" = 1200; "12,5" = 12.5
+      s = String(s === null || s === undefined ? '' : s).trim().replace(/\s/g, '');
+      if (!s) return 0;
+      if (s.indexOf(',') !== -1 && s.indexOf('.') !== -1) s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+      else if (s.indexOf(',') !== -1) s = /,\d{3}$/.test(s) ? s.replace(/,/g, '') : s.replace(',', '.');
+      else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+      const n = parseFloat(s);
+      return isFinite(n) ? n : 0;
+    }
+
+    function pghOnOpen() {
+      if (pghInited) return;
+      pghInited = true;
+      pghId('pghDate').value = pghToday();
+      pghRenderHead();
+      pghAddLines(5);
+      pghSetupPaste();
+      pghApplyType();
+      pghLogoPreview();
+      pghShowView('form');
+      google.script.run.withSuccessHandler(function (raw) {
+        const r = JSON.parse(raw);
+        if (r.error) { pghMsg('❌ ' + r.error, false); return; }
+        if (pghCur.autoNumber && !pghCur.editing) pghId('pghNumber').value = r.next;
+      }).withFailureHandler(pghFail).pgh_init();
+      google.script.run.withSuccessHandler(function (raw) {
+        const r = JSON.parse(raw);
+        if (!r.error) { pghItemMap = r.map; pghBarcodeIdx = null; }
+      }).pgh_itemMap();
+    }
+
+    function pghShowView(v) {
+      pghId('pghForm').style.display = v === 'form' ? 'block' : 'none';
+      pghId('pghHistory').style.display = v === 'history' ? 'block' : 'none';
+      pghId('pghBtnForm').className = 'btn btn-sm fw-bold ' + (v === 'form' ? 'btn-primary' : 'btn-outline-primary');
+      pghId('pghBtnHist').className = 'btn btn-sm fw-bold ' + (v === 'history' ? 'btn-primary' : 'btn-outline-primary');
+      if (v === 'history') pghLoadHistory();
+    }
+
+    // ---------- Logo theo mẫu ----------
+    function pghLogosHtml(tpl, scale) {
+      const logos = TEMPLATE_LOGOS[tpl] || [];
+      return '<div style="display:flex; flex-direction:row; gap:16px; align-items:flex-start;">' + logos.map(function (src, i) {
+        const h = i === 0 ? Math.floor((logos.length === 1 ? 140 : 120) * scale) : Math.floor(85 * scale);
+        return '<div style="' + (i === 0 ? 'align-self:flex-start;' : 'align-self:center;') + '"><img src="' + pghEsc(src) + '" style="height:' + h + 'px; width:auto; max-width:100%; object-fit:contain;" onerror="this.style.display=\'none\'"></div>';
+      }).join('') + '</div>';
+    }
+    function pghLogoPreview() { pghId('pghLogoPrev').innerHTML = pghLogosHtml(pghId('pghTpl').value, 0.3); }
+
+    // ---------- Loại phiếu ----------
+    function pghApplyType() {
+      const bb = pghType() === 'bienban';
+      pghId('pghBtnPick').style.display = bb ? 'none' : 'inline-block';
+      pghId('pghRTitle').innerText = bb ? '🚛 Đại diện vận chuyển' : '🏠 Thông tin Bên Nhận';
+      pghId('pghRNameLbl').innerHTML = (bb ? 'Tên người / đơn vị vận chuyển' : 'Bên nhận') + ' <span class="text-danger">*</span>';
+      pghId('pghRAddrLbl').innerText = bb ? 'Biển số xe' : 'Bộ phận / Địa chỉ';
+      pghId('pghContentLbl').innerText = bb ? 'Thông tin - Địa chỉ giao hàng' : 'Nội dung giao hàng';
+    }
+
+    function pghResetNumber() {
+      google.script.run.withSuccessHandler(function (raw) {
+        const r = JSON.parse(raw);
+        if (r.error) { pghMsg('❌ ' + r.error, false); return; }
+        pghId('pghNumber').value = r.next;
+        pghCur.autoNumber = true;
+      }).withFailureHandler(pghFail).pgh_nextNumber();
+    }
+
+    // ---------- Bảng hàng ----------
+    function pghRenderHead() {
+      pghId('pghHead').innerHTML = '<tr class="text-center table-light"><th style="width:40px;">STT</th><th style="width:120px;">Mã vạch</th><th style="width:110px;">Mã hàng</th><th style="min-width:240px;">Tên hàng</th><th style="width:100px;">Batch</th>' +
+        '<th style="width:80px;">Số lượng</th><th style="width:60px;">ĐVT</th><th style="width:100px;">Đơn giá (chưa VAT)</th><th style="width:60px;">VAT (%)</th><th style="width:110px;">Thành tiền (gồm VAT)</th><th style="width:160px;">Ghi chú</th><th style="width:36px;"></th></tr>';
+    }
+
+    function pghRowHtml(l) {
+      l = l || {};
+      const inp = function (k, extra) {
+        const v = l[k] === undefined || l[k] === null || (l[k] === 0 && k !== 'qty') ? '' : l[k];
+        return '<input type="text" class="form-control form-control-sm" data-k="' + k + '" value="' + pghEsc(v) + '" autocomplete="off" ' + (extra || '') + '>';
+      };
+      return '<tr><td class="text-center align-middle pgh-stt"></td>' +
+        '<td>' + inp('barcode', 'onblur="pghLookup(this, \'barcode\')"') + '</td>' +
+        '<td>' + inp('code', 'onblur="pghLookup(this, \'code\')"') + '</td>' +
+        '<td>' + inp('name') + '</td><td>' + inp('batch') + '</td>' +
+        '<td>' + inp('qty', 'inputmode="decimal" oninput="pghCalc(this)" style="text-align:right"') + '</td>' +
+        '<td>' + inp('unit', 'style="text-align:center"') + '</td>' +
+        '<td>' + inp('price', 'inputmode="decimal" oninput="pghCalc(this)" style="text-align:right"') + '</td>' +
+        '<td>' + inp('vat', 'inputmode="decimal" oninput="pghCalc(this)" style="text-align:center"') + '</td>' +
+        '<td class="text-end align-middle"><span class="pgh-total">' + (l.total ? pghFmt(l.total) : '') + '</span></td>' +
+        '<td>' + inp('note') + '</td>' +
+        '<td class="text-center align-middle"><button class="btn btn-sm btn-outline-danger py-0 px-1" onclick="pghDelLine(this)" title="Xóa dòng">✕</button></td></tr>';
+    }
+
+    function pghAddLines(n, list) {
+      const body = pghId('pghBody');
+      if (list) {                                    // thay các dòng trống bằng dữ liệu mới
+        Array.from(body.querySelectorAll('tr')).forEach(function (tr) {
+          const empty = Array.from(tr.querySelectorAll('[data-k]')).every(function (el) { return !el.value.trim(); });
+          if (empty) tr.parentNode.removeChild(tr);
+        });
+        list.forEach(function (l) { body.insertAdjacentHTML('beforeend', pghRowHtml(l)); });
+      } else {
+        for (let i = 0; i < n; i++) body.insertAdjacentHTML('beforeend', pghRowHtml());
+      }
+      pghRenum();
+      pghRecalc();
+    }
+    function pghDelLine(btn) { const tr = btn.closest('tr'); tr.parentNode.removeChild(tr); pghRenum(); pghRecalc(); }
+    function pghRenum() { Array.from(pghId('pghBody').querySelectorAll('.pgh-stt')).forEach(function (td, i) { td.innerText = i + 1; }); }
+    function pghClearLines() {
+      if (!confirm('Bạn có chắc chắn muốn xóa toàn bộ dữ liệu trong bảng hiện tại?')) return;
+      pghId('pghBody').innerHTML = '';
+      pghAddLines(5);
+    }
+
+    function pghCalc(el) {
+      const tr = el.closest('tr');
+      const v = function (k) { return pghNumFrom(tr.querySelector('[data-k="' + k + '"]').value); };
+      const total = v('qty') * v('price') * (1 + v('vat') / 100);
+      tr.querySelector('.pgh-total').innerText = total ? pghFmt(total) : '';
+      pghRecalc();
+    }
+    function pghRecalc() {
+      let q = 0, a = 0;
+      pghId('pghBody').querySelectorAll('tr').forEach(function (tr) {
+        const v = function (k) { return pghNumFrom(tr.querySelector('[data-k="' + k + '"]').value); };
+        q += v('qty'); a += v('qty') * v('price') * (1 + v('vat') / 100);
+      });
+      pghId('pghTotQty').innerText = pghFmt(q);
+      pghId('pghTotAmt').innerText = pghFmt(a);
+    }
+
+    // Dán từ Excel (Ctrl+V): dán nguyên bảng hoặc từng cột, bắt đầu từ ô đang đứng
+    function pghSetupPaste() {
+      pghId('pghBody').addEventListener('paste', function (e) {
+        const t = e.target;
+        if (!t || !t.getAttribute || !t.getAttribute('data-k')) return;
+        const text = (e.clipboardData || window.clipboardData).getData('Text');
+        if (!text) return;
+        e.preventDefault();
+        const rows = text.split(/\r?\n/);
+        if (rows.length > 1 && rows[rows.length - 1].trim() === '') rows.pop();
+        let startCol = PGH_COLS.indexOf(t.getAttribute('data-k'));
+        if (startCol === -1) startCol = 0;
+        const body = pghId('pghBody');
+        let tr = t.closest('tr');
+        let idx = Array.prototype.indexOf.call(body.children, tr);
+        rows.forEach(function (rowText) {
+          while (body.children.length <= idx) body.insertAdjacentHTML('beforeend', pghRowHtml());
+          const row = body.children[idx];
+          const cells = rowText.split('\t');
+          if (cells.length === 1) {
+            const el = row.querySelector('[data-k="' + t.getAttribute('data-k') + '"]');
+            if (el) el.value = cells[0].trim();
+          } else {
+            cells.forEach(function (val, c) {
+              const k = PGH_COLS[startCol + c];
+              const el = k ? row.querySelector('[data-k="' + k + '"]') : null;
+              if (el) el.value = val.trim();
+            });
+          }
+          const q = row.querySelector('[data-k="qty"]'); if (q) pghCalc(q);
+          const code = row.querySelector('[data-k="code"]'); if (code && code.value.trim()) pghLookup(code, 'code');
+          idx++;
+        });
+        pghRenum();
+        pghRecalc();
+      });
+    }
+
+    // Tự điền tên hàng / mã vạch từ sheet Barcode
+    function pghLookup(el, kind) {
+      if (!pghItemMap) return;
+      const tr = el.closest('tr');
+      const val = el.value.trim();
+      if (!val) return;
+      const f = function (k) { return tr.querySelector('[data-k="' + k + '"]'); };
+      let rec = null;
+      if (kind === 'code') rec = pghItemMap[val.toUpperCase()];
+      else {
+        if (!pghBarcodeIdx) { pghBarcodeIdx = {}; Object.keys(pghItemMap).forEach(function (k) { const b = pghItemMap[k][2]; if (b) pghBarcodeIdx[b] = pghItemMap[k]; }); }
+        rec = pghBarcodeIdx[val];
+      }
+      if (!rec) return;
+      f('code').value = rec[0];
+      if (!f('name').value.trim()) f('name').value = rec[1];
+      if (!f('barcode').value.trim() && rec[2]) f('barcode').value = rec[2];
+    }
+
+    function pghImportFromT4() {
+      const rows = (typeof t4LastRows !== 'undefined' ? t4LastRows : []).filter(function (r) { return r.itemCode && Number(r.qty) > 0; });
+      if (!rows.length) { alert('Chưa có kết quả nào trong "Xử lý đơn hàng" / "Trợ lý bán đơn" để lấy.'); return; }
+      const list = rows.map(function (r) {
+        const rec = pghItemMap ? pghItemMap[String(r.itemCode).toUpperCase()] : null;
+        return { barcode: rec ? rec[2] : '', code: r.itemCode, name: r.itemName, batch: r.batch, qty: r.qty, unit: '' };
+      });
+      pghAddLines(0, list);
+      pghMsg('✅ Đã lấy ' + list.length + ' dòng từ kết quả xử lý đơn.', true);
+    }
+
+    // ---------- Gom dữ liệu form ----------
+    function pghCollect(status) {
+      const g = function (id) { return pghId(id).value.trim(); };
+      const lines = [];
+      pghId('pghBody').querySelectorAll('tr').forEach(function (tr) {
+        const v = {};
+        tr.querySelectorAll('[data-k]').forEach(function (el) { v[el.getAttribute('data-k')] = el.value.trim(); });
+        const qty = pghNumFrom(v.qty), price = pghNumFrom(v.price), vat = pghNumFrom(v.vat);
+        if (!v.barcode && !v.code && !v.name && !v.batch && !(qty > 0) && !(price > 0)) return;      // bỏ dòng trống
+        lines.push({ barcode: v.barcode, code: v.code, name: v.name, batch: v.batch, qty: qty, unit: v.unit, price: price, vat: vat,
+                     total: Math.round(qty * price * (1 + vat / 100)), note: v.note });
+      });
+      return {
+        number: g('pghNumber'), autoNumber: pghCur.autoNumber, editing: pghCur.editing, created: pghCur.created || pghToday(),
+        po: g('pghPO'), status: status || 'CONFIRMED', type: pghType(), template: pghId('pghTpl').value,
+        content: g('pghContent'),
+        showPrice: lines.some(function (l) { return l.price > 0 || l.total > 0; }),
+        sender: { name: g('pghSName'), addr: g('pghSAddr'), phone: g('pghSPhone'), rep: g('pghSRep') },
+        receiver: { name: g('pghRName'), addr: g('pghRAddr'), phone: g('pghRPhone'), rep: g('pghRRep') },
+        lines: lines
+      };
+    }
+
+    function pghLoadIntoForm(s, keepAsEditing) {
+      pghId(s.type === 'bienban' ? 'pghTypeBB' : 'pghTypeManual').checked = true;
+      pghApplyType();
+      pghId('pghTpl').value = TEMPLATE_LOGOS[s.template] ? s.template : 'AFF';
+      pghLogoPreview();
+      pghId('pghNumber').value = s.number;
+      pghCur.autoNumber = false;
+      pghCur.editing = keepAsEditing ? s.number : '';
+      pghCur.created = s.created || '';
+      pghCur.status = keepAsEditing ? (s.status || '') : '';
+      pghId('pghDate').value = String(s.created || pghToday()).split(' ')[0];
+      pghId('pghPO').value = s.po;
+      pghId('pghSName').value = s.sender.name; pghId('pghSAddr').value = s.sender.addr; pghId('pghSPhone').value = s.sender.phone; pghId('pghSRep').value = s.sender.rep;
+      pghId('pghRName').value = s.receiver.name; pghId('pghRAddr').value = s.receiver.addr; pghId('pghRPhone').value = s.receiver.phone; pghId('pghRRep').value = s.receiver.rep;
+      pghId('pghContent').value = s.content;
+      pghId('pghBody').innerHTML = '';
+      if (s.lines.length) pghAddLines(0, s.lines); else pghAddLines(5);
+      pghId('pghBody').querySelectorAll('tr').forEach(function (tr) { const q = tr.querySelector('[data-k="qty"]'); if (q) pghCalc(q); });
+      const b = pghId('pghEditBanner');
+      b.style.display = keepAsEditing ? 'block' : 'none';
+      b.innerText = keepAsEditing ? '✏️ Đang chỉnh sửa phiếu ' + s.number + (s.status === 'DRAFT' ? ' (bản nháp)' : '') + ', tạo lúc ' + s.created + '. Bấm "Lưu nháp" hoặc "Xác nhận" để cập nhật, hoặc "Phiếu mới" để thôi sửa.' : '';
+    }
+
+    function pghNew(ask) {
+      if (ask && !confirm('Xóa trống form và bắt đầu phiếu mới?')) return;
+      ['pghPO', 'pghRName', 'pghRAddr', 'pghRPhone', 'pghRRep', 'pghSName', 'pghSAddr', 'pghSPhone', 'pghSRep', 'pghContent'].forEach(function (id) { pghId(id).value = ''; });
+      pghId('pghBody').innerHTML = '';
+      pghAddLines(5);
+      pghCur.editing = ''; pghCur.created = ''; pghCur.status = ''; pghCur.autoNumber = true;
+      pghId('pghDate').value = pghToday();
+      pghId('pghEditBanner').style.display = 'none';
+      pghResetNumber();
+      pghMsg('', true);
+    }
+
+    // ---------- Lưu ----------
+    function pghSave(status) {
+      const slip = pghCollect(status);
+      if (!slip.number) { alert('Vui lòng nhập số phiếu / SO / TO!'); pghId('pghNumber').focus(); return; }
+      if (status === 'CONFIRMED') {
+        if (!slip.sender.name) { alert('Vui lòng cung cấp tên bên giao hàng!'); pghId('pghSName').focus(); return; }
+        if (!slip.receiver.name) { alert(pghType() === 'bienban' ? 'Vui lòng cung cấp tên đại diện vận chuyển!' : 'Vui lòng cung cấp tên bên nhận hàng!'); pghId('pghRName').focus(); return; }
+        if (!slip.lines.length) { alert('Vui lòng nhập ít nhất 1 dòng mặt hàng trong danh mục hàng hóa!'); return; }
+      }
+      pghMsg('⏳ Đang lưu...', true);
+      google.script.run.withSuccessHandler(function (raw) {
+        const r = JSON.parse(raw);
+        if (r.error) { pghMsg('❌ ' + r.error, false); return; }
+        slip.number = r.number;
+        pghId('pghNumber').value = r.number;
+        pghCur.editing = r.number;
+        pghCur.status = status;
+        pghCur.autoNumber = false;
+        if (!pghCur.created) pghCur.created = pghToday();
+        const b = pghId('pghEditBanner');
+        b.style.display = 'block';
+        b.innerText = (status === 'DRAFT' ? '💾 Đã lưu nháp phiếu ' : '✅ Đã tạo phiếu ') + r.number + '. Đang ở chế độ chỉnh sửa, bấm "Phiếu mới" để tạo phiếu khác.';
+        pghMsg((status === 'DRAFT' ? '✅ Đã lưu nháp ' : '✅ Đã ghi nhận phiếu ') + r.number + (r.renumbered ? ' (số cũ bị trùng nên hệ thống đổi sang số mới)' : ''), true);
+        if (status === 'CONFIRMED') pghShowOverlay(slip, true);
+      }).withFailureHandler(pghFail).pgh_save(slip);
+    }
+
+    // ---------- Hiển thị / in ----------
+    function pghSlipHtml(s, mode) {
+      const pick = mode === 'pick';
+      const bb = !pick && s.type === 'bienban';
+      const e = pghEsc;
+      const date = String(s.created || pghToday()).split(' ')[0];
+      const title = bb ? 'BIÊN BẢN BÀN GIAO VẬN CHUYỂN' : (pick ? 'PICKING LIST' : 'PHIẾU GIAO HÀNG');
+      const subtitle = bb ? 'TRANSPORT HANDOVER MINUTES' : 'MANUAL DELIVERY NOTE';
+      const qr = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=5&data=' + encodeURIComponent(s.number);
+      const sp = !pick && (!!s.showPrice || s.lines.some(function (l) { return Number(l.price) > 0 || Number(l.total) > 0; }));
+      let totalQty = 0, totalAmt = 0;
+      const rows = s.lines.map(function (l, i) {
+        totalQty += Number(l.qty) || 0; totalAmt += Number(l.total) || 0;
+        return '<tr><td style="text-align:center;">' + (i + 1) + '</td><td>' + e(l.barcode) + '</td><td><b>' + e(l.code) + '</b></td><td>' + e(l.name) + '</td><td>' + e(l.batch) + '</td>' +
+          '<td style="text-align:right;">' + pghFmt(Number(l.qty) || 0) + '</td><td style="text-align:center;">' + e(l.unit) + '</td>' +
+          (sp ? '<td style="text-align:right;">' + (l.price > 0 ? pghFmt(l.price) : '') + '</td><td style="text-align:center;">' + (l.vat > 0 ? l.vat + '%' : '') + '</td><td style="text-align:right;">' + (l.total > 0 ? pghFmt(l.total) : '') + '</td>' : '') +
+          '<td>' + e(l.note) + '</td></tr>';
+      }).join('');
+      const box = function (head, p, nameLbl, addrLbl) {
+        return '<div style="flex:1; border:1px solid #000; padding:8px; border-radius:3px;"><div style="font-weight:bold; border-bottom:1px solid #000; padding-bottom:4px; margin-bottom:6px; text-transform:uppercase;">' + head + '</div>' +
+          '<div><b>' + nameLbl + ':</b> ' + e(p.name) + '</div><div><b>' + addrLbl + ':</b> ' + e(p.addr) + '</div>' +
+          '<div><b>Điện thoại:</b> ' + e(p.phone) + '</div><div><b>Đại diện:</b> ' + e(p.rep) + '</div></div>';
+      };
+      const dots = '......................................................';
+      const sig = function (head, name) {
+        return '<div style="flex:1;"><div style="font-weight:bold; text-transform:uppercase;">' + head + '</div><div style="font-style:italic; font-size:11px; margin-bottom:60px;">(Ký & ghi rõ họ tên)</div><div style="font-weight:600;">' + (name ? e(name) : dots) + '</div></div>';
+      };
+      const signs = pick
+        ? sig('NGƯỜI SOẠN HÀNG / PICKED BY', '')
+        : bb
+        ? sig('ĐẠI DIỆN BÊN GIAO / DELIVERED BY', s.sender.rep) + sig('ĐẠI DIỆN VẬN CHUYỂN / TRANSPORTED BY', s.receiver.rep) + sig('ĐẠI DIỆN BÊN NHẬN / RECEIVED BY', '')
+        : sig('ĐẠI DIỆN BÊN GIAO / DELIVERED BY', s.sender.rep) + sig('ĐẠI DIỆN BÊN NHẬN / RECEIVED BY', s.receiver.rep);
+      if (pick) {      // PICKING LIST: tiêu đề (1/2 trái) | người nhận + nội dung giao hàng | số phiếu + QR; phần chính là bảng hàng; chữ ký người soạn ở 1/3 phải
+        const r = s.receiver || {};
+        const line = function (lbl, v) { return v ? '<div><b>' + lbl + ':</b> ' + e(v) + '</div>' : ''; };
+        return '<div style="display:flex; align-items:stretch; border-bottom:2px solid #000; padding-bottom:8px; margin-bottom:10px; gap:14px;">' +
+            '<div style="flex:0 0 48%; display:flex; flex-direction:column; justify-content:center; text-align:center;">' +
+              '<div style="font-size:30px; font-weight:900; letter-spacing:2px;">PICKING LIST</div>' +
+              '<div style="font-size:13px; font-weight:600; margin-top:6px;">Ngày lập / Date: ' + e(date) + '</div></div>' +
+            '<div style="flex:1; border:1px solid #000; border-radius:3px; padding:6px 10px; font-size:12px; line-height:1.45;">' +
+              '<div style="font-weight:bold; text-transform:uppercase; border-bottom:1px solid #000; margin-bottom:4px;">BÊN NHẬN (RECEIVE)</div>' +
+              line('Bên nhận', r.name) + line('Địa chỉ', r.addr) + line('Điện thoại', r.phone) + line('Đại diện', r.rep) +
+              (s.content ? '<div style="margin-top:4px; border-top:1px dashed #000; padding-top:3px;"><b>Nội dung giao hàng:</b> ' + e(s.content) + '</div>' : '') +
+            '</div>' +
+            '<div style="flex:0 0 auto; display:flex; flex-direction:column; align-items:center; gap:4px;">' +
+              '<div style="border:1px solid #000; padding:3px;"><img src="' + e(qr) + '" style="width:78px; height:78px;"></div>' +
+              '<div style="font-weight:800; font-size:13px; text-align:center; word-break:break-all; max-width:150px;">' + e(s.number) + '</div>' +
+              (s.po ? '<div style="border:2px solid #000; border-radius:4px; padding:1px 8px; font-weight:bold; font-size:12px;">PO: ' + e(s.po) + '</div>' : '') +
+            '</div></div>' +
+          '<table class="pgh-items"><thead><tr><th style="width:34px;">STT</th><th>Mã vạch</th><th>Mã hàng</th><th style="width:42%;">Tên hàng</th><th>Batch</th><th style="width:70px;">Số lượng</th><th style="width:50px;">ĐVT</th><th>Ghi chú</th></tr></thead><tbody>' + rows +
+          '<tr style="font-weight:bold;"><td colspan="5" style="text-align:right;">TỔNG CỘNG:</td><td style="text-align:right;">' + pghFmt(totalQty) + '</td><td></td><td></td></tr></tbody></table>' +
+          '<div style="display:flex; margin-top:18px;"><div style="flex:2;"></div><div style="flex:1; text-align:center; min-height:110px;">' + sig('NGƯỜI SOẠN HÀNG / PICKED BY', '') + '</div></div>';
+      }
+      return '<div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #000; padding-bottom:10px; margin-bottom:14px; gap:8px;">' +
+          '<div style="width:28%;">' + (pick ? '' : pghLogosHtml(s.template, 0.9)) + '</div>' +
+          '<div style="width:44%; text-align:center;"><div style="font-size:22px; font-weight:800; letter-spacing:1px;">' + title + '</div>' +
+            '<div style="font-size:12px; font-weight:800; letter-spacing:3px; margin-top:4px;">' + subtitle + '</div>' +
+            '<div style="font-size:13px; font-weight:600; margin-top:8px;">Ngày lập / Date: ' + e(date) + '</div></div>' +
+          '<div style="width:28%; display:flex; flex-direction:column; align-items:flex-end; gap:6px;">' +
+            '<div style="border:1px solid #000; padding:4px;"><img src="' + e(qr) + '" style="width:84px; height:84px;"></div>' +
+            '<div style="font-weight:800; font-size:14px; text-align:center; word-break:break-all;">' + e(s.number) + '</div>' +
+            (s.po ? '<div style="border:2px solid #000; border-radius:4px; padding:2px 8px; font-weight:bold; font-size:12px;">PO: ' + e(s.po) + '</div>' : '') +
+          '</div></div>' +
+        '<div style="display:flex; gap:16px; margin-bottom:12px; font-size:12px;">' +
+          (pick ? '' : box('BÊN GIAO (DELIVER):', s.sender, 'Bên giao', 'Địa chỉ')) +
+          box(bb ? 'ĐẠI DIỆN VẬN CHUYỂN (TRANSPORT):' : 'BÊN NHẬN (RECEIVE):', s.receiver, bb ? 'Tên' : 'Bên nhận', bb ? 'Biển số xe' : 'Địa chỉ') +
+        '</div>' +
+        (s.content ? '<div style="border:1px solid #000; padding:6px 10px; margin-bottom:12px;"><div style="font-size:11px; font-weight:bold; text-transform:uppercase;">' + (bb ? 'Thông tin - Địa chỉ giao hàng' : 'Nội dung giao hàng (Subject)') + '</div><div style="font-weight:600;">' + e(s.content) + '</div></div>' : '') +
+        '<table class="pgh-items"><thead><tr><th style="width:34px;">STT</th><th>Mã vạch</th><th>Mã hàng</th><th style="' + (sp ? '' : (pick ? 'width:42%;' : 'width:38%;')) + '">Tên hàng</th><th>Batch</th><th style="width:60px;">Số lượng</th><th style="width:44px;">ĐVT</th>' +
+        (sp ? '<th>Đơn giá</th><th style="width:44px;">VAT</th><th>Thành tiền</th>' : '') + '<th>Ghi chú</th></tr></thead><tbody>' + rows +
+        '<tr style="font-weight:bold;"><td colspan="5" style="text-align:right;">TỔNG CỘNG:</td><td style="text-align:right;">' + pghFmt(totalQty) + '</td><td></td>' +
+        (sp ? '<td colspan="2"></td><td style="text-align:right;">' + pghFmt(totalAmt) + '</td>' : '') + '<td></td></tr></tbody></table>' +
+        '<div class="pgh-sign">' + signs + '</div>';
+    }
+
+    // IN PICKING LIST: tự lưu nháp (giữ nguyên trạng thái nếu phiếu đã xác nhận) rồi in bảng picking list giấy ngang
+    function pghPrintPicking() {
+      const status = pghCur.status === 'CONFIRMED' ? 'CONFIRMED' : 'DRAFT';
+      const slip = pghCollect(status);
+      if (!slip.number) { alert('Vui lòng nhập số phiếu / SO / TO!'); pghId('pghNumber').focus(); return; }
+      if (!slip.lines.length) { alert('Vui lòng nhập ít nhất 1 dòng mặt hàng để in picking list!'); return; }
+      pghMsg('⏳ Đang lưu nháp & dựng picking list...', true);
+      google.script.run.withSuccessHandler(function (raw) {
+        const r = JSON.parse(raw);
+        if (r.error) { pghMsg('❌ ' + r.error, false); return; }
+        slip.number = r.number;
+        pghId('pghNumber').value = r.number;
+        pghCur.editing = r.number; pghCur.status = status; pghCur.autoNumber = false;
+        if (!pghCur.created) pghCur.created = pghToday();
+        const b = pghId('pghEditBanner');
+        b.style.display = 'block';
+        b.innerText = (status === 'DRAFT' ? '💾 Đã tự lưu nháp phiếu ' : '✅ Đã cập nhật phiếu ') + r.number + ' khi in picking list. Đang ở chế độ chỉnh sửa, bấm "Phiếu mới" để tạo phiếu khác.';
+        pghMsg('✅ Đã ' + (status === 'DRAFT' ? 'lưu nháp ' : 'cập nhật ') + r.number + (r.renumbered ? ' (số cũ bị trùng nên hệ thống đổi sang số mới)' : ''), true);
+        pghShowOverlay(slip, true, 'pick');
+        setTimeout(function () { window.print(); }, 300);
+      }).withFailureHandler(pghFail).pgh_save(slip);
+    }
+
+    function pghShowOverlay(slip, fromForm, mode) {
+      const pick = mode === 'pick';
+      pghId('pghSheet').innerHTML = pghSlipHtml(slip, mode);
+      pghId('pghSheet').classList.toggle('pgh-land', pick);
+      pghId('pghOverlay').classList.toggle('land', pick);
+      pghId('pghBtnPrint').innerHTML = pick ? '🖨️ In picking list' : '🖨️ In phiếu giao hàng';
+      pghId('pghBtnBack').style.display = fromForm ? 'inline-block' : 'none';
+      pghId('pghOverlay').style.display = 'block';
+      document.body.classList.add('pgh-printing');
+    }
+    function pghCloseOverlay() {
+      pghId('pghOverlay').style.display = 'none';
+      pghId('pghSheet').classList.remove('pgh-land'); pghId('pghOverlay').classList.remove('land');
+      document.body.classList.remove('pgh-printing');
+    }
+
+    // ---------- Lịch sử ----------
+    function pghLoadHistory() {
+      pghId('pghHistLoading').style.display = 'block';
+      pghId('pghHistList').innerHTML = '';
+      google.script.run.withSuccessHandler(function (raw) {
+        pghId('pghHistLoading').style.display = 'none';
+        const r = JSON.parse(raw);
+        if (r.error) { pghId('pghHistList').innerHTML = '<div class="alert alert-danger">' + pghEsc(r.error) + '</div>'; return; }
+        if (!r.slips.length) { pghId('pghHistList').innerHTML = '<div class="alert alert-warning text-center fw-bold">Chưa có phiếu nào.</div>'; return; }
+        let html = '<div class="small text-muted mb-2">' + r.total + ' phiếu' + (r.total > r.slips.length ? ' (hiển thị ' + r.slips.length + ' phiếu mới nhất)' : '') + '</div>';
+        r.slips.forEach(function (s) {
+          const bb = s.type === 'bienban', draft = s.status === 'DRAFT';
+          html += '<div class="card shadow-sm border-0 mb-2"><div class="card-body py-2"><div class="d-flex flex-wrap justify-content-between align-items-start gap-2">' +
+            '<div style="min-width:260px; flex:1;">' +
+              '<span class="fw-bold">' + pghEsc(s.number) + '</span> ' +
+              '<span class="badge ' + (bb ? 'bg-warning text-dark' : 'bg-info') + '">' + (bb ? 'Biên bản bàn giao VC' : 'Phiếu giao hàng') + '</span> ' +
+              '<span class="badge ' + (draft ? 'bg-secondary' : 'bg-success') + '">' + (draft ? 'Nháp' : 'Đã xác nhận') + '</span> ' +
+              '<span class="small text-muted">' + pghEsc(s.created) + '</span>' +
+              (s.template ? ' <span class="small text-muted">· ' + pghEsc(s.template) + '</span>' : '') +
+              (s.po ? ' <span class="small">· PO: ' + pghEsc(s.po) + '</span>' : '') +
+              '<div class="small">' + pghEsc(s.senderName) + ' → <b>' + pghEsc(s.receiverName) + '</b>' + (s.receiverAddr ? ' <span class="text-muted">(' + pghEsc(s.receiverAddr) + ')</span>' : '') + '</div>' +
+              '<div class="small text-muted">' + s.lineCount + ' dòng · tổng SL ' + Number(s.totalQty).toLocaleString('vi-VN') + ' — ' + pghEsc(s.preview) + '</div>' +
+            '</div>' +
+            '<div class="d-flex gap-2"><button class="btn btn-sm btn-outline-primary fw-bold" data-num="' + pghEsc(s.number) + '" onclick="pghHistView(this.dataset.num)">👁️ Xem lại</button>' +
+            '<button class="btn btn-sm btn-outline-warning fw-bold" data-num="' + pghEsc(s.number) + '" onclick="pghHistEdit(this.dataset.num)">✏️ Chỉnh sửa</button></div>' +
+            '</div></div></div>';
+        });
+        pghId('pghHistList').innerHTML = html;
+      }).withFailureHandler(function (e) { pghId('pghHistLoading').style.display = 'none'; pghId('pghHistList').innerHTML = '<div class="alert alert-danger">' + pghEsc(e && e.message ? e.message : e) + '</div>'; })
+        .pgh_list(pghId('pghHistQ').value.trim(), 200);
+    }
+
+    function pghFetch(number, cb) {
+      google.script.run.withSuccessHandler(function (raw) {
+        const r = JSON.parse(raw);
+        if (r.error) { alert('❌ ' + r.error); return; }
+        cb(r.slip);
+      }).withFailureHandler(function (e) { alert('❌ ' + (e && e.message ? e.message : e)); }).pgh_get(number);
+    }
+    function pghHistView(number) { pghFetch(number, function (slip) { pghShowOverlay(slip, false); }); }
+    function pghHistEdit(number) {
+      pghFetch(number, function (slip) { pghShowView('form'); pghLoadIntoForm(slip, true); window.scrollTo(0, 0); });
+    }
+  </script>
+  <!-- ==========================================================================
+       GỢI Ý TÊN KHÁCH HÀNG KHI GÕ (thêm khi chuyển vào app Ân Nam, theo anh John 05/12/2026)
+       Danh sách lấy từ BCGH Data (csCustomers), lưu trên máy 12 giờ. Gõ không dấu, nhiều chữ theo thứ tự bất kỳ.
+       Dùng ở: ô Bên nhận (Phiếu giao hàng) và ô tìm khách hàng (Hỗ trợ tạo đơn).
+       ========================================================================== -->
+  <style>
+    .cs-sug { position:absolute; z-index:1060; background:#fff; border:1px solid #ced4da; border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,.15); max-height:300px; overflow-y:auto; font-size:13px; }
+    .cs-sug div { padding:6px 10px; cursor:pointer; border-bottom:1px solid #f1f3f5; }
+    .cs-sug div:last-child { border-bottom:0; }
+    .cs-sug div.on, .cs-sug div:hover { background:#e7f1ff; }
+    .cs-sug small { color:#6c757d; margin-left:6px; }
+  </style>
+  <script>
+    (function () {
+      var LIST = null, LOADING = false, KEY = 'annt_cscust';
+      function fold(s) { return String(s || '').toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim(); }
+      function prep(rows) { return (rows || []).map(function (r) { return { code: String(r[0] || ''), name: String(r[1] || ''), k: fold(r[0] + ' ' + r[1]) }; }); }
+      function load() {
+        if (LIST || LOADING) return;
+        try { var c = JSON.parse(localStorage.getItem(KEY) || 'null'); if (c && Date.now() - c.t < 12 * 3600000) { LIST = prep(c.rows); return; } } catch (e) {}
+        LOADING = true;
+        google.script.run.withSuccessHandler(function (rows) {
+          LOADING = false; LIST = prep(rows);
+          try { localStorage.setItem(KEY, JSON.stringify({ t: Date.now(), rows: rows })); } catch (e) {}
+        }).withFailureHandler(function () { LOADING = false; }).csCustomers();
+      }
+      function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+      function attach(id) {
+        var inp = document.getElementById(id);
+        if (!inp) return;
+        inp.setAttribute('autocomplete', 'off');
+        var box = document.createElement('div'); box.className = 'cs-sug'; box.style.display = 'none';
+        document.body.appendChild(box);
+        var items = [], cur = -1;
+        function hide() { box.style.display = 'none'; cur = -1; }
+        function pick(i) { if (!items[i]) return; inp.value = items[i].name; hide(); inp.dispatchEvent(new Event('change', { bubbles: true })); }
+        function show() {
+          load();
+          var q = fold(inp.value);
+          if (!LIST || q.length < 2) { hide(); return; }
+          var ws = q.split(' ');
+          items = LIST.filter(function (x) { return ws.every(function (w) { return x.k.indexOf(w) !== -1; }); }).slice(0, 15);
+          if (!items.length || (items.length === 1 && items[0].name === inp.value)) { hide(); return; }
+          cur = -1;
+          box.innerHTML = items.map(function (x, i) { return '<div data-i="' + i + '">' + esc(x.name) + '<small>' + esc(x.code) + '</small></div>'; }).join('');
+          var r = inp.getBoundingClientRect();
+          box.style.left = (r.left + window.scrollX) + 'px'; box.style.top = (r.bottom + window.scrollY + 2) + 'px';
+          box.style.width = Math.max(r.width, 280) + 'px'; box.style.display = 'block';
+        }
+        function mark() { Array.prototype.forEach.call(box.children, function (d, i) { d.classList.toggle('on', i === cur); }); if (box.children[cur]) box.children[cur].scrollIntoView({ block: 'nearest' }); }
+        inp.addEventListener('focus', load);
+        inp.addEventListener('input', show);
+        inp.addEventListener('blur', function () { setTimeout(hide, 150); });
+        // capture: chạy trước onkeydown sẵn có của ô (VD Enter = tìm kiếm) → Enter chọn gợi ý rồi mới tìm
+        inp.addEventListener('keydown', function (e) {
+          if (box.style.display === 'none') return;
+          if (e.key === 'ArrowDown') { cur = Math.min(cur + 1, items.length - 1); mark(); e.preventDefault(); }
+          else if (e.key === 'ArrowUp') { cur = Math.max(cur - 1, 0); mark(); e.preventDefault(); }
+          else if (e.key === 'Enter') { if (cur >= 0) pick(cur); else hide(); }
+          else if (e.key === 'Escape') hide();
+        }, true);
+        box.addEventListener('mousedown', function (e) { var d = e.target.closest('[data-i]'); if (d) { e.preventDefault(); pick(+d.dataset.i); } });
+      }
+      window.addEventListener('load', function () { attach('pghRName'); attach('asInput'); });
+    })();
+  </script>
+</body>
+</html>
