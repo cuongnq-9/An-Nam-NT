@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 04/12/2026 · Phiên bản hiện tại: **giao diện 04/12/2026-g · máy chủ 2026-12-04b**
+> Cập nhật: 04/12/2026 · Phiên bản hiện tại: **giao diện 04/12/2026-g · máy chủ 2026-12-04c**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -39,7 +39,7 @@ CLAUDE.md              ← tài liệu này
 
 **Thay đổi ngày 04/12/2026**
 
-- **Pallet: khu sàn F1–F5 thay khu R0, sơ đồ tổng hợp kho và sơ đồ 3D khu sàn** (giao diện `04/12/2026-g`, máy chủ `2026-12-04b`, không có sheet/cột mới, không cần `setup()`), theo bản vẽ bố trí kho của anh John (bản sao trong thư mục dự án `pallet-san-3d/layout-kho-anh-john.jpg`, không nằm trong repo):
+- **Pallet: khu sàn F1–F5 thay khu R0, sơ đồ tổng hợp kho và sơ đồ 3D khu sàn** (giao diện `04/12/2026-g`, máy chủ `2026-12-04c`, không có sheet/cột mới, không cần `setup()`), theo bản vẽ bố trí kho của anh John (bản sao trong thư mục dự án `pallet-san-3d/layout-kho-anh-john.jpg`, không nằm trong repo):
   - Khu sàn mới **F1–F5**, mỗi dãy 5 cột × 4 tầng (`PL_ZONES`, `PL_ZCOLS`, `PL_ZLEVELS`), mã vị trí `F1-01-T2` = dãy F1, cột 01, tầng 2. Mỗi ô 1 pallet như kệ. Vị trí thật: trước phòng họp (F1, F2) và một phần văn phòng (F3–F5), giữa có lối đi; dãy chạy bắc–nam, **cột 01 ở đầu phía racking** (sát lối đi chính xe nâng).
   - **Khu R0 bỏ hẳn**: `plLoc_` từ chối R0 (không cất/chuyển vào được). Pallet còn ở R0 hiện ở nút **R0 cũ** trên Sơ đồ kệ (chỉ khi còn), dùng tab Chuyển để đưa sang vị trí mới; lấy ra vẫn được.
   - Kệ **R1–R4** là 4 làn ở góc dưới bên phải bản vẽ: R1 sát tường phải (Sữa, nước ép), sang trái R2, R3, R4 (Mì & hàng khô). Tạm vẽ cột 01 ở đầu phía lối đi chính (chưa được anh John xác nhận).
