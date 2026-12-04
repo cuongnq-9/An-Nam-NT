@@ -1479,7 +1479,7 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '05/12/2026-b';
+const APP_VER = '05/12/2026-c';
 const NEED_SERVER = '2026-12-05a';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
@@ -5601,7 +5601,7 @@ function plRenderMap(){
       + `<div class="pl-ftrk"><div style="width:${Math.max(0, Math.min(v, 100))}%;background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.18) 0 7px,transparent 7px 14px),linear-gradient(90deg,${g[0]},${g[1]})">${v}%</div></div></div>`; };
   $('pl-fill').innerHTML = bar('🏗️', `Kệ ${m.racks[0]}–${m.racks[m.racks.length - 1]}`, `tầng 2–${m.levels}`, kOn, kCap)
     + bar('📦', `Sàn ${Z.list[0]}–${Z.list[Z.list.length - 1]}`, 'đủ tầng', inF, fCap);
-  $('pl-stat').innerHTML = `<div>Tổng: ${it.length} pallet</div>`;
+  $('pl-stat').innerHTML = `<div>Tổng đang chứa: ${it.length} pallet</div>`;
   if (PL.rack === 'R0' && !old) PL.rack = 'ALL';
   const btn = (r, t, n) => `<button data-r="${r}" class="${PL.rack === r ? 'on' : ''}">${t}<small>${n}</small></button>`;
   $('pl-racks').innerHTML = btn('ALL', 'Tổng hợp', it.length) + m.racks.map(r => btn(r, r, it.filter(p => p.rack === r).length + '/' + m.cols * m.levels)).join('')
@@ -5611,10 +5611,12 @@ function plRenderMap(){
   const cell = g => `<div class="pl-cell full${cls(g)}" style="${plPalStyle(g)}" data-tem="${esc(g.tem)}" title="${esc(tip(g))}"><b>${esc(plPalLabel(g))}</b><span>${g.qty}</span></div>`;
   const grid = (rack, cols, title) => {
     let h = (title ? `<div style="font-weight:800;margin:10px 0 4px">${title}</div>` : '') + `<div style="overflow-x:auto"><div class="pl-grid" style="min-width:${cols > 5 ? 330 : 220}px;grid-template-columns:28px repeat(${cols},minmax(0,1fr))"><div></div>`;
-    for (let c = 1; c <= cols; c++) h += `<div class="h">${plPad(c)}</div>`;
+    // R2, R4 đảo chiều: cột 01 bên phải màn hình (anh John 05/12/2026, đúng hướng nhìn thực tế)
+    const cs = Array.from({ length: cols }, (_, i) => i + 1); if (['R2', 'R4'].indexOf(rack) !== -1) cs.reverse();
+    cs.forEach(c => h += `<div class="h">${plPad(c)}</div>`);
     for (let l = m.levels; l >= 1; l--) {
       h += `<div class="h">T${l}</div>`;
-      for (let c = 1; c <= cols; c++) { const p = plPalAt(plCode(rack, c, l))[0]; h += p ? cell(p) : '<div class="pl-cell"></div>'; }
+      for (const c of cs) { const p = plPalAt(plCode(rack, c, l))[0]; h += p ? cell(p) : '<div class="pl-cell"></div>'; }
     }
     return h + '</div></div>';
   };
