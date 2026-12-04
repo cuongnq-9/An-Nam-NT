@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 04/12/2026 · Phiên bản hiện tại: **giao diện 04/12/2026-f · máy chủ 2026-12-04f**
+> Cập nhật: 04/12/2026 · Phiên bản hiện tại: **giao diện 04/12/2026-k · máy chủ 2026-12-04g**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -38,6 +38,8 @@ CLAUDE.md              ← tài liệu này
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
 
 **Thay đổi ngày 04/12/2026**
+
+- **Bản gộp** (giao diện `04/12/2026-k`, máy chủ `2026-12-04g`): PR 32 gộp mọi thay đổi ngày 04/12 bên dưới (PR 28, 29, 30, 31 và nhắc công nợ quá hạn) để chỉ merge 1 lần. Các số phiên bản ghi trong từng mục là số của PR riêng lúc làm.
 
 - **Tự nhắc công nợ quá hạn** (giao diện `04/12/2026-f`, máy chủ `2026-12-04f`, sheet `Cong no` thêm cột Q **YC thu nợ lúc**, máy chủ tự thêm cột, không cần `setup()`, **không cần trigger**):
   - Đơn trạng thái "Yêu cầu thu nợ" quá **6 ngày** (`DEBT_LATE_DAYS`) kể từ lúc kế toán Gửi YC thu nợ mà chưa Hoàn thành / chưa xóa → thông báo loại `late` (⏰) **mỗi ngày 1 lần**, từ 8 giờ sáng (`DEBT_LATE_HOUR`). Đơn thu một phần vẫn nhắc (hiện số còn lại). Nội dung theo demo anh John duyệt 04/12/2026.
