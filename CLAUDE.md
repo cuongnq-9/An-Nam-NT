@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 04/12/2026 · Phiên bản hiện tại: **giao diện 04/12/2026-k · máy chủ 2026-12-04g**
+> Cập nhật: 05/12/2026 · Phiên bản hiện tại: **giao diện 05/12/2026-a · máy chủ 2026-12-05a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -11,7 +11,8 @@
 **Cấu trúc repo** (`cuongnq-9/An-Nam-NT`, repo **công khai**, giao diện chạy trên GitHub Pages)
 
 ```
-index.html             ← toàn bộ giao diện (một file, ~4.300 dòng)
+index.html             ← toàn bộ giao diện (một file, ~6.200 dòng)
+cs.html                ← giao diện Trợ lý CS chuyển nguyên từ app cũ (Hỗ trợ tạo đơn, Xử lý đơn hàng, Phiếu giao hàng), index.html nạp vào khung
 manifest.json          ← cấu hình PWA (tên, màu, icon)
 icon-192.png, icon-512.png ← icon cài app, làm từ logo Ân Nam (PR #2)
 sw.js                  ← service worker cho app mở được khi mất mạng (PR #4)
@@ -36,6 +37,18 @@ CLAUDE.md              ← tài liệu này
 - Hàm mới gọi từ giao diện phải được thêm vào `API_FUNCS` trong `Code.gs`.
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
+
+**Thay đổi ngày 05/12/2026**
+
+- **Chuyển Trợ lý CS vào app** (giao diện `05/12/2026-a`, máy chủ `2026-12-05a`, không có sheet/cột mới, không cần `setup()`): 3 tính năng của web app cũ "TRỢ LÝ CS" (link Apps Script riêng) nay nằm trong app, theo đăng nhập và phân quyền của app:
+  - **Hỗ trợ tạo đơn** (`csassist`, tab "Trợ lý bán đơn" cũ), **Xử lý đơn hàng** (`csorder`, gồm cả "In manual picking list"), **Phiếu giao hàng** (`csslip`). Mặc định chỉ vai trò **customer service** và **admin** có; gán thêm qua Tính năng riêng. Người dùng có Tính năng riêng tự đặt thì admin phải tick thêm 3 tính năng này.
+  - Giao diện **giữ nguyên bản cũ** (Bootstrap) trong file `cs.html`. `index.html` tải `cs.html` 1 lần vào khung `#cs-frame` (srcdoc, cùng nguồn, `csShow`), 3 màn hình dùng chung khung nên trạng thái giữ nguyên khi chuyển qua lại (vd Phiếu giao hàng "Lấy từ kết quả xử lý đơn"). Đăng xuất thì xóa khung (`csReset`).
+  - `cs.html` có lớp giả `google.script.run` → `window.parent.api('csRun', tên hàm, đối số)`. Máy chủ `csRun(token, name, args)` chỉ cho gọi hàm trong `CS_FUNCS` và kiểm tra tính năng. Lệnh `csRun` chờ tối đa 5,5 phút (fill batch, đọc PDF lâu), lệnh khác vẫn 45 giây.
+  - Code máy chủ bản cũ chép vào cuối `Code.gs` (bỏ `doGet`, menu Sheet, các hàm chỉ dùng từ menu). Dữ liệu vẫn ở **file TRỢ LÝ CS** = Script Property `OPS_BARCODE_SS` (muốn tách thì thêm `CS_SS_ID`): Dashboard, Stock, STK_*/STK_INDEX (bản tồn kho import), T4_LOG, PHIEU_GIAO (số phiếu `NTMDN000001`), LOC_MAP, ITEM_VIN, ITEM_MAR, Barcode, AFF, AKD, CS_CACHE. Scheme Tết đọc ở file app (`APP_SS_ID`).
+  - Khác bản cũ: tên người import tồn kho và cột "Người tạo" phiếu giao lấy theo **tài khoản đăng nhập**; bản tồn kho import gắn theo tài khoản (`u-<username>`), không theo trình duyệt.
+  - **Gợi ý tên khách hàng khi gõ** (theo anh John) ở ô Bên nhận (Phiếu giao hàng) và ô tìm khách hàng (Hỗ trợ tạo đơn): `csCustomers` lấy [mã, tên] từ BCGH Data (`loadCustomers_`, cache 6 giờ), máy lưu `annt_cscust` 12 giờ, gõ không dấu, nhiều chữ.
+  - Import PDF Vinpearl/Marriott dùng **dịch vụ nâng cao Drive API v2** (`Drive.Files.insert` OCR): phải bật trong trình soạn Apps Script (Dịch vụ → Drive API, phiên bản v2, tên `Drive`).
+  - Chưa chuyển (anh John để sau): Tra cứu đơn hàng, Tra cứu mã hàng, Forecast accuracy của app cũ. Hàm máy chủ của các tab này đã có trong `Code.gs` nhưng chưa mở trong `CS_FUNCS`.
 
 **Thay đổi ngày 04/12/2026**
 
@@ -221,6 +234,7 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 | `intem` | **In tem** | 3 loại tem: Rã đông 35×22 (3 tem/hàng), Tem pallet 50×50 (mã ngẫu nhiên → QR), Tùy chỉnh 50×50 (3 phần 50/20/30%). Xem trước, Lệnh in của tôi (đếm ngược 5 phút, Hủy) |
 | `tramin` | **Trạm in tem** | **Không có ô trên trang chủ** (từ giao diện `25/11/2026-c`), chỉ mở bằng link `<link app>#tramin` trên máy tính cạnh máy in: hỏi lệnh mỗi 5 giây, in thẳng (Chrome `--kiosk-printing`), căn khổ giấy, **Xoay trang in** 0/90/270/180° cho từng cuộn (lưu trong `annt_ts_cfg.rot`, từ `25/11/2026-d`), In thử |
 | `pallet` | **Quản lý pallet** | Sơ đồ **Tổng hợp** theo bố trí kho thật, kệ R1–R4 (8 cột × 4 tầng) và khu sàn F1–F5 (5 cột × 4 tầng, xem **3D** hoặc lưới), tô màu theo mặt hàng (pallet nhiều mã kẻ sọc), lọc bằng `*`. 1 pallet chứa được nhiều mã hàng. Cất hàng, Chuyển vị trí, Lấy ra theo FEFO. Tra mã tem xem lịch sử. Tab **Lịch sử** xem mọi biến động theo thời gian, lọc theo mã hàng |
+| `csassist` / `csorder` / `csslip` | **Hỗ trợ tạo đơn / Xử lý đơn hàng / Phiếu giao hàng** (Trợ lý CS, từ 05/12/2026) | Giao diện bản cũ trong `cs.html`: bán đơn theo lịch sử khách (thường/Tết), import đơn Vinpearl/Marriott/Excel, dò mã, fill batch theo tồn kho import, xuất CSV WMS/Excel, in manual picking list, tạo/sửa/in phiếu giao hàng và biên bản bàn giao vận chuyển |
 | `settings` | **Cài đặt** | Tài khoản, đổi mật khẩu, ngày sinh của tôi, phiên bản giao diện và máy chủ, đăng xuất |
 
 ### 3.3 Hiển thị trên điện thoại
@@ -430,7 +444,7 @@ Vai trò chạy ngầm, **không hiển thị** cho người dùng. Admin có th
 | **sale** | Quét, Đơn Tết, Công nợ | Giao, Bàn giao | Phạm vi **chỉ khách hàng của mình** (`own`) |
 | **deliveryman** | Quét, Đơn chờ giao, Đơn của tôi | Xuất, Giao, Bàn giao | Không thấy lịch chung, thấy kế hoạch riêng |
 | **store keeper** | Quét, Đơn chờ giao, Kiểm kê, Hủy hàng, Soạn hàng, BC soạn hàng, In tem, Quản lý pallet | Xuất, Giao, Bàn giao | Chốt đợt kiểm kê, ghi ảnh soạn hàng |
-| **customer service** | Quét, Đơn Tết, BC soạn hàng, In tem | Hoàn CT, Bàn giao | |
+| **customer service** | Quét, Đơn Tết, BC soạn hàng, In tem, Hỗ trợ tạo đơn, Xử lý đơn hàng, Phiếu giao hàng | Hoàn CT, Bàn giao | |
 | **accountant** | Quét, Công nợ, In tem | Hoàn CT, Bàn giao | Ngang Admin trong Công nợ: sửa số tiền, import, khách hàng |
 | **tramin** (từ máy chủ `2026-11-25d`; trước đó là `print station`, vẫn được hiểu là `tramin`) | Chỉ Trạm in tem | Không | Tài khoản riêng cho máy tính cạnh máy in (VD user `tramin`). Đăng nhập vào thẳng Trạm in, không có trang chủ, tính năng chung, thông báo. Máy chủ chặn mọi hàm ngoài `STATION_FUNCS` (`stationGuard_`). Từ máy chủ `2026-11-25c`. Giao diện cũng coi là máy trạm khi tài khoản (không phải admin) chỉ có đúng 1 tính năng riêng `tramin` (`isStation`, từ `25/11/2026-f`). Admin vẫn có tính năng `tramin` nhưng không có ô trên trang chủ |
 
@@ -457,6 +471,7 @@ Vai trò chạy ngầm, **không hiển thị** cho người dùng. Admin có th
 | `ho` | Hand Over |
 | `print` / `pt` / `ts` | In tem (máy chủ) / màn hình In tem / Trạm in |
 | `pl` | Quản lý pallet |
+| `cs` / `tab4_`, `t4_`, `pgh_`, `pl_` (chữ thường, có gạch dưới) | Trợ lý CS (code bản cũ, giữ tên hàm cũ) |
 
 - Hằng số tên sheet: `SH_*`. Tiêu đề cột: `*_HEADERS`.
 

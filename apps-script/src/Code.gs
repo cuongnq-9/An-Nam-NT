@@ -53,12 +53,12 @@ const ROLE_LABELS = {
  */
 const COMMON_FEATURES = ['bc', 'update', 'lookup', 'bank', 'schedule'];
 const ROLE_FEATURES = {
-  admin:           ['scan', 'waiting', 'mine', 'tetnew', 'tetlist', 'kiemke', 'huyhang', 'soanhang', 'bcsoan', 'congno', 'intem', 'tramin', 'pallet'],
+  admin:           ['scan', 'waiting', 'mine', 'tetnew', 'tetlist', 'kiemke', 'huyhang', 'soanhang', 'bcsoan', 'congno', 'intem', 'tramin', 'pallet', 'csassist', 'csorder', 'csslip'],
   manager:         ['scan', 'tetnew', 'tetlist', 'congno'],
   sale:            ['scan', 'tetnew', 'tetlist', 'congno'],
   deliveryman:     ['scan', 'waiting', 'mine'],
   storekeeper:     ['scan', 'waiting', 'kiemke', 'huyhang', 'soanhang', 'bcsoan', 'intem', 'pallet'],
-  customerservice: ['scan', 'tetnew', 'tetlist', 'bcsoan', 'intem'],
+  customerservice: ['scan', 'tetnew', 'tetlist', 'bcsoan', 'intem', 'csassist', 'csorder', 'csslip'],
   accountant:      ['scan', 'congno', 'intem'],
   tramin:          ['tramin']        // tài khoản riêng cho máy trạm in: chỉ màn hình Trạm in
 };
@@ -68,7 +68,8 @@ const FEATURE_LABELS = {
   tetnew: 'Lên đơn Tết', tetlist: 'Đơn Tết đã gửi',
   kiemke: 'Kiểm kê', huyhang: 'BC Hủy hàng', soanhang: 'Soạn hàng',
   bcsoan: 'Báo cáo soạn hàng', congno: 'Công nợ',
-  intem: 'In tem', tramin: 'Trạm in tem (máy tính cạnh máy in)', pallet: 'Quản lý pallet'
+  intem: 'In tem', tramin: 'Trạm in tem (máy tính cạnh máy in)', pallet: 'Quản lý pallet',
+  csassist: 'Hỗ trợ tạo đơn', csorder: 'Xử lý đơn hàng', csslip: 'Phiếu giao hàng'
 };
 /* Phạm vi dữ liệu mặc định theo vai trò:
  *   own = chỉ xem đơn của chính mình, không có bộ lọc (Sale)
@@ -94,7 +95,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-04g';
+const CODE_VERSION = '2026-12-05a';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -123,7 +124,8 @@ const API_FUNCS = {
   listStaff, docsPending, hoAck, homeRemind, adminSetPrioBy, bdHome, bdPost, bdWish, bdImage, setMyDob, getMyDob, msgInbox, msgSend, msgRead, debtReport, debtSetStatus, debtCustList, debtCustSave, debtCustDelete, debtOpenSave, debtSetAmount, debtExport, debtSaveRows, debtOrders, notifList, notifRead,
   debtThread, debtPostMsg, debtSaveNote, debtUpload, debtFile, cctvList, adminSaveCctv, bcsUpload, bcsSave, bcsSearch, bcsPhoto,
   printRequest, printList, printCancel, printNext, printDone,
-  plMap, plInfo, plPutaway, plMove, plPick, plPoll, plProducts, plHistory
+  plMap, plInfo, plPutaway, plMove, plPick, plPoll, plProducts, plHistory,
+  csRun
 };
 function doPost(e) {
   let out;
@@ -4366,4 +4368,2559 @@ function plPick(token, p) {
     reqMark_(p.reqId);
     return { tem: tem, item: String(r[1]), left: left, loc: String(r[10]), lineDone: left <= 0, rest: rest, closed: !rest, map: plAfterWrite_(d.rows) };
   } finally { lock.releaseLock(); }
+}
+
+/* =====================================================================
+ * TRỢ LÝ CS (chuyển từ web app cũ "TRỢ LÝ CS", 05/12/2026)
+ * 3 màn hình: Hỗ trợ tạo đơn (csassist) · Xử lý đơn hàng (csorder, gồm In manual picking list) · Phiếu giao hàng (csslip)
+ * - Giao diện giữ nguyên bản cũ (file cs.html), chạy trong khung của app; mọi lệnh gọi đi qua csRun(token, tên hàm, đối số)
+ * - Dữ liệu vẫn ở file "TRỢ LÝ CS" (cùng file sheet Barcode = Script Property OPS_BARCODE_SS):
+ *   Dashboard, Stock, STK_*, STK_INDEX, T4_LOG, PHIEU_GIAO, LOC_MAP, ITEM_VIN, ITEM_MAR, Barcode, AFF, AKD, CS_CACHE...
+ *   Muốn tách sang file khác: thêm Script Property CS_SS_ID.
+ * - Scheme Tết đọc ở file app (APP_SS_ID)
+ * - Import PDF Vinpearl/Marriott cần bật dịch vụ nâng cao "Drive API" (v2) trong trình soạn Apps Script
+ * ===================================================================== */
+const CS_SS_ID = PropertiesService.getScriptProperties().getProperty('CS_SS_ID') || OPS_BARCODE_SS;
+let CS_SS_MEMO_ = null;
+function cs_ss_() { return CS_SS_MEMO_ || (CS_SS_MEMO_ = SpreadsheetApp.openById(CS_SS_ID)); }
+let CS_USER_ = null;   // người đang gọi (đặt trong csRun) → ghi "Người tạo" phiếu giao, tên người import tồn kho
+
+// Hàm của bản cũ được gọi từ giao diện → các màn hình (tính năng) được phép gọi
+const CS_FUNCS = {
+  searchCustomerLines: ['csassist'],
+  executeProcess_VIN_WebApp: ['csorder'], executeProcess_MAR_WebApp: ['csorder'], getRawDataFromSheet: ['csorder'],
+  pl_locInfo: ['csorder'], pl_saveLocMap: ['csorder'], pl_build: ['csorder'],
+  tab4_processOrder: ['csassist', 'csorder'], tab4_fillBatch: ['csassist', 'csorder'], tab4_undoCommit: ['csassist', 'csorder'],
+  tab4_importStock: ['csassist', 'csorder'], tab4_listStocks: ['csassist', 'csorder'],
+  pgh_init: ['csslip'], pgh_nextNumber: ['csslip'], pgh_itemMap: ['csslip'], pgh_save: ['csslip'], pgh_list: ['csslip'], pgh_get: ['csslip'],
+  clearDataCache: ['csassist', 'csorder', 'csslip'],
+  csCustomers: ['csassist', 'csslip']   // mới: gợi ý tên khách hàng khi gõ
+};
+/** Danh sách khách hàng [[mã, tên]] từ BCGH Data (dùng chung với Lên đơn Tết) → gợi ý tên khi gõ. Cache 6 giờ. */
+function csCustomers() {
+  const hit = cs_cacheGet('cs_cust_v1', 21600);
+  if (hit) return hit;
+  const out = loadCustomers_().filter(r => r[1]);
+  cs_cachePut('cs_cust_v1', out, 21600);
+  return out;
+}
+function csRun(token, name, args) {
+  const u = requireUser_(token);
+  const need = CS_FUNCS[name];
+  if (!need) throw new Error('Hàm không hợp lệ: ' + name);
+  if (!need.some(f => hasFeature_(u, f))) throw new Error('Bạn không có quyền dùng chức năng này.');
+  CS_USER_ = u;
+  args = Array.isArray(args) ? args : [];
+  if (name === 'tab4_importStock') args[1] = Object.assign({}, args[1] || {}, { name: u.name || u.username });
+  const fn = globalThis[name];
+  return fn.apply(null, args);
+}
+
+
+
+/**
+ * ==========================================================================
+ * TAB 1 - 2 - 3: TRA CỨU ĐƠN HÀNG / MÃ HÀNG / FORECAST ACCURACY (BẢN TỐI ƯU TỐC ĐỘ)
+ * - Chỉ đọc các cột cần dùng (không đọc cả sheet), mỗi sheet đọc 1 lần
+ * - Không dùng Utilities.formatDate cho từng dòng
+ * - Cache dữ liệu đã xử lý trong CS_CACHE_SECONDS giây (bấm "Làm mới dữ liệu" để bỏ cache)
+ * - Sắp xếp theo ngày tạo mới nhất trước (đọc được cả ngày dạng Date lẫn dạng chữ)
+ * ==========================================================================
+ */
+const CS_CACHE_SECONDS = 28800;   // thời gian giữ dữ liệu tra cứu: 8 giờ (CacheService tối đa 6 giờ nên phần vượt được giữ thêm trong sheet ẩn CS_CACHE). Bấm "Làm mới dữ liệu" để lấy dữ liệu mới ngay   // thời gian giữ cache (giây). Đặt 0 để tắt cache, luôn đọc trực tiếp từ sheet
+const CS_DATE_ORDER = 'MDY';    // thứ tự ngày dạng chữ trong sheet: 'MDY' = tháng/ngày/năm (như file của bạn), 'DMY' = ngày/tháng/năm, 'AUTO' = tự đoán theo cả file
+const CS_LOOKBACK_DAYS = 90;    // tab Tra cứu đơn hàng / mã hàng / Trợ lý bán đơn chỉ quét đơn tạo trong N ngày gần nhất (tính từ hôm nay)
+const CS_CACHE_SHEET = 'CS_CACHE';            // sheet ẩn: tầng cache thứ hai cho thời hạn dài hơn 6 giờ
+const CS_AGG_SHEET = 'AFF_AGG';             // sheet ẩn lưu số thực tế đã gộp cho Forecast Accuracy
+const CS_AGG_MAX_AGE_HOURS = 8;          // quá số giờ này thì tự tính lại từ sheet AFF
+const CS_AGG_CACHE_SECONDS = 21600;      // tầng 1 tối đa 6 giờ; tầng 2 là chính sheet AFF_AGG (hạn CS_AGG_MAX_AGE_HOURS)
+const CS_AGG_MONTHS_BACK = 8;            // chỉ gộp số thực tế N tháng gần nhất
+const CS_MAX_ROWS = 5000;       // số dòng tối đa hiển thị trong 1 lần tra cứu (mới nhất trước). Đặt 0 để không giới hạn
+
+// ---------------- Tiện ích chung ----------------
+function cs_normHeader(h) {
+  return String(h === null || h === undefined ? "" : h).toLowerCase().trim().replace(/\s+/g, ' ');
+}
+
+function cs_readHeaders(sheet) {
+  const lastCol = sheet.getLastColumn();
+  if (lastCol < 1) return [];
+  return sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(cs_normHeader);
+}
+
+/** Đọc riêng các cột cần dùng (gom các cột liền nhau thành 1 lần đọc). Trả về { n: số dòng dữ liệu, cols: {chỉ số cột: [giá trị theo dòng]} } */
+function cs_readColumns(sheet, wanted, display) {
+  const out = { n: Math.max(sheet.getLastRow() - 1, 0), cols: {} };
+  if (out.n === 0) return out;
+  const list = Array.from(new Set(wanted.filter(i => i >= 0))).sort((a, b) => a - b);
+  let i = 0;
+  while (i < list.length) {
+    let j = i;
+    while (j + 1 < list.length && list[j + 1] === list[j] + 1) j++;
+    const start = list[i], width = list[j] - start + 1;
+    const rng = sheet.getRange(2, start + 1, out.n, width);
+    const vals = display ? rng.getDisplayValues() : rng.getValues();
+    for (let c = 0; c < width; c++) {
+      const arr = new Array(out.n);
+      for (let r = 0; r < out.n; r++) arr[r] = vals[r][c];
+      out.cols[start + c] = arr;
+    }
+    i = j + 1;
+  }
+  return out;
+}
+
+function cleanValueToString(val) {
+  if (val === null || val === undefined || val === "") return "0";
+  let cleaned = String(val).replace(/[^-0-9.]/g, '');
+  return cleaned || "0";
+}
+
+// ---------------- Cache (nén + chia nhỏ để vượt giới hạn 100KB/khóa) ----------------
+function cs_cachePut(key, obj, ttl) {
+  if (!(CS_CACHE_SECONDS > 0)) return;
+  ttl = ttl || CS_CACHE_SECONDS;
+  let b64;
+  try {
+    b64 = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(obj), 'application/octet-stream')).getBytes());
+  } catch (e) { return; }
+  try {                                                     // tầng 1: CacheService (tối đa 6 giờ)
+    const cache = CacheService.getScriptCache();
+    const SIZE = 90000, n = Math.ceil(b64.length / SIZE), pack = {};
+    for (let i = 0; i < n; i++) pack[key + ':' + i] = b64.substr(i * SIZE, SIZE);
+    pack[key + ':meta'] = String(n);
+    cache.putAll(pack, Math.min(ttl, 21600));
+  } catch (e) { /* cache lỗi hoặc dữ liệu quá lớn: bỏ qua */ }
+  if (ttl > 21600) cs_sheetCachePut(key, b64);              // tầng 2: sheet ẩn, để giữ đủ thời hạn dài
+}
+
+function cs_cacheGet(key, ttl) {
+  if (!(CS_CACHE_SECONDS > 0)) return null;
+  ttl = ttl || CS_CACHE_SECONDS;
+  try {
+    const cache = CacheService.getScriptCache();
+    const meta = cache.get(key + ':meta');
+    if (meta) {
+      const n = parseInt(meta, 10), keys = [];
+      for (let i = 0; i < n; i++) keys.push(key + ':' + i);
+      const got = cache.getAll(keys);
+      let b64 = '';
+      let ok = true;
+      for (let i = 0; i < n; i++) { const part = got[key + ':' + i]; if (part === undefined || part === null) { ok = false; break; } b64 += part; }
+      if (ok) return cs_unpack(b64);
+    }
+  } catch (e) { /* xuống tầng 2 */ }
+  if (ttl > 21600) {
+    const b64 = cs_sheetCacheGet(key, ttl);
+    if (b64) {
+      const obj = cs_unpack(b64);
+      if (obj) {                                            // nạp lại tầng 1 cho lần sau
+        try {
+          const cache = CacheService.getScriptCache();
+          const SIZE = 90000, n = Math.ceil(b64.length / SIZE), pack = {};
+          for (let i = 0; i < n; i++) pack[key + ':' + i] = b64.substr(i * SIZE, SIZE);
+          pack[key + ':meta'] = String(n);
+          cache.putAll(pack, 21600);
+        } catch (e) { /* bỏ qua */ }
+        return obj;
+      }
+    }
+  }
+  return null;
+}
+
+function cs_unpack(b64) {
+  try {
+    const bytes = Utilities.base64Decode(b64);
+    return JSON.parse(Utilities.ungzip(Utilities.newBlob(bytes, 'application/x-gzip')).getDataAsString());
+  } catch (e) { return null; }
+}
+
+// ---- Tầng 2: sheet ẩn CS_CACHE (cột A khóa, B thời điểm lưu, C số mảnh, D thứ tự mảnh, E dữ liệu; mỗi mảnh <= 45.000 ký tự) ----
+function cs_cacheSheet(create) {
+  const ss = cs_ss_();
+  let sh = ss.getSheetByName(CS_CACHE_SHEET);
+  if (!sh && create) {
+    sh = ss.insertSheet(CS_CACHE_SHEET);
+    sh.getRange(1, 1, 1, 5).setValues([['key', 'savedAt', 'chunks', 'idx', 'data (cache tự động, đừng sửa)']]);
+    sh.getRange(2, 1, sh.getMaxRows() - 1, 5).setNumberFormat('@');
+    sh.hideSheet();
+  }
+  return sh;
+}
+
+function cs_sheetCachePut(key, b64) {
+  try {
+    const sh = cs_cacheSheet(true);
+    cs_sheetCacheDrop(sh, [key], key.replace(/\d+$/, ''));      // xóa luôn bản của các ngày cũ (cùng tiền tố)
+    const SIZE = 45000, n = Math.ceil(b64.length / SIZE), rows = [], now = String(Date.now());
+    for (let i = 0; i < n; i++) rows.push([key, now, String(n), String(i), b64.substr(i * SIZE, SIZE)]);
+    const start = sh.getLastRow() + 1;
+    if (start + rows.length - 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), start + rows.length - sh.getMaxRows());
+    sh.getRange(start, 1, rows.length, 5).setNumberFormat('@').setValues(rows);
+  } catch (e) { /* ghi sheet lỗi: vẫn còn tầng 1 */ }
+}
+
+function cs_sheetCacheGet(key, ttl) {
+  try {
+    const sh = cs_cacheSheet(false);
+    if (!sh) return null;
+    const n = sh.getLastRow() - 1;
+    if (n < 1) return null;
+    const meta = sh.getRange(2, 1, n, 4).getValues();
+    const parts = [];
+    let total = 0, saved = 0;
+    for (let i = 0; i < meta.length; i++) {
+      if (String(meta[i][0]) === key) { parts.push({ row: i + 2, idx: Number(meta[i][3]) }); total = Number(meta[i][2]); saved = Number(meta[i][1]); }
+    }
+    if (!parts.length || parts.length !== total) return null;
+    if (!saved || (Date.now() - saved) > ttl * 1000) return null;
+    parts.sort((a, b) => a.idx - b.idx);
+    let b64 = '';
+    parts.forEach(p => { b64 += String(sh.getRange(p.row, 5).getValue()); });
+    return b64;
+  } catch (e) { return null; }
+}
+
+function cs_sheetCacheDrop(sh, keys, prefix) {
+  try {
+    const n = sh.getLastRow() - 1;
+    if (n < 1) return;
+    const col = sh.getRange(2, 1, n, 1).getValues();
+    const idx = [];
+    for (let i = 0; i < n; i++) { const k = String(col[i][0]); if (keys.indexOf(k) !== -1 || (prefix && k.indexOf(prefix) === 0)) idx.push(i + 2); }
+    let end = idx.length - 1;
+    while (end >= 0) {
+      let start = end;
+      while (start > 0 && idx[start - 1] === idx[start] - 1) start--;
+      sh.deleteRows(idx[start], end - start + 1);
+      end = start - 1;
+    }
+  } catch (e) { /* bỏ qua */ }
+}
+
+/** Gọi từ nút "Làm mới dữ liệu" trên giao diện */
+function clearDataCache() {
+  try {
+    const cache = CacheService.getScriptCache();
+    ['cs_sales_v3_' + cs_lookback().key, 'cs_aff_v2', 'cs_fc_v1', 'pgh_items_v1', 'cs_cust_v1'].forEach(key => {
+      const meta = cache.get(key + ':meta');
+      const keys = [key + ':meta'];
+      if (meta) for (let i = 0; i < parseInt(meta, 10); i++) keys.push(key + ':' + i);
+      cache.removeAll(keys);
+    });
+    const sh = cs_cacheSheet(false);
+    if (sh) cs_sheetCacheDrop(sh, ['cs_sales_v3_' + cs_lookback().key, 'cs_aff_v2', 'cs_fc_v1', 'pgh_items_v1']);
+    return "OK";
+  } catch (e) { return "Lỗi: " + e; }
+}
+
+/** Mốc bắt đầu của khoảng quét N ngày gần nhất (theo múi giờ của script) */
+function cs_lookback() {
+  const tz = Session.getScriptTimeZone();
+  const p = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd").split("-");
+  const todayTs = Date.UTC(+p[0], +p[1] - 1, +p[2]);
+  const ts = CS_LOOKBACK_DAYS > 0 ? todayTs - CS_LOOKBACK_DAYS * 86400000 : 0;
+  const d = new Date(ts);
+  return { ts: ts, key: p[0] + p[1] + p[2], str: cs_pad2(d.getUTCDate()) + "/" + cs_pad2(d.getUTCMonth() + 1) + "/" + d.getUTCFullYear() };
+}
+
+// ---------------- Ngày tháng ----------------
+const CS_MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+
+function cs_pad2(n) { return (n < 10 ? "0" : "") + n; }
+
+function cs_ymdToInfo(y, m, d) {
+  if (!(y > 1900 && y < 2200 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
+  const ts = Date.UTC(y, m - 1, d);
+  const chk = new Date(ts);
+  if (chk.getUTCMonth() !== m - 1 || chk.getUTCDate() !== d) return null;     // loại ngày không tồn tại (31/02...)
+  return { ts: ts, str: cs_pad2(d) + "/" + cs_pad2(m) + "/" + y };
+}
+
+/** Đọc ngày dạng chữ. Ngày > 12 tự nhận ra là ngày/tháng; chỉ khi cả hai ≤ 12 mới dùng dayFirst chung của file */
+function cs_parseDateString(str, dayFirst) {
+  const s = String(str === null || str === undefined ? "" : str).trim();
+  if (!s) return null;
+  let m = s.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/);                  // yyyy-mm-dd
+  if (m) return cs_ymdToInfo(+m[1], +m[2], +m[3]);
+  m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);                    // dd/mm/yyyy hoặc mm/dd/yyyy
+  if (m) {
+    const a = +m[1], b = +m[2];
+    let y = +m[3]; if (y < 100) y += 2000;
+    let d, mo;
+    if (a > 12) { d = a; mo = b; }
+    else if (b > 12) { d = b; mo = a; }
+    else if (dayFirst) { d = a; mo = b; }
+    else { d = b; mo = a; }
+    return cs_ymdToInfo(y, mo, d);
+  }
+  m = s.match(/^(\d{1,2})[\s\-\/]([A-Za-z]{3,})[\s\-\/,.]*(\d{2,4})/);          // 15-Oct-26
+  if (m && CS_MONTHS[m[2].substr(0, 3).toLowerCase()]) {
+    let y = +m[3]; if (y < 100) y += 2000;
+    return cs_ymdToInfo(y, CS_MONTHS[m[2].substr(0, 3).toLowerCase()], +m[1]);
+  }
+  m = s.match(/^([A-Za-z]{3,})[\s\-]+(\d{1,2}),?\s+(\d{2,4})/);                  // Oct 15, 2026
+  if (m && CS_MONTHS[m[1].substr(0, 3).toLowerCase()]) {
+    let y = +m[3]; if (y < 100) y += 2000;
+    return cs_ymdToInfo(y, CS_MONTHS[m[1].substr(0, 3).toLowerCase()], +m[2]);
+  }
+  return null;
+}
+
+/** raw/disp: giá trị và chuỗi hiển thị của ô ngày. Trả về { ts (UTC nửa đêm, dùng để sắp xếp), str (dd/MM/yyyy) } */
+function cs_dateInfo(raw, disp, dayFirst, tz, memo) {
+  let info = null;
+  // Ngày tạo đơn xuất từ hệ thống dạng giờ Mỹ (mm/dd/yyyy hh:mm AM/PM). Nếu Sheets tự nhận sai thứ tự ngày/tháng theo
+  // vùng (locale) của file thì giá trị Date bị sai; chuỗi đang hiển thị mới là thứ nhìn thấy, nên ưu tiên đọc chuỗi này.
+  if (disp && /^\s*\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}/.test(String(disp))) {
+    info = cs_parseDateString(disp, dayFirst);
+    if (info) return info;
+  }
+  if (raw instanceof Date && !isNaN(raw.getTime())) {
+    const k = raw.getTime();
+    info = memo.get(k);
+    if (info === undefined) {
+      const p = Utilities.formatDate(raw, tz, "yyyy-MM-dd").split("-");    // tính theo múi giờ của file, tránh lệch ngày
+      info = cs_ymdToInfo(+p[0], +p[1], +p[2]);
+      memo.set(k, info);
+    }
+  } else if (typeof raw === 'number' && raw > 20000 && raw < 80000) {         // số seri ngày của Excel / Sheets
+    const dt = new Date(Date.UTC(1899, 11, 30) + Math.floor(raw) * 86400000);
+    info = cs_ymdToInfo(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+  } else {
+    info = cs_parseDateString(disp || raw, dayFirst);
+  }
+  return info || { ts: 0, str: String(disp || "") };
+}
+
+/** So sánh tự nhiên: SO-9 < SO-10 */
+function cs_natCompare(a, b) {
+  const xs = String(a).match(/(\d+)|(\D+)/g) || [], ys = String(b).match(/(\d+)|(\D+)/g) || [];
+  const n = Math.min(xs.length, ys.length);
+  for (let i = 0; i < n; i++) {
+    const p = xs[i], q = ys[i];
+    if (p === q) continue;
+    if (/^\d/.test(p) && /^\d/.test(q)) {
+      const d = Number(p) - Number(q);
+      if (d !== 0) return d;
+      if (p.length !== q.length) return p.length - q.length;
+    } else {
+      return p < q ? -1 : 1;
+    }
+  }
+  return xs.length - ys.length;
+}
+
+// ---------------- TAB 1 & TAB 2: TRA CỨU ĐƠN HÀNG / MÃ HÀNG ----------------
+// Mỗi dòng dữ liệu: [0 salesNo, 1 custReq, 2 custName, 3 custCode, 4 itemCode, 5 itemName, 6 salesQty, 7 delivQty,
+//                    8 status, 9 price, 10 linePct, 11 lineDisc, 12 netAmt, 13 ts, 14 dateStr, 15 thứ tự dòng]
+function cs_buildSalesRows() {
+  const ss = cs_ss_();
+  const tz = ss.getSpreadsheetTimeZone();
+  const pieces = [];
+  let votesDay = 0, votesMonth = 0;
+
+  ['AFF', 'AKD'].forEach(sheetName => {
+    const sheet = ss.getSheetByName(sheetName);
+    if (!sheet) return;
+    const headers = cs_readHeaders(sheet);
+    const g = n => headers.indexOf(n);
+    const idx = {
+      salesNo: g('sales number'), custReq: g('customer requisition'), custName: g('customer name'), custCode: g('customer code'),
+      itemCode: g('item code'), itemName: g('item name'), salesQty: g('sales qty'), delivQty: g('delivered qty'),
+      status: g('sales status name'), price: g('sales price'), linePct: g('line percent'), lineDisc: g('line disc'),
+      netAmt: g('net amount')
+    };
+    const dateIdx = g('date');
+    const data = cs_readColumns(sheet, Object.keys(idx).map(k => idx[k]), false);
+    const dateRaw = cs_readColumns(sheet, [dateIdx], false);
+    const dateDisp = cs_readColumns(sheet, [dateIdx], true);
+    const rawCol = dateIdx !== -1 && dateRaw.cols[dateIdx] ? dateRaw.cols[dateIdx] : [];
+    const dispCol = dateIdx !== -1 && dateDisp.cols[dateIdx] ? dateDisp.cols[dateIdx] : [];
+
+    // Bỏ phiếu: file dùng ngày/tháng hay tháng/ngày (dựa trên các ngày không mơ hồ, toàn bộ dòng)
+    for (let i = 0; i < dispCol.length; i++) {
+      const parts = String(dispCol[i] || "").split(/[\/\-]/);
+      if (parts.length >= 2) {
+        const p0 = parseInt(parts[0], 10), p1 = parseInt(parts[1], 10);
+        if (p0 > 12 && p1 <= 12) votesDay++;
+        if (p1 > 12 && p0 <= 12) votesMonth++;
+      }
+    }
+    pieces.push({ data: data, idx: idx, rawCol: rawCol, dispCol: dispCol });
+  });
+
+  const dayFirst = CS_DATE_ORDER === 'DMY' ? true : (CS_DATE_ORDER === 'MDY' ? false : !(votesMonth > votesDay));
+  const memo = new Map();
+  const rows = [];
+  let seq = 0;
+  const cutoff = cs_lookback().ts;
+  pieces.forEach(p => {
+    const c = k => (p.idx[k] !== -1 ? p.data.cols[p.idx[k]] : null);
+    const C = {};
+    Object.keys(p.idx).forEach(k => { C[k] = c(k); });
+    const val = (k, i) => (C[k] && C[k][i] !== undefined) ? C[k][i] : "";
+    for (let i = 0; i < p.data.n; i++) {
+      const di = cs_dateInfo(p.rawCol[i], p.dispCol[i], dayFirst, tz, memo);
+      if (cutoff && di.ts && di.ts < cutoff) continue;      // chỉ lấy đơn tạo trong CS_LOOKBACK_DAYS ngày gần nhất
+      const pct = val('linePct', i);
+      rows.push([
+        val('salesNo', i), val('custReq', i), val('custName', i), val('custCode', i), val('itemCode', i), val('itemName', i),
+        cleanValueToString(val('salesQty', i)), cleanValueToString(val('delivQty', i)),
+        String(val('status', i)).trim(), cleanValueToString(val('price', i)),
+        pct !== "" ? pct.toString() : "0", cleanValueToString(val('lineDisc', i)), cleanValueToString(val('netAmt', i)),
+        di.ts, di.str, seq++
+      ]);
+    }
+  });
+  return rows;
+}
+
+function cs_getSalesRows() {
+  const ck = 'cs_sales_v3_' + cs_lookback().key;     // khóa cache theo ngày: sang ngày mới tự tính lại mốc 90 ngày
+  let rows = cs_cacheGet(ck);
+  if (!rows) {
+    rows = cs_buildSalesRows();
+    cs_cachePut(ck, rows);
+  }
+  return rows;
+}
+
+/**
+ * TAB 1 & TAB 2: TÌM KIẾM DỮ LIỆU GỐC
+ * Trả về { rows: [...], total: tổng số dòng khớp, truncated: true/false }. Mới nhất trước (theo ngày tạo, rồi số SO giảm dần).
+ */
+function searchData(keyword, type) {
+  try {
+    const searchLower = keyword ? String(keyword).toLowerCase().trim() : "";
+    const all = cs_getSalesRows();
+
+    const matched = [];
+    for (let i = 0; i < all.length; i++) {
+      const r = all[i];
+      let ok;
+      if (type === 'order') {
+        ok = String(r[0]).toLowerCase().includes(searchLower) || String(r[1]).toLowerCase().includes(searchLower) ||
+             String(r[2]).toLowerCase().includes(searchLower) || String(r[3]).toLowerCase().includes(searchLower);
+      } else {
+        ok = String(r[4]).toLowerCase().includes(searchLower);
+      }
+      if (ok) matched.push(r);
+    }
+
+    let ordered;
+    if (type === 'order') {
+      // Gom theo số SO; nhóm mới nhất lên trên, dòng trong 1 SO giữ nguyên thứ tự trong file
+      const groups = new Map();
+      matched.forEach(r => {
+        const key = String(r[0]);
+        let g = groups.get(key);
+        if (!g) { g = { key: key, ts: 0, rows: [] }; groups.set(key, g); }
+        if (r[13] > g.ts) g.ts = r[13];
+        g.rows.push(r);
+      });
+      const list = Array.from(groups.values());
+      list.sort((a, b) => (b.ts - a.ts) || cs_natCompare(b.key, a.key) || (a.rows[0][15] - b.rows[0][15]));
+      ordered = [];
+      let count = 0, truncated = false;
+      for (let i = 0; i < list.length; i++) {
+        if (CS_MAX_ROWS > 0 && count >= CS_MAX_ROWS) { truncated = true; break; }
+        list[i].rows.sort((a, b) => a[15] - b[15]);
+        list[i].rows.forEach(r => ordered.push(r));
+        count += list[i].rows.length;
+      }
+      return JSON.stringify({ rows: ordered.map(cs_rowToObject), total: matched.length, truncated: truncated, since: cs_lookback().str, days: CS_LOOKBACK_DAYS });
+    }
+
+    matched.sort((a, b) => (b[13] - a[13]) || cs_natCompare(b[0], a[0]) || (a[15] - b[15]));
+    const truncated = CS_MAX_ROWS > 0 && matched.length > CS_MAX_ROWS;
+    ordered = truncated ? matched.slice(0, CS_MAX_ROWS) : matched;
+    return JSON.stringify({ rows: ordered.map(cs_rowToObject), total: matched.length, truncated: truncated, since: cs_lookback().str, days: CS_LOOKBACK_DAYS });
+  } catch (e) {
+    return JSON.stringify({ error: e.toString() });
+  }
+}
+
+/** So khớp không phân biệt hoa thường và dấu tiếng Việt */
+function cs_fold(s) {
+  return String(s === null || s === undefined ? "" : s).toLowerCase()
+    .replace(/đ/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * TAB "TRỢ LÝ BÁN ĐƠN": tìm các dòng bán của 1 khách hàng (theo mã hoặc tên) trong CS_LOOKBACK_DAYS ngày gần nhất.
+ * Mới nhất trước. Trả về { rows, total, truncated, since, days }.
+ */
+function searchCustomerLines(keyword) {
+  try {
+    const kw = cs_fold(keyword);
+    if (!kw) return JSON.stringify({ error: "Nhập mã khách hàng hoặc tên khách hàng." });
+    const all = cs_getSalesRows();
+    const cache = new Map();
+    const fold = v => { let f = cache.get(v); if (f === undefined) { f = cs_fold(v); cache.set(v, f); } return f; };
+    const matched = [];
+    for (let i = 0; i < all.length; i++) {
+      const r = all[i];
+      if (fold(r[3]).indexOf(kw) !== -1 || fold(r[2]).indexOf(kw) !== -1) matched.push(r);
+    }
+    // mới nhất lên đầu (ngày tạo đơn đọc theo mm/dd/yyyy), cùng ngày thì số SO lớn hơn lên trước
+    matched.sort((a, b) => (b[13] - a[13]) || cs_natCompare(b[0], a[0]) || (a[15] - b[15]));
+    const MAXR = 20000;
+    const truncated = matched.length > MAXR;
+    const rows = (truncated ? matched.slice(0, MAXR) : matched).map(r => ({
+      salesNo: r[0], custName: r[2], custCode: r[3], itemCode: r[4], itemName: r[5],
+      salesQty: r[6], status: r[8], price: r[9], date: r[14], dateValue: r[13]
+    }));
+    return JSON.stringify({ rows: rows, total: matched.length, truncated: truncated, since: cs_lookback().str, days: CS_LOOKBACK_DAYS });
+  } catch (e) {
+    return JSON.stringify({ error: e.toString() });
+  }
+}
+
+function cs_rowToObject(r) {
+  return {
+    salesNo: r[0], custReq: r[1], custName: r[2], custCode: r[3], itemCode: r[4], itemName: r[5],
+    salesQty: r[6], delivQty: r[7], status: r[8], price: r[9], linePct: r[10], lineDisc: r[11], netAmt: r[12],
+    dateValue: r[13], date: r[14]
+  };
+}
+
+// ---------------- TAB 3: FORECAST ACCURACY ----------------
+function getFilterOptions() {
+  const ss = cs_ss_();
+  const sheet = ss.getSheetByName("FC");
+  const n = sheet.getLastRow() - 1;
+  const depts = new Set(), channels = new Set(), brands = new Set();
+  if (n > 0) {
+    const data = sheet.getRange(2, 1, n, 4).getValues();       // chỉ cần cột A, B, D
+    for (let i = 0; i < data.length; i++) {
+      if (data[i][0]) depts.add(data[i][0]);
+      if (data[i][1]) channels.add(data[i][1]);
+      if (data[i][3]) brands.add(data[i][3]);
+    }
+  }
+  return { depts: Array.from(depts).sort(), channels: Array.from(channels).sort(), brands: Array.from(brands).sort() };
+}
+
+/**
+ * Gộp sẵn số thực tế (ACT) từ sheet AFF theo: mã hàng -> kênh -> tháng (yy-MMM).
+ * Kết quả rất nhỏ nên cache được và không phải duyệt lại từng dòng AFF ở mỗi lần xem.
+ */
+function cs_buildAffAggregate() {
+  const ss = cs_ss_();
+  const sheet = ss.getSheetByName("AFF");
+  const tz = Session.getScriptTimeZone();
+  const agg = {};
+  if (!sheet) return agg;
+  const h = cs_readHeaders(sheet);
+  const cIdx = {
+    id: h.indexOf("item code"), chan: h.indexOf("channel code"), salesQty: h.indexOf("sales qty"),
+    deliveredQty: h.indexOf("delivered qty"), status: h.indexOf("sales status name"),
+    month: h.indexOf("month"), year: h.indexOf("year")
+  };
+  const data = cs_readColumns(sheet, Object.keys(cIdx).map(k => cIdx[k]), true);
+  const col = k => (cIdx[k] !== -1 ? data.cols[cIdx[k]] : null);
+  const C = {};
+  Object.keys(cIdx).forEach(k => { C[k] = col(k); });
+  const keyMemo = new Map();
+  const nowD = new Date();
+  const minTime = new Date(nowD.getFullYear(), nowD.getMonth() - CS_AGG_MONTHS_BACK, 1).getTime();   // bỏ qua tháng cũ hơn mức Forecast cần hiển thị
+
+  for (let i = 0; i < data.n; i++) {
+    const id = C.id ? String(C.id[i]).trim() : "";
+    if (!id) continue;
+    const valMonth = C.month ? C.month[i] : "", valYear = C.year ? C.year[i] : "";
+    if (!valMonth || !valYear) continue;
+
+    const mk = valMonth + "|" + valYear;
+    let k = keyMemo.get(mk);
+    if (k === undefined) {
+      try {
+        let d;
+        if (!isNaN(valMonth) && !isNaN(valYear)) d = new Date(valYear, parseInt(valMonth) - 1, 1);
+        else d = new Date(valMonth + " 1, " + valYear);
+        k = d.getTime() < minTime ? null : Utilities.formatDate(d, tz, "yy-MMM");
+      } catch (e) { k = null; }
+      keyMemo.set(mk, k);
+    }
+    if (!k) continue;
+
+    const status = String(C.status ? C.status[i] : "").toLowerCase();
+    let add = 0;
+    if (status.includes("open order")) add = parseSafeNumber(C.salesQty ? C.salesQty[i] : "");
+    else if (status.includes("invoiced") || status.includes("delivered")) add = parseSafeNumber(C.deliveredQty ? C.deliveredQty[i] : "");
+    if (!add) continue;
+
+    const chan = String(C.chan ? C.chan[i] : "").trim().toUpperCase();
+    if (!agg[id]) agg[id] = {};
+    if (!agg[id][chan]) agg[id][chan] = {};
+    agg[id][chan][k] = (agg[id][chan][k] || 0) + add;
+  }
+  return agg;
+}
+
+/**
+ * Số thực tế (ACT) đã gộp sẵn. Thứ tự lấy: cache (6 giờ) -> sheet ẩn AFF_AGG (nếu chưa quá CS_AGG_MAX_AGE_HOURS giờ)
+ * -> tính lại từ sheet AFF (chậm, chỉ làm khi hết hạn hoặc bấm "Cập nhật số liệu thực tế").
+ * Trả về { meta: { builtAt }, data: { mã hàng: { kênh: { tháng: số lượng } } } }
+ */
+function cs_getAffAggregate(force) {
+  if (!force) {
+    const c = cs_cacheGet('cs_aff_v2', CS_AGG_CACHE_SECONDS);
+    if (c) return c;
+    const s = cs_readAggSheet();
+    if (s) { cs_cachePut('cs_aff_v2', s, CS_AGG_CACHE_SECONDS); return s; }
+  }
+  const lock = LockService.getScriptLock();
+  let locked = false;
+  try { lock.waitLock(60000); locked = true; } catch (e) { /* vẫn tiếp tục tính */ }
+  try {
+    if (!force) {                                   // người khác vừa tính xong trong lúc chờ khóa
+      const s2 = cs_readAggSheet();
+      if (s2) { cs_cachePut('cs_aff_v2', s2, CS_AGG_CACHE_SECONDS); return s2; }
+    }
+    const data = cs_buildAffAggregate();
+    const out = { meta: { builtAt: Date.now() }, data: data };
+    cs_writeAggSheet(out);
+    cs_cachePut('cs_aff_v2', out, CS_AGG_CACHE_SECONDS);
+    return out;
+  } finally { if (locked) lock.releaseLock(); }
+}
+
+function cs_readAggSheet() {
+  try {
+    const sh = cs_ss_().getSheetByName(CS_AGG_SHEET);
+    if (!sh) return null;
+    const builtAt = Number(sh.getRange(1, 2).getValue());
+    if (!builtAt || (Date.now() - builtAt) > CS_AGG_MAX_AGE_HOURS * 3600000) return null;
+    const n = sh.getLastRow() - 2;
+    const data = {};
+    if (n > 0) {
+      const v = sh.getRange(3, 1, n, 4).getValues();
+      for (let i = 0; i < v.length; i++) {
+        const id = String(v[i][0]), ch = String(v[i][1]), mo = String(v[i][2]), q = Number(v[i][3]) || 0;
+        if (!id || !mo) continue;
+        if (!data[id]) data[id] = {};
+        if (!data[id][ch]) data[id][ch] = {};
+        data[id][ch][mo] = q;
+      }
+    }
+    return { meta: { builtAt: builtAt }, data: data };
+  } catch (e) { return null; }
+}
+
+function cs_writeAggSheet(out) {
+  try {
+    const ss = cs_ss_();
+    let sh = ss.getSheetByName(CS_AGG_SHEET);
+    if (!sh) { sh = ss.insertSheet(CS_AGG_SHEET); sh.hideSheet(); }
+    const flat = [];
+    Object.keys(out.data).forEach(id => Object.keys(out.data[id]).forEach(ch => Object.keys(out.data[id][ch]).forEach(mo => {
+      flat.push([id, ch, mo, out.data[id][ch][mo]]);
+    })));
+    sh.clear();
+    sh.getRange(1, 1, 2, 4).setValues([["builtAt", out.meta.builtAt, "(sheet tự động tạo - số thực tế đã gộp cho tab Forecast Accuracy, đừng sửa tay)", ""], ["Item code", "Channel", "Month", "Act"]]);
+    if (flat.length) {
+      sh.getRange(3, 3, flat.length, 1).setNumberFormat("@");
+      sh.getRange(3, 1, flat.length, 4).setValues(flat);
+    }
+  } catch (e) { /* không ghi được sheet: vẫn dùng cache */ }
+}
+
+/** Nút "Cập nhật số liệu thực tế" trên tab Forecast Accuracy */
+function forecastRefreshActual() {
+  try {
+    const r = cs_getAffAggregate(true);
+    return JSON.stringify({ ok: true, builtAt: r.meta.builtAt, items: Object.keys(r.data).length });
+  } catch (e) { return JSON.stringify({ error: e.toString() }); }
+}
+
+/** Bảng FC đọc 1 lần rồi cache (đọc cả sheet mỗi lần xem là phần chậm thứ hai) */
+function cs_getFcValues() {
+  let v = cs_cacheGet('cs_fc_v1');
+  if (!v) {
+    v = cs_ss_().getSheetByName("FC").getDataRange().getDisplayValues();
+    cs_cachePut('cs_fc_v1', v);
+  }
+  return v;
+}
+
+function getForecastReportData(filters) {
+  try {
+    const fcDisplayValues = cs_getFcValues();
+    const fcHeaders = fcDisplayValues[0];
+    const allMonths = fcHeaders.slice(6);
+
+    let targetChannels = [];
+    if (filters.channel) {
+      targetChannels = [String(filters.channel).trim().toUpperCase()];
+    } else if (filters.dept) {
+      const dept = String(filters.dept).trim().toUpperCase();
+      if (dept === "RETAIL") targetChannels = ["GT", "MT"];
+      else if (dept === "HORECA") targetChannels = ["HC"];
+    }
+
+    const now = new Date();
+    const minTime = new Date(now.getFullYear(), now.getMonth() - 6, 1).getTime();
+    const maxTime = new Date(now.getFullYear(), now.getMonth() + 3, 1).getTime();
+
+    const displayMonths = allMonths.filter(m => {
+      const parts = m.split('-');
+      const year = 2000 + parseInt(parts[0]);
+      const monthStr = parts[1];
+      const d = new Date(monthStr + " 1, " + year);
+      return d.getTime() >= minTime && d.getTime() <= maxTime;
+    });
+
+    const showSet = new Set(displayMonths);
+    const monthCols = [];                                   // [{m, col}] chỉ các tháng cần hiển thị (giảm tính toán + dung lượng trả về)
+    allMonths.forEach((m, idx) => { if (showSet.has(m)) monthCols.push({ m: m, col: 6 + idx }); });
+
+    const avgKeys = [];
+    for (let i = 1; i <= 3; i++) {
+      let d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      avgKeys.push(Utilities.formatDate(d, Session.getScriptTimeZone(), "yy-MMM"));
+    }
+
+    const makeRegex = (str) => {
+      if (!str) return null;
+      return new RegExp("^" + str.split("*").map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(".*") + "$", "i");
+    };
+    const idReg = makeRegex(filters.itemID);
+    const nameReg = makeRegex(filters.itemName);
+    let resultObj = {};
+
+    for (let i = 1; i < fcDisplayValues.length; i++) {
+      const row = fcDisplayValues[i];
+      const itemId = String(row[2] || "").trim();
+      if (!itemId) continue;
+
+      const rowChanCode = String(row[1]).trim().toUpperCase();
+      if (targetChannels.length > 0 && !targetChannels.includes(rowChanCode)) continue;
+      if (filters.brand && String(row[3]).trim() !== filters.brand) continue;
+      if (idReg && !idReg.test(itemId)) continue;
+      if (nameReg && !nameReg.test(String(row[4]))) continue;
+
+      if (!resultObj[itemId]) {
+        resultObj[itemId] = { id: itemId, name: String(row[4] || ""), values: {} };
+        monthCols.forEach(mc => resultObj[itemId].values[mc.m] = { fc: 0, act: 0 });
+      }
+      for (let q = 0; q < monthCols.length; q++) {
+        resultObj[itemId].values[monthCols[q].m].fc += parseSafeNumber(row[monthCols[q].col]);
+      }
+    }
+
+    // ACT lấy từ bảng đã gộp sẵn của sheet AFF
+    const aggAll = Object.keys(resultObj).length ? cs_getAffAggregate(false) : { meta: {}, data: {} };
+    const agg = aggAll.data;
+    Object.keys(resultObj).forEach(id => {
+      const byChan = agg[id];
+      if (!byChan) return;
+      const chans = targetChannels.length > 0 ? targetChannels : Object.keys(byChan);
+      chans.forEach(ch => {
+        const byMonth = byChan[ch];
+        if (!byMonth) return;
+        Object.keys(byMonth).forEach(k => {
+          if (resultObj[id].values[k]) resultObj[id].values[k].act += byMonth[k];
+        });
+      });
+    });
+
+    const finalData = Object.values(resultObj).map(item => {
+      monthCols.forEach(mc => {
+        const v = item.values[mc.m];
+        v.fa = v.fc > 0 ? Math.round((v.act / v.fc) * 100) : 0;
+      });
+
+      let sFC = 0, sAct = 0;
+      avgKeys.forEach(k => {
+        if (item.values[k]) { sFC += item.values[k].fc; sAct += item.values[k].act; }
+      });
+
+      item.avg3m = {
+        fc: Math.round(sFC / 3),
+        act: Math.round(sAct / 3),
+        fa: sFC > 0 ? Math.round((sAct / sFC) * 100) : 0
+      };
+
+      return item;
+    }).filter(item => item.avg3m.fc > 0 || item.avg3m.act > 0);
+
+    return JSON.stringify({ data: finalData, months: displayMonths, actBuiltAt: aggAll.meta ? aggAll.meta.builtAt : 0 });
+  } catch (e) {
+    return JSON.stringify({ error: e.toString() });
+  }
+}
+
+function parseSafeNumber(val) {
+  if (!val) return 0;
+  let str = String(val).trim();
+  if (str === "") return 0;
+
+  // Nếu là chuỗi hiển thị, ta chỉ giữ lại số, dấu chấm và dấu phẩy
+  // Bước quan trọng: Nếu có cả dấu chấm và dấu phẩy, ta xử lý như Logic thông minh trước đó
+  const commaCount = (str.match(/,/g) || []).length;
+  const dotCount = (str.match(/\./g) || []).length;
+
+  if (commaCount > 0 && dotCount > 0) {
+    if (str.lastIndexOf(',') > str.lastIndexOf('.')) {
+      str = str.replace(/\./g, '').replace(',', '.');
+    } else {
+      str = str.replace(/,/g, '');
+    }
+  } else if (commaCount > 1) {
+    str = str.replace(/,/g, '');
+  } else if (dotCount > 1) {
+    str = str.replace(/\./g, '');
+  } else if (commaCount === 1) {
+    const parts = str.split(',');
+    if (parts[1].length !== 3) str = str.replace(',', '.');
+    else str = str.replace(',', '');
+  }
+
+  let cleanVal = str.replace(/[^0-9.-]/g, '');
+  return parseFloat(cleanVal) || 0;
+}
+
+
+// =====================================================================
+// TAB "PHIẾU GIAO HÀNG": tạo phiếu giao hàng Manual / Biên bản bàn giao vận chuyển
+// Dữ liệu lưu ở sheet PHIEU_GIAO (mỗi dòng hàng 1 dòng, cùng cấu trúc sheet "TẠO PHIẾU MANUAL" + vài cột bổ sung)
+// Mẫu phiếu (AFF / AKD / AGM) và link logo nằm trong Index.html (TEMPLATE_LOGOS) như file TẠO PHIẾU GIAO HÀNG cũ. Sheet tự được tạo khi mở tab lần đầu.
+// =====================================================================
+const PGH_SHEET = 'PHIEU_GIAO';
+const PGH_PREFIX = 'NTMDN';     // số phiếu tự động = NTMDN + số thứ tự
+const PGH_PAD = 6;              // số chữ số của phần số thứ tự (NTMDN000001)
+const PGH_HEADERS = ['Thời gian tạo', 'Trạng thái', 'Số PO', 'Số SO', 'Bên giao - Tên', 'Bên giao - Địa chỉ', 'Bên giao - SĐT', 'Bên giao - Đại diện',
+  'Bên nhận - Tên', 'Bên nhận - Địa chỉ', 'Bên nhận - SĐT', 'Bên nhận - Đại diện', 'STT', 'Mã vạch', 'Mã hàng', 'Tên hàng', 'Batch',
+  'Số lượng', 'ĐVT', 'Đơn giá', 'VAT (%)', 'Thành tiền', 'FINAL STATUS', 'Loại phiếu', 'Mẫu phiếu', 'Nội dung giao hàng', 'Hiện giá', 'Cập nhật lúc', 'Người tạo', 'Ghi chú dòng'];
+
+function pgh_sheet(ss, name, headers, seed) {
+  let sh = ss.getSheetByName(name);
+  if (sh) {
+    if (sh.getLastColumn() < headers.length) {            // bản cũ thiếu cột mới: bổ sung tiêu đề
+      sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#e9ecef');
+    }
+    return sh;
+  }
+  sh = ss.insertSheet(name);
+  sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#e9ecef');
+  sh.setFrozenRows(1);
+  sh.getRange(2, 1, sh.getMaxRows() - 1, headers.length).setNumberFormat('@');      // giữ nguyên chữ (batch, số điện thoại, số phiếu...)
+  if (seed && seed.length) sh.getRange(2, 1, seed.length, headers.length).setValues(seed);
+  return sh;
+}
+
+function pgh_ss() {
+  const ss = cs_ss_();
+  return { ss: ss, sh: pgh_sheet(ss, PGH_SHEET, PGH_HEADERS) };
+}
+
+function pgh_num(v) {
+  if (typeof v === 'number') return v;
+  const s = String(v === null || v === undefined ? '' : v).trim();
+  if (!s) return 0;
+  return parseSafeNumber(s);
+}
+
+function pgh_next(sh) {
+  const n = sh.getLastRow() - 1;
+  let max = 0;
+  if (n > 0) {
+    const col = sh.getRange(2, 4, n, 1).getValues();
+    const re = new RegExp('^' + PGH_PREFIX + '(\\d+)$', 'i');
+    for (let i = 0; i < col.length; i++) {
+      const m = String(col[i][0]).trim().match(re);
+      if (m) max = Math.max(max, parseInt(m[1], 10));
+    }
+  }
+  return PGH_PREFIX + String(max + 1).padStart(PGH_PAD, '0');
+}
+
+/** Mở tab: tạo sheet nếu chưa có, trả về mẫu phiếu + số phiếu kế tiếp */
+function pgh_init() {
+  try {
+    const o = pgh_ss();
+    return JSON.stringify({ next: pgh_next(o.sh) });
+  } catch (e) { return JSON.stringify({ error: e.toString() }); }
+}
+
+function pgh_nextNumber() {
+  try { return JSON.stringify({ next: pgh_next(pgh_ss().sh) }); } catch (e) { return JSON.stringify({ error: e.toString() }); }
+}
+
+/** Bản đồ mã hàng -> [tên, barcode] từ sheet Barcode để form tự điền tên hàng / mã vạch */
+function pgh_itemMap() {
+  try {
+    let map = cs_cacheGet('pgh_items_v1');
+    if (!map) {
+      const bc = t4_readSheet(cs_ss_(), 'Barcode');
+      const ci = t4_col(bc, 'item code', 'Barcode'), ni = t4_col(bc, 'item name', 'Barcode');
+      let bi = -1; try { bi = t4_col(bc, 'barcode', 'Barcode'); } catch (e) { bi = -1; }
+      map = {};
+      for (let i = 1; i < bc.values.length; i++) {
+        const c = t4_str(bc.values[i][ci]);
+        if (c && !map[c.toUpperCase()]) map[c.toUpperCase()] = [c, t4_str(bc.values[i][ni]), bi >= 0 ? t4_str(bc.values[i][bi]) : ''];
+      }
+      cs_cachePut('pgh_items_v1', map);
+    }
+    return JSON.stringify({ map: map });
+  } catch (e) { return JSON.stringify({ error: e.toString() }); }
+}
+
+function pgh_rowsToSlip(rows) {
+  const r0 = rows[0];
+  return {
+    created: String(r0[0]), status: String(r0[1]), po: String(r0[2]), number: String(r0[3]),
+    sender: { name: String(r0[4]), addr: String(r0[5]), phone: String(r0[6]), rep: String(r0[7]) },
+    receiver: { name: String(r0[8]), addr: String(r0[9]), phone: String(r0[10]), rep: String(r0[11]) },
+    finalStatus: String(r0[22]), type: String(r0[23]) === 'bienban' ? 'bienban' : 'manual', template: String(r0[24]),
+    content: String(r0[25]), showPrice: String(r0[26]) === 'TRUE' || String(r0[26]) === '1', updated: String(r0[27]), user: String(r0[28]),
+    lines: rows.map(r => ({
+      barcode: String(r[13]), code: String(r[14]), name: String(r[15]), batch: String(r[16]),
+      qty: pgh_num(r[17]), unit: String(r[18]), price: pgh_num(r[19]), vat: pgh_num(r[20]), total: pgh_num(r[21]), note: String(r[29] || '')
+    }))
+  };
+}
+
+function pgh_stamp() { return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy HH:mm"); }
+
+/** Xóa toàn bộ dòng của 1 số phiếu (xóa theo từng khối liền nhau, từ dưới lên). Trả về thời gian tạo cũ nếu có. */
+let PGH_OLD_FINAL = '';     // cột Final Status do bạn tự ghi chú trong sheet: giữ nguyên khi sửa phiếu
+function pgh_deleteNumber(sh, number) {
+  const n = sh.getLastRow() - 1;
+  if (n < 1) return '';
+  const vals = sh.getRange(2, 1, n, 23).getValues();
+  const idx = [];
+  let created = '';
+  PGH_OLD_FINAL = '';
+  for (let i = 0; i < n; i++) if (String(vals[i][3]).trim().toUpperCase() === number.toUpperCase()) { idx.push(i + 2); if (!created) { created = String(vals[i][0]); PGH_OLD_FINAL = String(vals[i][22] || ''); } }
+  let end = idx.length - 1;
+  while (end >= 0) {
+    let start = end;
+    while (start > 0 && idx[start - 1] === idx[start] - 1) start--;
+    sh.deleteRows(idx[start], end - start + 1);
+    end = start - 1;
+  }
+  return created;
+}
+
+function pgh_numberExists(sh, number) {
+  const n = sh.getLastRow() - 1;
+  if (n < 1) return false;
+  const vals = sh.getRange(2, 4, n, 1).getValues();
+  for (let i = 0; i < n; i++) if (String(vals[i][0]).trim().toUpperCase() === number.toUpperCase()) return true;
+  return false;
+}
+
+/**
+ * Lưu phiếu (tạo mới hoặc sửa).
+ * slip: { number, autoNumber, editing (số phiếu gốc khi đang sửa), po, status, finalStatus, type, template, content, showPrice, sender{}, receiver{}, lines[] }
+ */
+function pgh_save(slip) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(30000);
+    const o = pgh_ss();
+    const sh = o.sh;
+    slip = slip || {};
+    let number = String(slip.number || '').trim();
+    const editing = String(slip.editing || '').trim();
+    if (!number) return JSON.stringify({ error: 'Chưa có số phiếu.' });
+    let lines = (slip.lines || []).filter(l => String(l.code || l.name || '').trim() || pgh_num(l.qty) > 0);
+    if (!lines.length) {
+      if (slip.status !== 'DRAFT') return JSON.stringify({ error: 'Phiếu chưa có dòng hàng nào.' });
+      lines = [{}];      // bản nháp chưa có hàng: vẫn lưu phần thông tin chung (giống file cũ)
+    }
+
+    let created = '';
+    PGH_OLD_FINAL = '';
+    let renumbered = false;
+    if (editing) {
+      if (number.toUpperCase() !== editing.toUpperCase() && pgh_numberExists(sh, number))
+        return JSON.stringify({ error: 'Số phiếu "' + number + '" đã tồn tại, hãy chọn số khác.' });
+      created = pgh_deleteNumber(sh, editing);
+    } else if (pgh_numberExists(sh, number)) {
+      if (slip.autoNumber) { number = pgh_next(sh); renumbered = true; }
+      else return JSON.stringify({ error: 'Số phiếu "' + number + '" đã tồn tại, hãy chọn số khác.' });
+    }
+
+    const now = pgh_stamp();
+    const s = slip.sender || {}, r = slip.receiver || {};
+    const user = CS_USER_ ? CS_USER_.name : '';
+    const rows = lines.map((l, i) => {
+      const qty = pgh_num(l.qty), price = pgh_num(l.price), vat = pgh_num(l.vat);
+      const total = l.total !== undefined && l.total !== '' ? pgh_num(l.total) : Math.round(qty * price * (1 + vat / 100));
+      return [created || now, slip.status === 'DRAFT' ? 'DRAFT' : 'CONFIRMED', slip.po || '', number,
+        s.name || '', s.addr || '', s.phone || '', s.rep || '',
+        r.name || '', r.addr || '', r.phone || '', r.rep || '',
+        String(i + 1), String(l.barcode || ''), String(l.code || ''), String(l.name || ''), String(l.batch || ''),
+        qty, String(l.unit || ''), price, vat, total,
+        (slip.finalStatus || PGH_OLD_FINAL || ''), slip.type === 'bienban' ? 'bienban' : 'manual', slip.template || '', slip.content || '',
+        slip.showPrice ? 'TRUE' : 'FALSE', now, user, String(l.note || '')];
+    });
+    const start = sh.getLastRow() + 1;
+    if (start + rows.length - 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), start + rows.length - sh.getMaxRows());
+    sh.getRange(start, 1, rows.length, PGH_HEADERS.length).setNumberFormat('@').setValues(rows);
+    return JSON.stringify({ ok: true, number: number, renumbered: renumbered, next: pgh_next(sh) });
+  } catch (e) {
+    return JSON.stringify({ error: e.toString() });
+  } finally {
+    try { lock.releaseLock(); } catch (e) { /* bỏ qua */ }
+  }
+}
+
+/** Lịch sử: mỗi phiếu 1 dòng tóm tắt, mới nhất trước. q lọc theo số phiếu / PO / tên bên nhận / mã hoặc tên hàng. */
+function pgh_list(q, limit) {
+  try {
+    const o = pgh_ss();
+    const n = o.sh.getLastRow() - 1;
+    if (n < 1) return JSON.stringify({ slips: [], total: 0 });
+    const vals = o.sh.getRange(2, 1, n, PGH_HEADERS.length).getValues();
+    const groups = new Map();
+    for (let i = 0; i < vals.length; i++) {
+      const key = String(vals[i][3]).trim().toUpperCase();
+      if (!key) continue;
+      let g = groups.get(key);
+      if (!g) { g = { rows: [], idx: i }; groups.set(key, g); }
+      g.rows.push(vals[i]);
+    }
+    const kw = cs_fold(q || '');
+    const sortKey = s => { const m = String(s).match(/(\d{2})\/(\d{2})\/(\d{4})\s*(\d{2}):(\d{2})/); return m ? m[3] + m[2] + m[1] + m[4] + m[5] : '0'; };
+    let list = [];
+    groups.forEach(g => {
+      const s = pgh_rowsToSlip(g.rows);
+      const lines = s.lines;
+      const hay = cs_fold([s.number, s.po, s.sender.name, s.receiver.name, s.receiver.addr, s.finalStatus, s.content,
+        lines.map(l => l.code + ' ' + l.name).join(' ')].join(' '));
+      if (kw && hay.indexOf(kw) === -1) return;
+      list.push({
+        number: s.number, status: s.status, created: s.created, updated: s.updated, type: s.type, template: s.template, po: s.po, finalStatus: s.finalStatus,
+        senderName: s.sender.name, receiverName: s.receiver.name, receiverAddr: s.receiver.addr,
+        lineCount: lines.length, totalQty: lines.reduce((a, l) => a + l.qty, 0),
+        preview: lines.slice(0, 3).map(l => (l.code ? l.code + ' ' : '') + l.name + ' ×' + l.qty).join('; ') + (lines.length > 3 ? '; +' + (lines.length - 3) + ' dòng nữa' : ''),
+        _k: sortKey(s.created), _i: g.idx
+      });
+    });
+    list.sort((a, b) => (a._k < b._k ? 1 : a._k > b._k ? -1 : b._i - a._i));
+    const total = list.length;
+    list = list.slice(0, limit || 200);
+    list.forEach(x => { delete x._k; delete x._i; });
+    return JSON.stringify({ slips: list, total: total });
+  } catch (e) { return JSON.stringify({ error: e.toString() }); }
+}
+
+function pgh_get(number) {
+  try {
+    const o = pgh_ss();
+    const n = o.sh.getLastRow() - 1;
+    if (n < 1) return JSON.stringify({ error: 'Chưa có phiếu nào.' });
+    const vals = o.sh.getRange(2, 1, n, PGH_HEADERS.length).getValues();
+    const rows = vals.filter(r => String(r[3]).trim().toUpperCase() === String(number).trim().toUpperCase());
+    if (!rows.length) return JSON.stringify({ error: 'Không tìm thấy phiếu ' + number });
+    return JSON.stringify({ slip: pgh_rowsToSlip(rows) });
+  } catch (e) { return JSON.stringify({ error: e.toString() }); }
+}
+
+/**
+ * Hàm tự động chạy khi mở file để tạo Menu tùy chỉnh
+ */
+
+
+
+
+
+/**
+ * HÀM TỔNG HỢP: IMPORT + THỐNG KÊ (DÀNH RIÊNG CHO KHÁCH HÀNG MARRIOTT)
+ * Gán hàm này vào nút bấm tương ứng trên Sheet
+ */
+
+/**
+ * HÀM 2: THỰC THI (SERVER-SIDE)
+ */
+function executeProcess_MAR(base64Data, fileName) {
+  try {
+    const spreadsheetId = CS_SS_ID;
+    const ss = SpreadsheetApp.openById(spreadsheetId);
+    const dashSheet = ss.getSheetByName('Dashboard');
+    const itemMarSheet = ss.getSheetByName('ITEM_MAR');
+    const barcodeSheet = ss.getSheetByName('Barcode');
+
+    const splitData = base64Data.split(',');
+    const decoded = Utilities.base64Decode(splitData[1]);
+    const blob = Utilities.newBlob(decoded, 'application/pdf', fileName);
+
+    let finalData = [];
+    let po = "", subject = "";
+
+    // --- PHẦN 1: TRÍCH XUẤT FILE ---
+    if (fileName.toLowerCase().endsWith(".pdf") || splitData[0].includes("pdf")) {
+      const resource = { title: fileName, mimeType: 'application/vnd.google-apps.document' };
+      const tempFile = Drive.Files.insert(resource, blob, { convert: true, ocrLanguage: "vi" });
+      Utilities.sleep(4500); 
+      const doc = DocumentApp.openById(tempFile.id);
+      const rawText = doc.getBody().getText();
+      const allCells = rawText.split("\n").map(item => item.trim()).filter(item => item !== "");
+
+      let idxMa = allCells.findIndex(t => /Mã hàng/i.test(t));
+      if (idxMa === -1) { Drive.Files.remove(tempFile.id); return "❌ Không tìm thấy tiêu đề 'Mã hàng' trong PDF."; }
+
+      let offTen = (allCells.findIndex(t => /Tên mặt hàng/i.test(t)) - idxMa) || 1;
+      let offQty = (allCells.findIndex(t => /S\.Lượng/i.test(t)) - idxMa) || 3;
+      let offUnit = (allCells.findIndex(t => /ĐVT/i.test(t)) - idxMa) || 2;
+      let offGia = (allCells.findIndex(t => /Đơn giá/i.test(t)) - idxMa) || 4;
+
+      po = (rawText.match(/PO NUMBER\s*[:\-]?\s*([^<\n\r]+)/i) || ["", ""])[1].trim();
+      subject = (rawText.match(/Subject\s*[:\-]?\s*([^<\n\r]+)/i) || ["", ""])[1].trim();
+
+      for (let i = idxMa + 1; i < allCells.length; i++) {
+        if (allCells[i].length > 2 && !/Mã hàng|Tên mặt hàng|ĐVT|S\.Lượng|Đơn giá|Trang|Page/i.test(allCells[i])) {
+          let qty = cleanToNumber_Fixed(allCells[i + offQty]);
+          if (qty > 0) {
+            finalData.push([po, subject, allCells[i], allCells[i + offTen], qty, allCells[i + offUnit], cleanToNumber_Fixed(allCells[i + offGia])]);
+          }
+        }
+      }
+      doc.saveAndClose();
+      Drive.Files.remove(tempFile.id);
+    } else {
+      const htmlContent = blob.getDataAsString("UTF-8");
+      const cells = htmlContent.split(/<td[^>]*>/i).map(c => c.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()).filter(c => c !== "");
+      po = (htmlContent.match(/PO NUMBER\s*[:\-]?\s*([^<\n\r]+)/i) || ["", ""])[1].trim();
+      subject = (htmlContent.match(/Subject\s*[:\-]?\s*([^<\n\r]+)/i) || ["", ""])[1].trim();
+      for (let i = 0; i < cells.length; i++) {
+        if (cells[i].startsWith("L00")) {
+          finalData.push([po, subject, cells[i], cells[i+1], cleanToNumber_Fixed(cells[i+3]), cells[i+4], cleanToNumber_Fixed(cells[i+5])]);
+        }
+      }
+    }
+
+    if (finalData.length === 0) return "❌ Không tìm thấy dữ liệu trong file.";
+
+    // --- PHẦN 2: GHI DASHBOARD ---
+    const lastRowDash = dashSheet.getLastRow();
+    if (lastRowDash >= 6) dashSheet.getRange(6, 1, lastRowDash - 5, 7).clearContent();
+    dashSheet.getRange(6, 1, finalData.length, 7).setValues(finalData);
+
+    // --- PHẦN 3: TRA CỨU MAP (TỐI ƯU THEO HÀM GỐC CỦA BẠN) ---
+    
+    // Tìm Header dòng 5 Dashboard
+    const dashHeaders = dashSheet.getRange(5, 1, 1, dashSheet.getLastColumn()).getValues()[0].map(h => h.toString().trim().toLowerCase());
+    const colIdxDCode = dashHeaders.indexOf("item code");
+    const colIdxDSales = dashHeaders.indexOf("sales qty");
+    const colIdxDName = dashHeaders.indexOf("item name");
+
+    // Xóa dữ liệu cũ cột Map (từ cột 9)
+    if (lastRowDash >= 6 && dashSheet.getLastColumn() >= 9) {
+      dashSheet.getRange(6, 9, lastRowDash - 5, dashSheet.getLastColumn() - 8).clearContent();
+    }
+
+    // 1. Lấy Map từ ITEM_MAR (Dò theo tiêu đề để tránh lệch cột)
+    const marFullData = itemMarSheet.getDataRange().getValues();
+    const marHeaders = marFullData[0].map(h => h.toString().trim().toLowerCase());
+    const mColItem = marHeaders.indexOf("item");
+    const mColCode = marHeaders.indexOf("item code");
+    
+    const itemToCodeMap = new Map();
+    if (mColItem !== -1 && mColCode !== -1) {
+      for (let i = 1; i < marFullData.length; i++) {
+        const key = marFullData[i][mColItem].toString().trim();
+        if (key) itemToCodeMap.set(key, marFullData[i][mColCode]);
+      }
+    }
+
+    // 2. Lấy Map từ Barcode
+    const bcFullData = barcodeSheet.getDataRange().getValues();
+    const bcHeaders = bcFullData[0].map(h => h.toString().trim().toLowerCase());
+    const bColCode = bcHeaders.indexOf("item code");
+    const bColName = bcHeaders.indexOf("item name");
+
+    const codeToNameMap = new Map();
+    if (bColCode !== -1 && bColName !== -1) {
+      for (let i = 1; i < bcFullData.length; i++) {
+        const key = bcFullData[i][bColCode].toString().trim();
+        if (key) codeToNameMap.set(key, bcFullData[i][bColName]);
+      }
+    }
+
+    // 3. Xử lý dữ liệu Map dựa trên mảng finalData
+    const outCode = [], outSales = [], outName = [];
+    for (let i = 0; i < finalData.length; i++) {
+      const itemKey = finalData[i][2].toString().trim(); // Cột C (Item) trong Dashboard
+      const qtyVal = finalData[i][4];                   // Cột E (Qty) trong Dashboard
+
+      const matchedCode = itemToCodeMap.get(itemKey) || "";
+      const matchedName = matchedCode ? (codeToNameMap.get(matchedCode.toString().trim()) || "Không có tên") : "";
+      
+      outCode.push([matchedCode]);
+      outSales.push([qtyVal]);
+      outName.push([matchedName]);
+    }
+
+    // 4. Ghi kết quả vào các cột đã tìm thấy theo tiêu đề
+    if (colIdxDCode !== -1) dashSheet.getRange(6, colIdxDCode + 1, outCode.length, 1).setValues(outCode);
+    if (colIdxDSales !== -1) dashSheet.getRange(6, colIdxDSales + 1, outSales.length, 1).setValues(outSales);
+    if (colIdxDName !== -1) dashSheet.getRange(6, colIdxDName + 1, outName.length, 1).setValues(outName);
+
+    return "✅ HOÀN TẤT!\n- Đã Import: " + finalData.length + " dòng.\n- Đã tra cứu mã và tên hàng thành công.";
+
+  } catch (e) {
+    return "❌ Lỗi: " + e.toString();
+  }
+}
+
+function cleanToNumber_Fixed(val) {
+  if (!val) return 0;
+  let s = val.toString().replace(/[^\d,.]/g, '');
+  const lastDot = s.lastIndexOf('.');
+  const lastComma = s.lastIndexOf(',');
+  if (lastDot !== -1 && lastComma !== -1) {
+    if (lastDot > lastComma) s = s.replace(/,/g, '');
+    else s = s.replace(/\./g, '').replace(',', '.');
+  } else if (lastComma !== -1) {
+    const parts = s.split(',');
+    if (parts[parts.length - 1].length !== 3) s = s.replace(',', '.');
+    else s = s.replace(',', '');
+  }
+  const res = parseFloat(s);
+  return isNaN(res) ? 0 : res;
+}
+
+/**
+ * HÀM 1: GIAO DIỆN (Gán vào nút bấm cho Vinpearl)
+ */
+
+/**
+ * HÀM 2: THỰC THI CHÍNH (CẢI TIẾN PHẦN TRÍCH XUẤT - GIỮ NGUYÊN PHẦN MAP)
+ */
+function executeProcess_VIN(base64Data, fileName) {
+  try {
+    const spreadsheetId = CS_SS_ID;
+    const ss = SpreadsheetApp.openById(spreadsheetId);
+    const dashSheet = ss.getSheetByName('Dashboard');
+    const itemVinSheet = ss.getSheetByName('ITEM_VIN');
+    const barcodeSheet = ss.getSheetByName('Barcode');
+
+    const splitData = base64Data.split(',');
+    const decoded = Utilities.base64Decode(splitData[1]);
+    const blob = Utilities.newBlob(decoded, 'application/pdf', fileName);
+
+    let finalData = [];
+
+    // --- PHẦN 1: TRÍCH XUẤT DỮ LIỆU PDF (SỬA LỖI ĐƠN QUÉT ĐƯỢC ĐƠN KHÔNG) ---
+    const resource = { title: fileName, mimeType: 'application/vnd.google-apps.document' };
+    const tempFile = Drive.Files.insert(resource, blob, { convert: true, ocrLanguage: "vi" });
+    Utilities.sleep(5000); 
+    
+    const doc = DocumentApp.openById(tempFile.id);
+    const rawText = doc.getBody().getText();
+    
+    // 1.1 Lấy mã PO
+    let po = (rawText.match(/Số đơn hàng\s*\(PO No\.\)\s*([\d]+)/i) || ["", ""])[1].trim();
+    if (!po) po = (rawText.match(/410\d{7,}/) || [""])[0];
+
+    // 1.2 Tách dữ liệu theo ô bảng thay vì dòng (giải quyết lỗi dính chữ "12 CAN")
+    const cells = rawText.match(/"[^"]+"/g) || rawText.split('\n');
+    const cleanCells = cells.map(c => c.replace(/"/g, '').trim()).filter(c => c !== "");
+
+    for (let i = 0; i < cleanCells.length; i++) {
+      let content = cleanCells[i];
+      
+      // Tìm mã hàng THP
+      if (/THP\d+/i.test(content)) {
+        let maHang = content.match(/THP\d+/i)[0].toUpperCase();
+        let tenHang = cleanCells[i + 1] || "";
+        
+        // Tách số lượng (Qty) - Xử lý cả khi dính ĐVT
+        let qtyCell = cleanCells[i + 2] || "";
+        let qtyMatch = qtyCell.match(/[\d\.,]+/); 
+        let qty = qtyMatch ? parseFloat(qtyMatch[0].replace(/,/g, '')) : 0;
+        
+        let dvt = qtyCell.replace(/[\d\.,\s]+/g, '') || (cleanCells[i + 3] || "");
+
+        // Tìm đơn giá (Price)
+        let price = 0;
+        for (let k = 1; k <= 4; k++) {
+          let pVal = (cleanCells[i + 2 + k] || "").replace(/[\.,]/g, '');
+          if (/^\d+$/.test(pVal) && parseInt(pVal) > 1000) {
+            price = parseInt(pVal);
+            break;
+          }
+        }
+
+        if (maHang && qty > 0) {
+          finalData.push([po, "Vinpearl Order", maHang, tenHang, qty, dvt, price]);
+        }
+      }
+    }
+
+    doc.saveAndClose();
+    Drive.Files.remove(tempFile.id);
+
+    if (finalData.length === 0) return "❌ Không tìm thấy dữ liệu hàng hóa THP trong file.";
+
+    // --- PHẦN 2: GHI DỮ LIỆU GỐC VÀO DASHBOARD (GIỮ NGUYÊN LOGIC CỦA BẠN) ---
+    const lastRowDash = dashSheet.getLastRow();
+    if (lastRowDash >= 6) dashSheet.getRange(6, 1, lastRowDash - 5, 7).clearContent();
+    dashSheet.getRange(6, 1, finalData.length, 7).setValues(finalData);
+
+    // --- PHẦN 3: TRA CỨU MAP (GIỮ NGUYÊN 100% LOGIC CỦA BẠN) ---
+    const dashHeaders = dashSheet.getRange(5, 1, 1, dashSheet.getLastColumn()).getValues()[0].map(h => h.toString().trim().toLowerCase());
+    const colIdxDCode = dashHeaders.indexOf("item code");
+    const colIdxDSales = dashHeaders.indexOf("sales qty");
+    const colIdxDName = dashHeaders.indexOf("item name");
+
+    const vinFullData = itemVinSheet.getDataRange().getValues();
+    const vinHeaders = vinFullData[0].map(h => h.toString().trim().toLowerCase());
+    const vColItem = vinHeaders.indexOf("item");
+    const vColCode = vinHeaders.indexOf("item code");
+    
+    const vinToCodeMap = new Map();
+    if (vColItem !== -1 && vColCode !== -1) {
+      for (let i = 1; i < vinFullData.length; i++) {
+        const key = vinFullData[i][vColItem].toString().trim().toUpperCase();
+        if (key) vinToCodeMap.set(key, vinFullData[i][vColCode]);
+      }
+    }
+
+    const bcFullData = barcodeSheet.getDataRange().getValues();
+    const bcHeaders = bcFullData[0].map(h => h.toString().trim().toLowerCase());
+    const bColCode = bcHeaders.indexOf("item code");
+    const bColName = bcHeaders.indexOf("item name");
+
+    const codeToNameMap = new Map();
+    if (bColCode !== -1 && bColName !== -1) {
+      for (let i = 1; i < bcFullData.length; i++) {
+        const key = bcFullData[i][bColCode].toString().trim();
+        if (key) codeToNameMap.set(key, bcFullData[i][bColName]);
+      }
+    }
+
+    const outCode = [], outSales = [], outName = [];
+    for (let i = 0; i < finalData.length; i++) {
+      const itemKey = finalData[i][2].toString().trim().toUpperCase(); 
+      const qtyVal = finalData[i][4];
+
+      const matchedCode = vinToCodeMap.get(itemKey) || "Chưa có trong ITEM_VIN";
+      const matchedName = (matchedCode && matchedCode !== "Chưa có trong ITEM_VIN")
+                          ? (codeToNameMap.get(matchedCode.toString().trim()) || "Chưa có tên trong Barcode")
+                          : "N/A";
+      
+      outCode.push([matchedCode]);
+      outSales.push([qtyVal]);
+      outName.push([matchedName]);
+    }
+
+    if (colIdxDCode !== -1) dashSheet.getRange(6, colIdxDCode + 1, outCode.length, 1).setValues(outCode);
+    if (colIdxDSales !== -1) dashSheet.getRange(6, colIdxDSales + 1, outSales.length, 1).setValues(outSales);
+    if (colIdxDName !== -1) dashSheet.getRange(6, colIdxDName + 1, outName.length, 1).setValues(outName);
+
+    return "✅ HOÀN TẤT TRA CỨU!\n- Đã quét: " + finalData.length + " dòng hàng hóa.\n- Đã map dữ liệu chính xác.";
+  } catch (e) {
+    return "❌ Lỗi: " + e.toString();
+  }
+}
+
+/**
+ * HÀM HIỂN THỊ GIAO DIỆN CHỌN FILE CHO ĐƠN ALMA
+ */
+/**
+ * UI: Mở hộp thoại chọn file cho ALMA
+ */
+
+
+
+// ==========================================================================
+// CENTRALIZED WEB APP CONTROLLER FOR TAB 4 (HỖ TRỢ TẠO ĐƠN CAO CẤP)
+// Các hàm dưới đây phục vụ riêng cho Web App, KHÔNG ĐỘNG CHẠM hay ảnh hưởng đến Sheet gốc.
+// ==========================================================================
+
+/**
+ * PHẦN 1: TIẾP NHẬN FILE TỪ WEB APP, TRÍCH XUẤT DỮ LIỆU THÔ VÀ TRẢ VỀ MA TRẬN NHÁP (5 CỘT)
+ * (Item/Barcode, Product Desc, Qty, PO NUMBER, Subject)
+ */
+
+function executeProcess_VIN_WebApp(base64Data, fileName) {
+  try {
+    // 1. Gọi trực tiếp hàm xử lý Vinpearl để trích xuất và ghi dữ liệu thô xuống Sheet Dashboard
+    var originalResult = executeProcess_VIN(base64Data, fileName);
+    
+    // 2. Trả về kết quả thông báo nguyên bản (để client nhận diện chuỗi ✅ hoặc ❌)
+    return originalResult;
+  } catch (e) {
+    return "❌ Lỗi WebApp Vinpearl: " + e.toString();
+  }
+}
+
+function executeProcess_MAR_WebApp(base64Data, fileName) {
+  try {
+    // 1. Gọi trực tiếp hàm xử lý Marriott để trích xuất và ghi dữ liệu thô xuống Sheet Dashboard
+    var originalResult = executeProcess_MAR(base64Data, fileName);
+    
+    // 2. Trả về kết quả thông báo nguyên bản (để client nhận diện chuỗi ✅ hoặc ❌)
+    return originalResult;
+  } catch (e) {
+    return "❌ Lỗi WebApp Marriott: " + e.toString();
+  }
+}
+
+/**
+ * PHẦN 2: TIẾP NHẬN MA TRẬN NHÁP ĐÃ SỬA TỪ WEB APP -> ĐỐI SOÁT DÒ TÌM -> XUẤT 8 CỘT KẾT QUẢ
+ * (Item code, Item name, Batch number, Shelf-life %, Configuration, Location, Sales Qty, Note)
+ */
+
+/**
+ * HÀM ĐIỀU PHỐI CHUNG CHO 4 NÚT
+ */
+
+/**
+ * Trích xuất lịch sử đặt hàng theo Customer Code/Name tại ô D1 sheet Dashboard
+ * Tính tổng Qty 3 tháng gần nhất và sắp xếp giảm dần theo số lượng.
+ */
+
+
+
+/**
+ * HÀM XỬ LÝ VÀ XUẤT FILE CSV
+ * - Copy công thức từ ô Q3 xuống từ ô Q6 đến hết dữ liệu.
+ * - Lấy giá trị từ Q6 đến hết, kết hợp với template/dữ liệu để tạo và tải file CSV về máy.
+ */
+
+/**
+ * HÀM XỬ LÝ VÀ XUẤT CSV CHỈ RIÊNG CỘT Q
+ * - Xác định dòng cuối cùng dựa trên cột I hoặc J.
+ * - Copy công thức từ Q3 xuống từ Q6 đến dòng cuối đó.
+ * - Chỉ xuất dữ liệu cột Q vào file CSV.
+ */
+/**
+ * HÀM XỬ LÝ VÀ XUẤT CSV CỘT Q
+ * - Bước 1: Copy công thức từ ô Q3 dán từ Q6 đến dòng cuối (dựa theo cột I hoặc J).
+ * - Bước 2: Lấy dữ liệu từ Q5 đến hết lastRow và xuất ra file CSV bắt đầu từ ô A1.
+ */
+
+/**
+ * Hàm nhận dữ liệu mảng các cột được copy paste từ giao diện HTML
+ * Ghi đè vào các cột tương ứng trên Sheet Dashboard từ dòng 6, sau đó tự động kích hoạt hàm mapToExportFormatByBarcode
+ */
+
+/**
+ * Hàm xử lý dữ liệu hàng loạt từ Tab "HỖ TRỢ TẠO ĐƠN" trên Web App gửi lên
+ * Đồng bộ 100% logic từ mapToExportFormatByBarcode và mapToExportFormatByItemCode
+ * * @param {Array[]} parsedMatrix Mảng dữ liệu từ lưới nhập liệu [Item, Product Desc, Qty, PO, Subject]
+ * @param {String} searchType Loại hình tìm kiếm nhận từ nút bấm ('ax' hoặc 'barcode')
+ * @return {String} Chuỗi JSON chứa kết quả trả về cho Frontend hiển thị
+ */
+/**
+ * Hàm xử lý dữ liệu hàng loạt từ Tab "HỖ TRỢ TẠO ĐƠN" trên Web App gửi lên
+ * Cấu trúc đầu ra chuẩn hóa 100% theo danh sách cột của người dùng cung cấp.
+ */
+
+function getRawDataFromSheet() {
+  var sheet = cs_ss_().getSheetByName('Dashboard');
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 6) return [];
+  
+  // Lấy toàn bộ dữ liệu 7 cột
+  var rawData = sheet.getRange(6, 1, lastRow - 5, 7).getValues();
+  
+  // Map lại thứ tự hiển thị: Đưa cột 0,1 ra cuối
+  return rawData.map(function(row) {
+    return [
+      row[0], // PO
+      row[1], // Subject
+      row[2], // Item Code
+      row[3], // Product Desc
+      row[4], // Qty
+      row[5], // Unit
+      row[6], // Price
+    ];
+  });
+}
+
+// ==========================================================================
+// TAB 4 - HỖ TRỢ TẠO ĐƠN: BACKEND MỚI (thay cho processGridOrder_Backend cũ)
+// Bước 1 (4 nút): dò mã Barcode / AX / VIN / MAR  |  Bước 2 (nút riêng): fill batch theo tồn kho (FEFO)
+// Không phụ thuộc ô I1 / I2 / L1 của Dashboard; tham số lấy từ giao diện
+// ==========================================================================
+
+
+// Tên cột chuẩn của sheet Stock -> các cách gọi tương đương trong file import (so khớp sau khi bỏ khoảng trắng, dấu chấm, hoa/thường)
+const T4_STOCK_COLS = {
+  "item number":        ["item number", "itemnumber", "item no", "item id", "itemid", "mã hàng"],
+  "product name":       ["product name", "productname", "item name", "tên hàng", "tên sản phẩm"],
+  "configuration":      ["configuration", "config", "cấu hình"],
+  "warehouse":          ["warehouse", "kho"],
+  "physical inventory": ["physical inventory", "physicalinventory", "physical", "on hand", "onhand"],
+  "batch number":       ["batch number", "batchnumber", "batch no", "batch", "lot", "lot number", "số lô"],
+  "shelf-life %":       ["shelf-life %", "shelf life %", "shelf-life", "shelf life", "shelflife", "shelflife %"],
+  "location":           ["location", "wms location", "vị trí"],
+  "on order":           ["on order", "onorder"],
+  "order in total":     ["order in total", "orderintotal"]
+};
+const T4_STOCK_REQUIRED = ["item number", "physical inventory", "batch number", "shelf-life %", "location", "configuration"];
+
+function t4_hkey(x) {
+  return String(x === null || x === undefined ? "" : x).replace(/\u00A0/g, " ").toLowerCase().replace(/[.\s]+/g, "");
+}
+/** Tên tiêu đề bất kỳ -> tên cột chuẩn của Stock (hoặc "") */
+function t4_canonOf(headerText) {
+  const k = t4_hkey(headerText);
+  if (!k) return "";
+  for (const canon in T4_STOCK_COLS) {
+    if (T4_STOCK_COLS[canon].some(a => t4_hkey(a) === k)) return canon;
+  }
+  return "";
+}
+/** Nhận diện gần đúng cho tiêu đề không khớp chính xác (chỉ dùng khi chưa tìm được cột chuẩn bằng tên chính xác) */
+function t4_fuzzyCanon(headerText) {
+  const k = String(headerText === null || headerText === undefined ? "" : headerText).toLowerCase();
+  if (k.indexOf("order") !== -1 && k.indexOf("total") !== -1) return "order in total";
+  if (k.indexOf("shelf") !== -1) return "shelf-life %";
+  if (k.indexOf("batch") !== -1) return "batch number";
+  if (k.indexOf("physical") !== -1 && k.indexOf("reserv") === -1 && k.indexOf("avail") === -1) return "physical inventory";
+  return "";
+}
+/** Chỉ số cột của mỗi cột chuẩn trong 1 dòng tiêu đề: ưu tiên khớp chính xác, sau đó mới khớp gần đúng */
+function t4_canonIndex(headerRow) {
+  const map = {};
+  headerRow.forEach((h, i) => { const c = t4_canonOf(h); if (c && map[c] === undefined) map[c] = i; });
+  const used = new Set(Object.keys(map).map(k => map[k]));
+  headerRow.forEach((h, i) => {
+    if (used.has(i)) return;
+    const c = t4_fuzzyCanon(h);
+    if (c && map[c] === undefined) { map[c] = i; used.add(i); }
+  });
+  return map;
+}
+
+/**
+ * IMPORT TỒN KHO: nhận bảng (mảng 2 chiều) đọc từ file Excel/CSV và ghi vào sheet "Stock".
+ * - Tự tìm dòng tiêu đề trong 15 dòng đầu của file (dòng có Item number + Physical inventory).
+ * - Ghép cột theo TÊN (có nhận các cách viết tương đương, xem T4_STOCK_COLS) với sheet Stock.
+ * - Chỉ trả về thông báo số dòng đã import.
+ */
+function tab4_importStock(matrix, meta) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(30000);
+    meta = meta || {};
+    const clientKey = t4_str(meta.clientKey);
+    if (!clientKey) return JSON.stringify({ error: "Thiếu mã định danh người dùng (clientKey). Hãy tải lại trang rồi import lại." });
+    if (!matrix || matrix.length < 2) return JSON.stringify({ error: "File không có dữ liệu." });
+
+    let hr = -1, fileIdx = null;
+    for (let i = 0; i < Math.min(matrix.length, 15); i++) {
+      const m = t4_canonIndex(matrix[i]);
+      if (m["item number"] !== undefined && m["physical inventory"] !== undefined) { hr = i; fileIdx = m; break; }
+    }
+    if (hr === -1) return JSON.stringify({ error: "Không tìm thấy dòng tiêu đề có 'Item number' và 'Physical inventory' trong file." });
+
+    const missingFile = T4_STOCK_REQUIRED.filter(n => fileIdx[n] === undefined);
+    if (missingFile.length) {
+      return JSON.stringify({ error: "File thiếu cột: " + missingFile.join(", ") + ". Các tiêu đề đọc được trong file: " +
+        matrix[hr].map(h => String(h).trim()).filter(Boolean).join(" | ") });
+    }
+
+    const itemCol = fileIdx["item number"];
+    const data = matrix.slice(hr + 1).filter(r => t4_str(r[itemCol]) !== "");
+    if (data.length === 0) return JSON.stringify({ error: "File không có dòng dữ liệu nào có Item number." });
+
+    const ss = cs_ss_();
+    t4_cleanupStocks(ss);
+    t4_dropStockOf(ss, clientKey);                       // mỗi người chỉ giữ 1 bản tồn kho (bản mới thay bản cũ)
+
+    const id = Utilities.getUuid().replace(/-/g, "").slice(0, 8);
+    const sheetName = T4_STK_PREFIX + id;
+    const sh = ss.insertSheet(sheetName);
+    sh.hideSheet();
+    const header = T4_SNAP_HEADER;
+    if (sh.getMaxRows() < data.length + 1) sh.insertRowsAfter(sh.getMaxRows(), data.length + 1 - sh.getMaxRows());
+    if (sh.getMaxColumns() < header.length) sh.insertColumnsAfter(sh.getMaxColumns(), header.length - sh.getMaxColumns());
+    sh.getRange(1, 1, 1, header.length).setNumberFormat('@').setValues([header]);
+    const sheetIdx = t4_canonIndex(header);
+
+    // [canon, cột trong snapshot, cột trong file]
+    const pairs = [];
+    for (const canon in sheetIdx) if (fileIdx[canon] !== undefined) pairs.push([canon, sheetIdx[canon], fileIdx[canon]]);
+
+    // Cột dạng mã phải ghi ở định dạng văn bản (@) và giá trị chuỗi, nếu không Sheets tự đổi "00123" thành số 123
+    const TEXT_CANON = { "item number": 1, "product name": 1, "batch number": 1, "configuration": 1, "location": 1 };
+    pairs.forEach(p => {
+      const isText = !!TEXT_CANON[p[0]];
+      const col = data.map(r => {
+        const v = r[p[2]] === undefined || r[p[2]] === null ? "" : r[p[2]];
+        return [isText ? String(v) : v];
+      });
+      const rg = sh.getRange(2, p[1] + 1, col.length, 1);
+      if (isText) rg.setNumberFormat('@');
+      rg.setValues(col);
+    });
+    SpreadsheetApp.flush();
+
+    const name = t4_str(meta.name) || t4_str(meta.email) || ("Máy " + clientKey.slice(0, 5));
+    const ix = t4_getStockIndex(ss, true);
+    ix.appendRow([id, clientKey, name, t4_str(meta.email), Date.now(), data.length, sheetName]);
+    return JSON.stringify({ message: "Đã import " + data.length + " dòng tồn kho (bản của " + name + ").", stockId: id, owner: name, rows: data.length });
+  } catch (e) {
+    return JSON.stringify({ error: e.toString() });
+  } finally {
+    try { lock.releaseLock(); } catch (e2) {}
+  }
+}
+
+// ---------------- Tồn kho theo từng người (mỗi lần import = 1 sheet ẩn STK_xxxxxxxx) ----------------
+const T4_STK_PREFIX = 'STK_';
+const T4_STK_INDEX = 'STK_INDEX';
+const T4_STK_TTL_MS = 36 * 3600 * 1000;      // bản tồn kho cũ hơn 36 giờ sẽ bị xóa tự động
+const T4_SNAP_HEADER = ["Item number", "Product name", "Warehouse", "Configuration", "Physical inventory", "Batch number",
+                        "Shelf-life %", "Location", "On order", "Order in total"];
+
+function t4_getStockIndex(ss, create) {
+  let sh = ss.getSheetByName(T4_STK_INDEX);
+  if (!sh && create) {
+    sh = ss.insertSheet(T4_STK_INDEX);
+    sh.getRange(1, 1, 1, 7).setValues([["id", "clientKey", "owner", "email", "time", "rows", "sheet"]]);
+    sh.hideSheet();
+  }
+  return sh;
+}
+
+function t4_readStockIndex(ss) {
+  const ix = t4_getStockIndex(ss, false);
+  if (!ix || ix.getLastRow() < 2) return [];
+  return ix.getRange(2, 1, ix.getLastRow() - 1, 7).getValues().map((r, i) => ({
+    row: i + 2, id: String(r[0]), clientKey: String(r[1]), owner: String(r[2]), email: String(r[3]),
+    time: Number(r[4]), rows: Number(r[5]), sheet: String(r[6])
+  }));
+}
+
+function t4_removeStockEntries(ss, entries) {
+  if (!entries.length) return;
+  const ix = t4_getStockIndex(ss, false);
+  const log = t4_getLogSheet(ss, false);
+  entries.forEach(en => {
+    const sh = ss.getSheetByName(en.sheet);
+    if (sh) { try { ss.deleteSheet(sh); } catch (e) {} }
+  });
+  const names = {}; entries.forEach(en => { names[en.sheet] = true; });
+  // xóa nhật ký trừ tồn của các snapshot đã bỏ
+  if (log && log.getLastRow() > 1) {
+    const vals = log.getRange(2, 1, log.getLastRow() - 1, 5).getValues();
+    const keep = vals.filter(r => !names[String(r[4])]);
+    if (keep.length !== vals.length) {
+      log.getRange(2, 1, vals.length, 5).clearContent();
+      if (keep.length) log.getRange(2, 1, keep.length, 5).setValues(keep);
+    }
+  }
+  // xóa dòng index (từ dưới lên)
+  entries.map(en => en.row).sort((a, b) => b - a).forEach(r => ix.deleteRow(r));
+}
+
+function t4_dropStockOf(ss, clientKey) {
+  t4_removeStockEntries(ss, t4_readStockIndex(ss).filter(en => en.clientKey === clientKey));
+}
+
+function t4_cleanupStocks(ss) {
+  const now = Date.now();
+  t4_removeStockEntries(ss, t4_readStockIndex(ss).filter(en => now - en.time > T4_STK_TTL_MS));
+}
+
+/** Danh sách các bản tồn kho đã import (mới nhất trước) để người dùng chọn / xem của mình */
+function tab4_listStocks(clientKey) {
+  try {
+    const ss = cs_ss_();
+    const now = Date.now();
+    const list = t4_readStockIndex(ss).filter(en => now - en.time <= T4_STK_TTL_MS)
+      .sort((a, b) => b.time - a.time)
+      .map(en => ({ id: en.id, owner: en.owner, time: Utilities.formatDate(new Date(en.time), Session.getScriptTimeZone(), "dd/MM HH:mm"),
+                    rows: en.rows, mine: en.clientKey === String(clientKey || "") }));
+    return JSON.stringify({ list: list });
+  } catch (e) {
+    return JSON.stringify({ error: e.toString() });
+  }
+}
+
+/** Tìm sheet tồn kho theo stockId. stockId = "SHARED" -> sheet Stock chung (cũ). Trả về { sheet, name } */
+function t4_resolveStockSheet(ss, stockId) {
+  stockId = t4_str(stockId);
+  if (stockId === "SHARED") {
+    const sh = ss.getSheetByName('Stock');
+    if (!sh) throw new Error("Không tìm thấy sheet 'Stock'.");
+    return { sheet: sh, name: 'Stock' };
+  }
+  if (!stockId) throw new Error("Bạn chưa import file tồn kho của mình. Hãy import ở Bước 1 (hoặc chọn nguồn tồn kho khác) rồi Fill batch lại.");
+  const en = t4_readStockIndex(ss).filter(x => x.id === stockId)[0];
+  const sh = en && ss.getSheetByName(en.sheet);
+  if (!sh) throw new Error("Bản tồn kho đã chọn không còn (quá 36 giờ hoặc đã bị thay). Hãy import lại file tồn kho.");
+  return { sheet: sh, name: en.sheet };
+}
+
+// =====================================================================
+// BÁN HÀNG TẾT 2027 - tra chương trình (sheet Scheme của file "ÂN NAM NHA TRANG")
+// Logic sao chép từ project ÂN NAM NHA TRANG (parseSchemeRows_ / computePromotion_).
+// Nếu quy tắc Scheme bên đó thay đổi, cần đồng bộ lại 2 hàm tet_parseScheme / tet_computePromotion.
+// =====================================================================
+
+const TET_SCHEME_SHEET = 'Scheme';
+
+function tet_loadCatalog() {
+  const sh = SpreadsheetApp.openById(APP_SS_ID).getSheetByName(TET_SCHEME_SHEET);
+  if (!sh) throw new Error("Không tìm thấy sheet '" + TET_SCHEME_SHEET + "' trong file chương trình Tết.");
+  const last = sh.getLastRow();
+  if (last < 3) return { GT: {}, MTI: {} };
+  return tet_parseScheme(sh.getRange(3, 1, last - 2, 11).getDisplayValues());
+}
+
+function tet_parseScheme(rows) {
+  const clean = s => String(s == null ? '' : s).replace(/[​-‍﻿]/g, '').trim();
+  const num = s => { s = clean(s).replace(/[^\d.]/g, ''); return s === '' ? null : Number(s); };
+  const out = { GT: {}, MTI: {} };
+  let block = null, schemes = [], seq = 0;
+  rows.forEach(r => {
+    const grp = clean(r[0]).toUpperCase();
+    if (!out[grp]) return;
+    const b = clean(r[1]), c = clean(r[2]), d = clean(r[3]);
+    const isHeader = c.toUpperCase() === 'MOQ' || (!b && !c && d);
+    if (isHeader) {
+      const moq = [6, 7, 8, 9, 10].map(i => num(r[i]));
+      if (moq.some(x => x !== null)) {
+        block = { id: grp + '-B' + (++seq), name: c.toUpperCase() === 'MOQ' ? '' : d, moq: moq };
+        schemes = [];
+      }
+      return;
+    }
+    if (!c || !block) return;
+    const texts = [7, 8, 9, 10].map(i => clean(r[i]).replace(/"/g, '').replace(/\s+/g, ' '));
+    if (texts.some(t => t)) {
+      schemes = [];
+      texts.forEach((t, k) => {
+        const m = t.match(/buy\s*(\d+)\s*get\s*(\d+)/i);
+        const moq = block.moq[k + 1];
+        if (m && moq !== null) {
+          schemes.push({ idx: k + 1, buy: Number(m[1]), get: Number(m[2]),
+                         mix: /mix\s*flavou?r/i.test(t), moq: moq, text: t });
+        }
+      });
+    }
+    if (!block.name) block.name = d.split(/\s+/).slice(0, 2).join(' ');
+    out[grp][c] = {
+      code: c, desc: d, type: clean(r[4]), price: num(r[5]) || 0, pmf: clean(r[6]),
+      itemGroup: b || c, blockId: block.id, blockName: block.name, schemes: schemes
+    };
+  });
+  return out;
+}
+
+function tet_computePromotion(lines, catalog) {
+  function best(schemes, qty, mix) {
+    let b = null;
+    schemes.forEach(s => { if (!!s.mix === mix && qty >= s.moq && (!b || s.idx > b.idx)) b = s; });
+    return b;
+  }
+  function next(schemes, qty, mix) {
+    let n = null;
+    schemes.forEach(s => { if (!!s.mix === mix && s.moq > qty && (!n || s.moq < n.moq)) n = s; });
+    return n;
+  }
+  const clean = [], blockQty = {};
+  (lines || []).forEach((l, i) => {
+    const it = catalog[l.code];
+    if (!it) return;
+    let q = Math.floor(Number(l.qty)); if (!(q > 0)) q = 0;
+    clean.push({ index: i, code: l.code, qty: q, item: it });
+    blockQty[it.blockId] = (blockQty[it.blockId] || 0) + q;
+  });
+  const pools = {}, poolOrder = [], pmf = {}, pmfOrder = [];
+  clean.forEach(l => {
+    const it = l.item;
+    const mixBest = best(it.schemes, blockQty[it.blockId], true);
+    const key = mixBest ? it.blockId + '|*MIX*' : it.blockId + '|' + it.itemGroup;
+    let p = pools[key];
+    if (!p) {
+      p = pools[key] = { key: key, blockId: it.blockId, blockName: it.blockName, itemGroup: it.itemGroup,
+                         mix: !!mixBest, schemes: it.schemes, qty: 0, blockQty: blockQty[it.blockId], items: [], lastIndex: -1 };
+      poolOrder.push(key);
+    }
+    p.qty += l.qty;
+    const found = p.items.find(x => x.code === l.code);
+    if (found) found.qty += l.qty; else p.items.push({ code: l.code, qty: l.qty, desc: it.desc });
+    p.lastIndex = l.index;
+    if (it.pmf && l.qty > 0) {
+      if (!(it.pmf in pmf)) { pmf[it.pmf] = 0; pmfOrder.push(it.pmf); }
+      pmf[it.pmf] += l.qty;
+    }
+  });
+  poolOrder.forEach(key => {
+    const p = pools[key];
+    p.scheme = best(p.schemes, p.qty, p.mix);
+    p.free = p.scheme ? Math.floor(p.qty / p.scheme.buy) * p.scheme.get : 0;
+    const sorted = p.items.filter(x => x.qty > 0).sort((a, b) => b.qty - a.qty);
+    p.giftCodes = !sorted.length ? [] : (p.free >= 4 && sorted.length >= 2 ? [sorted[0].code, sorted[1].code] : [sorted[0].code]);
+    p.hints = [];
+    if (p.mix) {
+      const nm = next(p.schemes, p.qty, true);
+      if (nm) p.hints.push({ need: nm.moq - p.qty, scheme: nm, scope: 'cả khối' });
+    } else {
+      const ng = next(p.schemes, p.qty, false);
+      if (ng) p.hints.push({ need: ng.moq - p.qty, scheme: ng, scope: 'nhóm' });
+      const nb = next(p.schemes, p.blockQty, true);
+      if (nb) p.hints.push({ need: nb.moq - p.blockQty, scheme: nb, scope: 'cả khối (mix)' });
+    }
+  });
+  return { pools: pools, poolOrder: poolOrder,
+           pmf: pmfOrder.map(c => ({ code: c, qty: pmf[c] })) };
+}
+
+/** Áp chương trình Tết cho danh sách dòng đã dò mã AX. Trả về mảng dòng kết quả (bán + tặng + PMF). */
+function tet_buildRows(lines, group, layout) {
+  const inline = layout === 'inline';
+  group = group === 'MTI' ? 'MTI' : 'GT';
+  const catalog = tet_loadCatalog()[group] || {};
+  const upper = {};
+  Object.keys(catalog).forEach(k => { upper[k.toUpperCase()] = k; });
+
+  // tên hàng từ sheet Barcode (nếu có) cho các mã tặng
+  const nameOf = (() => {
+    try {
+      const bc = t4_readSheet(cs_ss_(), 'Barcode');
+      const ci = t4_col(bc, 'item code', 'Barcode'), ni = t4_col(bc, 'item name', 'Barcode');
+      const m = new Map();
+      for (let i = 1; i < bc.values.length; i++) {
+        const k = t4_str(bc.values[i][ci]).toUpperCase();
+        if (k && !m.has(k)) m.set(k, t4_str(bc.values[i][ni]));
+      }
+      return code => m.get(String(code).toUpperCase()) || "";
+    } catch (e) { return () => ""; }
+  })();
+
+  // gom theo đơn (PO + Subject), giữ thứ tự xuất hiện
+  const orders = new Map();
+  lines.forEach(l => {
+    const k = l.po + "\u0001" + l.subject;
+    if (!orders.has(k)) orders.set(k, []);
+    orders.get(k).push(l);
+  });
+
+  const out = [];
+  orders.forEach(ls => {
+    const base = ls[0];
+    const note = [base.po, base.subject].filter(Boolean).join(" - ");
+    const promoLines = ls.map(l => {
+      const key = l.itemCode ? upper[l.itemCode.toUpperCase()] : null;
+      return { code: key || "", qty: l.qty };
+    });
+    const res = tet_computePromotion(promoLines, catalog);
+
+    const saleRows = [], after = {}, tail = [];   // inline: dòng tặng chèn ngay sau dòng bán tương ứng
+    const pushGift = (idx, row) => { if (inline && idx >= 0) (after[idx] = after[idx] || []).push(row); else tail.push(row); };
+
+    ls.forEach((l, i) => {
+      let status = "OK", reason = "", tip = "";
+      if (!l.itemCode) { status = "KHÔNG TÌM THẤY MÃ"; reason = "Không tìm thấy mã trong danh mục"; }
+      else if (!(l.qty > 0)) { status = "THIẾU SỐ LƯỢNG"; reason = "Số lượng trống hoặc bằng 0"; }
+      else if (!upper[l.itemCode.toUpperCase()]) reason = "Mã không thuộc chương trình Tết (" + group + ") - không có hàng tặng";
+      saleRows.push({
+        itemCode: l.itemCode || "", itemName: l.itemName || "",
+        batch: "", shelfLife: "", config: l.itemCode ? "NA" : "", location: "",
+        qty: l.qty, note: note, status: status, reason: reason, tip: tip, po: l.po, subject: l.subject
+      });
+    });
+
+    const giftByCode = {};
+    res.poolOrder.forEach(k => {
+      const p = res.pools[k];
+      if (!p.scheme || !(p.free > 0)) return;
+      const bought = p.items.filter(x => x.qty > 0).sort((a, b) => b.qty - a.qty);
+      if (!bought.length) return;
+      // Chia tạm hàng tặng theo tỷ lệ số lượng mua (phần dư ưu tiên mã mua nhiều); nhóm >= 2 mã thì hiện 1 dòng cho MỖI mã để sale tự cân đối
+      const shares = bought.map(x => ({ x: x, q: Math.floor(p.free * x.qty / p.qty), r: (p.free * x.qty) % p.qty }));
+      let left = p.free - shares.reduce((s, y) => s + y.q, 0);
+      shares.slice().sort((a, b) => b.r - a.r || b.x.qty - a.x.qty).forEach(y => { if (left > 0) { y.q++; left--; } });
+      const multi = bought.length >= 2;
+      const head = "Hàng tặng " + (p.mix ? p.blockName + " (mix flavour) " : "nhóm " + p.itemGroup + " ") +
+                   "mua " + p.qty + " → Scheme " + p.scheme.idx + " (" + p.scheme.text + "): TỔNG TẶNG " + p.free;
+      shares.forEach(y => {
+        const code = y.x.code, it = catalog[code];
+        giftByCode[code] = (giftByCode[code] || 0) + y.q;
+        pushGift(p.lastIndex, {
+          itemCode: code, itemName: nameOf(code) || (it ? it.desc : ""),
+          batch: "", shelfLife: "", config: "NA", location: "",
+          qty: y.q, note: note + " - Hàng tặng Scheme " + p.scheme.idx,
+          status: y.q > 0 ? "OK" : "CHƯA CHIA",
+          reason: multi ? "Tổng tặng " + p.free + " – cân đối giữa các dòng" : "Tặng Scheme " + p.scheme.idx + " (mua " + p.qty + ")",
+          tip: head + (multi ? ". Đang chia tạm theo tỷ lệ mua; sửa SL từng mã sao cho tổng các dòng tặng = " + p.free : ""),
+          po: base.po, subject: base.subject
+        });
+      });
+    });
+    // Quà PMF = (SL hàng bán + SL hàng tặng) của các mã có PMF, cộng theo từng mã PMF
+    const pmfTotal = {}, pmfOrder = [], pmfLast = {};
+    promoLines.forEach((pl, i) => {
+      const it = catalog[pl.code];
+      if (!it || !it.pmf || !(pl.qty > 0)) return;
+      if (!(it.pmf in pmfTotal)) { pmfTotal[it.pmf] = 0; pmfOrder.push(it.pmf); }
+      pmfTotal[it.pmf] += pl.qty;
+      pmfLast[it.pmf] = i;
+    });
+    Object.keys(giftByCode).forEach(code => {
+      const it = catalog[code];
+      if (it && it.pmf && giftByCode[code] > 0) {
+        if (!(it.pmf in pmfTotal)) { pmfTotal[it.pmf] = 0; pmfOrder.push(it.pmf); }
+        pmfTotal[it.pmf] += giftByCode[code];
+      }
+    });
+    pmfOrder.map(c => ({ code: c, qty: pmfTotal[c] })).forEach(x => {
+      pushGift(pmfLast[x.code] !== undefined ? pmfLast[x.code] : -1, {
+        itemCode: x.code, itemName: nameOf(x.code) || "Quà tặng kèm (Scheme 0)",
+        batch: "", shelfLife: "", config: "NA", location: "",
+        qty: x.qty, note: note + " - Quà PMF Scheme 0", status: "OK",
+        reason: "Quà PMF (Scheme 0)", tip: "Quà tặng kèm (Scheme 0): 1 quà / hộp, tính trên tổng hàng bán + hàng tặng", po: base.po, subject: base.subject
+      });
+    });
+    saleRows.forEach((r, i) => { out.push(r); (after[i] || []).forEach(x => out.push(x)); });
+    tail.forEach(r => out.push(r));
+  });
+  return out;
+}
+
+
+/**
+ * BƯỚC 1 - 4 NÚT BẤM: chỉ dò Item code / Item name, CHƯA fill batch.
+ * Mỗi dòng hợp lệ có Configuration = NA, Note = "PO - Subject" (chưa có batch).
+ * @param {Array[]} rows  [[PO, Subject, Item/Barcode, Desc, Qty], ...]
+ * @param {string} actionType 'vin' | 'mar' | 'barcode' | 'ax' | 'tet' (Tết 2027: như 'ax' + hàng tặng theo Scheme)
+ * @param {string} tetGroup 'GT' | 'MTI' (chỉ dùng cho 'tet')
+ */
+function tab4_processOrder(rows, actionType, tetGroup, tetLayout) {
+  try {
+    const ss = cs_ss_();
+
+    const lines = [];
+    (rows || []).forEach(r => {
+      const item = t4_str(r[2]);
+      if (!item) return;
+      lines.push({
+        po: t4_str(r[0]), subject: t4_str(r[1]), input: item,
+        desc: t4_str(r[3]), qty: t4_parseQty(r[4])
+      });
+    });
+    if (lines.length === 0) return JSON.stringify({ error: "Bảng nhập chưa có dòng nào có Item / Barcode." });
+
+    t4_mapItems(ss, lines, actionType === 'tet' ? 'ax' : actionType);
+    const cfgMap = t4_configByStock();     // Item code -> configuration đang có tồn (sheet Stock của file ÂN NAM NHA TRANG)
+
+    const out = actionType === 'tet' ? tet_buildRows(lines, tetGroup, tetLayout) : lines.map(l => {
+      const note = [l.po, l.subject].filter(Boolean).join(" - ");
+      let status = "OK";
+      if (!l.itemCode) status = "KHÔNG TÌM THẤY MÃ";
+      else if (!(l.qty > 0)) status = "THIẾU SỐ LƯỢNG";
+      return {
+        itemCode: l.itemCode || "", itemName: l.itemName || "",
+        batch: "", shelfLife: "", config: l.itemCode ? (cfgMap[l.itemCode.toUpperCase()] || "NA") : "", location: "",
+        qty: l.qty, note: note, status: status, po: l.po, subject: l.subject,
+        reason: status === "OK" ? "" : (status === "THIẾU SỐ LƯỢNG" ? "Số lượng trống hoặc bằng 0" : "Không tìm thấy mã trong danh mục")
+      };
+    });
+
+    if (actionType === 'tet') {      // dòng bán + hàng tặng của Tết cũng lấy config theo tồn
+      out.forEach(r => { if (r.itemCode) r.config = cfgMap[String(r.itemCode).toUpperCase()] || "NA"; });
+    }
+    return JSON.stringify({
+      rows: out,
+      summary: { total: out.length, ok: out.filter(r => r.status === "OK").length,
+                 bad: out.filter(r => r.status !== "OK").length }
+    });
+  } catch (e) {
+    return JSON.stringify({ error: e.toString() });
+  }
+}
+
+/**
+ * BƯỚC 2 - NÚT "FILL BATCH NUMBER": nhận lại kết quả bước 1 (baseRows) và fill batch theo tồn kho.
+ * @param {Object[]} baseRows kết quả của tab4_processOrder
+ * @param {Object} params { shelfLife: số %, fillType: 'Chẵn'|'Lẻ', location: chuỗi location được phép,
+ *                          locPriority: chuỗi location ưu tiên theo thứ tự (VD "R03, R01"), useTFO: true/false,
+ *                          commit: true = cộng số đã fill vào cột "On order" của sheet Stock (để đơn sau không lấy trùng),
+ *                          prevCommitId: mã lần trừ tồn trước của CÙNG đơn này (sẽ được hoàn tác trước khi tính lại) }
+ */
+function tab4_fillBatch(baseRows, params) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(30000);
+    params = params || {};
+    const ss = cs_ss_();
+    const cfg = {
+      shelfLife: t4_normShelfLife(params.shelfLife),
+      fillType: params.fillType === "Lẻ" ? "Lẻ" : "Chẵn",
+      location: String(params.location || "").split(/[,;\n]+/).map(x => x.trim().toLowerCase()).filter(Boolean),
+      locPriority: String(params.locPriority || "").split(/[,;\n]+/).map(x => x.trim().toLowerCase()).filter(Boolean),
+      useTFO: params.useTFO === true
+    };
+
+    // Hoàn tác lần trừ tồn trước của cùng đơn (nếu có) rồi mới đọc tồn kho
+    const reverted = params.prevCommitId ? t4_revertCommit(ss, String(params.prevCommitId)) : 0;
+
+    const stock = t4_loadStock(ss, params.stockId);
+    const out = [];
+    (baseRows || []).forEach(r => {
+      if (r.status !== "OK") { out.push(r); return; }      // dòng lỗi mã / thiếu SL: giữ nguyên
+      const line = {
+        itemCode: r.itemCode, itemName: r.itemName, qty: Number(r.qty),
+        po: r.po || "", subject: r.subject || "", reason: r.reason || "", tip: r.tip || "",
+        note: (r.note !== undefined && r.note !== null) ? String(r.note) : [r.po, r.subject].filter(Boolean).join(" - ")
+      };
+      t4_allocate(line, stock, cfg, out);
+    });
+
+    let commit = { id: "", count: 0 }, commitWarn = "";
+    if (params.commit === true) {
+      if (stock.S.onOrder === -1) commitWarn = "Sheet Stock không có cột 'On order' nên không trừ tồn được.";
+      else commit = t4_commit(ss, stock);
+    }
+
+    return JSON.stringify({
+      rows: out,
+      commitId: commit.id, committed: commit.count, reverted: reverted, commitWarn: commitWarn,
+      summary: {
+        total: out.length,
+        ok: out.filter(r => r.status === "OK").length,
+        short: out.filter(r => r.status === "Thiếu hàng").length,
+        bad: out.filter(r => r.status !== "OK" && r.status !== "Thiếu hàng").length
+      }
+    });
+  } catch (e) {
+    return JSON.stringify({ error: e.toString() });
+  } finally {
+    try { lock.releaseLock(); } catch (e2) {}
+  }
+}
+
+/** Hoàn tác phần tồn đã trừ ở lần fill trước (nút "Hoàn tác trừ tồn") */
+function tab4_undoCommit(commitId) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(30000);
+    const n = t4_revertCommit(cs_ss_(), String(commitId || ""));
+    return JSON.stringify({ message: n > 0 ? "Đã hoàn tác trừ tồn (" + n + " lô)." : "Không có phần trừ tồn nào để hoàn tác." });
+  } catch (e) {
+    return JSON.stringify({ error: e.toString() });
+  } finally {
+    try { lock.releaseLock(); } catch (e2) {}
+  }
+}
+
+// ---------------- Trừ tồn vào sheet Stock (cột On order) ----------------
+// Mỗi lần trừ được ghi vào sheet ẩn "T4_LOG" (mã lần trừ, dòng trong Stock, số lượng) để hoàn tác khi chạy lại cùng đơn.
+const T4_LOG_SHEET = 'T4_LOG';
+
+function t4_getLogSheet(ss, create) {
+  let sh = ss.getSheetByName(T4_LOG_SHEET);
+  if (!sh && create) {
+    sh = ss.insertSheet(T4_LOG_SHEET);
+    sh.getRange(1, 1, 1, 5).setValues([["commitId", "stockRow", "qty", "time", "sheet"]]);
+    sh.hideSheet();
+  }
+  return sh;
+}
+
+/** Cộng/trừ cột "On order" của sheet Stock. deltas = [[số dòng trong sheet, +/- số lượng], ...] */
+function t4_adjustOnOrder(ss, deltas, sheetName) {
+  const sh = ss.getSheetByName(sheetName || 'Stock');
+  if (!sh) throw new Error("Không tìm thấy sheet tồn kho '" + (sheetName || 'Stock') + "' (bản import có thể đã bị xóa).");
+  const ci = t4_canonIndex(sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0]);
+  if (ci["on order"] === undefined) throw new Error("Sheet Stock không có cột 'On order'.");
+  deltas.forEach(d => {
+    const cell = sh.getRange(d[0], ci["on order"] + 1);
+    cell.setValue(Math.max(0, t4_parseQty(cell.getValue()) + d[1]));
+  });
+  SpreadsheetApp.flush();
+}
+
+function t4_commit(ss, stock) {
+  const deltas = [];
+  stock.reserved.forEach((q, j) => { if (q > 0) deltas.push([stock.rows[j]._rn, q]); });
+  if (deltas.length === 0) return { id: "", count: 0 };
+  t4_adjustOnOrder(ss, deltas, stock.sheetName);
+  const id = Utilities.getUuid();
+  const log = t4_getLogSheet(ss, true);
+  const now = new Date();
+  log.getRange(log.getLastRow() + 1, 1, deltas.length, 5).setValues(deltas.map(d => [id, d[0], d[1], now, stock.sheetName]));
+  return { id: id, count: deltas.length };
+}
+
+function t4_revertCommit(ss, id) {
+  if (!id) return 0;
+  const log = t4_getLogSheet(ss, false);
+  if (!log || log.getLastRow() < 2) return 0;
+  const vals = log.getRange(2, 1, log.getLastRow() - 1, 5).getValues();
+  const mine = vals.filter(r => r[0] === id);
+  if (mine.length === 0) return 0;
+  const bySheet = {};
+  mine.forEach(r => { const n = String(r[4] || 'Stock'); (bySheet[n] = bySheet[n] || []).push([Number(r[1]), -Number(r[2])]); });
+  for (const n in bySheet) { if (ss.getSheetByName(n)) t4_adjustOnOrder(ss, bySheet[n], n); }   // bản tồn đã bị xóa thì bỏ qua
+  const keep = vals.filter(r => r[0] !== id);
+  log.getRange(2, 1, vals.length, 5).clearContent();
+  if (keep.length) log.getRange(2, 1, keep.length, 5).setValues(keep);
+  return mine.length;
+}
+
+// ---------------- Configuration theo tồn (đọc sheet Stock của file ÂN NAM NHA TRANG) ----------------
+/** Trả về { ITEMCODE: "config" }: config đang có tồn (Physical inventory > 0), nhiều config thì lấy config có tồn lớn nhất.
+ *  Mã không có tồn hoặc không đọc được file -> không có trong map (người gọi dùng "NA"). */
+function t4_configByStock() {
+  const map = {};
+  try {
+    const sh = SpreadsheetApp.openById(APP_SS_ID).getSheetByName('Stock');
+    if (!sh || sh.getLastRow() < 2) return map;
+    const width = Math.min(sh.getLastColumn(), 12);
+    const rng = sh.getRange(1, 1, sh.getLastRow(), width);
+    const vals = rng.getValues(), disp = rng.getDisplayValues();
+    const ci = t4_canonIndex(vals[0]);
+    const cItem = ci["item number"], cCfg = ci["configuration"], cPhys = ci["physical inventory"];
+    if (cItem === undefined || cCfg === undefined || cPhys === undefined) return map;
+    const sum = {};                       // item -> { config: tổng tồn }
+    for (let i = 1; i < vals.length; i++) {
+      const item = t4_str(disp[i][cItem]).toUpperCase();
+      const cfg = t4_str(disp[i][cCfg]);
+      const q = t4_parseQty(vals[i][cPhys]);
+      if (!item || !cfg || !(q > 0)) continue;
+      const o = sum[item] = sum[item] || {};
+      o[cfg] = (o[cfg] || 0) + q;
+    }
+    for (const item in sum) {
+      let best = "", bq = -1;
+      for (const cfg in sum[item]) if (sum[item][cfg] > bq) { bq = sum[item][cfg]; best = cfg; }
+      map[item] = best;
+    }
+  } catch (e) { /* không đọc được tồn: dùng NA */ }
+  return map;
+}
+
+// ---------------- Dò mã ----------------
+function t4_mapItems(ss, lines, actionType) {
+  const bc = t4_readSheet(ss, 'Barcode');
+  const bcCode = t4_col(bc, 'item code', 'Barcode');
+  const bcName = t4_col(bc, 'item name', 'Barcode');
+
+  // item code -> item name (từ sheet Barcode)
+  const codeToName = new Map();
+  for (let i = 1; i < bc.values.length; i++) {
+    const k = t4_str(bc.values[i][bcCode]).toUpperCase();
+    if (k && !codeToName.has(k)) codeToName.set(k, t4_str(bc.values[i][bcName]));
+  }
+
+  if (actionType === 'ax') {
+    // Dò theo Item code AX (khớp hoàn toàn, không phân biệt hoa thường)
+    const codeOriginal = new Map();
+    for (let i = 1; i < bc.values.length; i++) {
+      const orig = t4_str(bc.values[i][bcCode]);
+      if (orig && !codeOriginal.has(orig.toUpperCase())) codeOriginal.set(orig.toUpperCase(), orig);
+    }
+    lines.forEach(l => {
+      const orig = codeOriginal.get(l.input.toUpperCase());
+      l.itemCode = orig || "";
+      l.itemName = orig ? (codeToName.get(orig.toUpperCase()) || "") : "Không tìm thấy mã";
+    });
+
+  } else if (actionType === 'barcode') {
+    // Dò theo đuôi Barcode (barcode kết thúc bằng chuỗi nhập)
+    const bcBarcode = t4_col(bc, 'barcode', 'Barcode');
+    const list = [];
+    for (let i = 1; i < bc.values.length; i++) {
+      const b = t4_str(bc.values[i][bcBarcode]);
+      const c = t4_str(bc.values[i][bcCode]);
+      if (b && c) list.push({ barcode: b, code: c, name: t4_str(bc.values[i][bcName]) });
+    }
+    lines.forEach(l => {
+      const m = list.find(x => x.barcode.endsWith(l.input));
+      l.itemCode = m ? m.code : "";
+      l.itemName = m ? m.name : "Không tìm thấy đuôi mã";
+    });
+
+  } else if (actionType === 'vin' || actionType === 'mar') {
+    // Dò theo bảng ITEM_VIN / ITEM_MAR (cột "item" -> "item code"), tên hàng lấy từ Barcode
+    const sheetName = actionType === 'vin' ? 'ITEM_VIN' : 'ITEM_MAR';
+    const mp = t4_readSheet(ss, sheetName);
+    const mItem = t4_col(mp, 'item', sheetName);
+    const mCode = t4_col(mp, 'item code', sheetName);
+    const itemToCode = new Map();
+    for (let i = 1; i < mp.values.length; i++) {
+      const k = t4_str(mp.values[i][mItem]).toUpperCase();
+      if (k && !itemToCode.has(k)) itemToCode.set(k, t4_str(mp.values[i][mCode]));
+    }
+    lines.forEach(l => {
+      const code = itemToCode.get(l.input.toUpperCase()) || "";
+      l.itemCode = code;
+      l.itemName = code ? (codeToName.get(code.toUpperCase()) || "Chưa có tên trong Barcode") : "Chưa có trong " + sheetName;
+    });
+
+  } else {
+    throw new Error("Loại xử lý không hợp lệ: " + actionType);
+  }
+}
+
+// ---------------- Tồn kho ----------------
+function t4_loadStock(ss, stockId) {
+  const rs = t4_resolveStockSheet(ss, stockId);
+  const sheet = rs.sheet;
+  const last = sheet.getLastRow();
+  if (last < 2) throw new Error("Sheet 'Stock' chưa có dữ liệu.");
+  const colCount = sheet.getLastColumn();
+  const rng = sheet.getRange(1, 1, last, colCount);
+  const all = rng.getValues();
+  const ci = t4_canonIndex(all[0]);
+  const gi = n => ci[n] === undefined ? -1 : ci[n];
+  const S = {
+    item: gi("item number"), sl: gi("shelf-life %"),
+    phys: gi("physical inventory"), onOrder: gi("on order"),
+    batch: gi("batch number"), conf: gi("configuration"),
+    loc: gi("location"), orderInTotal: gi("order in total")
+  };
+  // Các cột dạng "mã" (Item number, Batch number, Configuration, Location): nếu ô bị Sheets lưu thành số (vd 00123 -> 123 nhưng
+  // đang hiển thị 00123 nhờ định dạng) thì lấy chuỗi đang hiển thị để KHÔNG làm mất số 0 ở đầu
+  const codeCols = [S.item, S.batch, S.conf, S.loc].filter(c => c !== -1);
+  if (codeCols.length) {
+    const disp = rng.getDisplayValues();
+    for (let r = 1; r < all.length; r++) {
+      codeCols.forEach(c => { if (typeof all[r][c] === 'number' && disp[r][c] !== '') all[r][c] = disp[r][c]; });
+    }
+  }
+  const missing = ["item", "sl", "phys", "batch", "conf", "loc"].filter(k => S[k] === -1);
+  if (missing.length) {
+    const names = { item: "Item number", sl: "Shelf-life %", phys: "Physical inventory", onOrder: "On order",
+                    batch: "Batch number", conf: "Configuration", loc: "Location" };
+    throw new Error("Sheet 'Stock' thiếu cột: " + missing.map(k => names[k]).join(", "));
+  }
+
+  const rows = all.slice(1);
+  rows.forEach((r, i) => { r._rn = i + 2; });   // số dòng gốc trong sheet Stock (để trừ On order đúng dòng)
+  // FEFO: shelf-life thấp nhất trước
+  rows.sort((a, b) => t4_normShelfLife(a[S.sl]) - t4_normShelfLife(b[S.sl]));
+
+  const byItem = new Map();
+  rows.forEach((r, i) => {
+    const k = t4_str(r[S.item]).toUpperCase();
+    if (!k) return;
+    if (!byItem.has(k)) byItem.set(k, []);
+    byItem.get(k).push(i);
+  });
+  return { sheet: sheet, sheetName: rs.name, rows: rows, colCount: colCount, S: S, byItem: byItem, reserved: new Array(rows.length).fill(0) };
+}
+
+/** Fill batch cho 1 dòng đơn hàng (logic giống fillBatchNumber / fillBatchNumberTFO) */
+function t4_allocate(line, stock, cfg, out) {
+  const S = stock.S;
+  const code = line.itemCode.toUpperCase();
+  const isW = code.startsWith("W");               // mã W: bỏ qua kiểm tra shelf-life
+  const idxList = stock.byItem.get(code) || [];
+  // Ưu tiên location theo thứ tự người dùng chỉ định (location không có trong danh sách xếp sau); cùng location vẫn theo FEFO
+  const rankOf = loc => { const p = cfg.locPriority.indexOf(t4_str(loc).toLowerCase()); return p === -1 ? cfg.locPriority.length : p; };
+  const order = cfg.locPriority.length
+    ? idxList.slice().sort((x, y) => rankOf(stock.rows[x][S.loc]) - rankOf(stock.rows[y][S.loc]))
+    : idxList;
+  let remain = line.qty;
+  let guard = 0;
+
+  while (remain > 0 && guard++ < 1000) {
+    let pick = null;
+
+    for (let n = 0; n < order.length; n++) {
+      const j = order[n];
+      const s = stock.rows[j];
+
+      const physical = t4_parseQty(s[S.phys]);
+      const onOrder = (S.onOrder !== -1 ? t4_parseQty(s[S.onOrder]) : 0) + stock.reserved[j];
+      const orderInTotal = S.orderInTotal !== -1 ? t4_parseQty(s[S.orderInTotal]) : 0;
+      const step1 = physical - onOrder;
+      const step2 = physical - onOrder + orderInTotal;
+
+      let available = 0, tfo = false;
+      if (step1 > 0) { available = step1; }
+      else if (cfg.useTFO && step2 > 0) { available = step2; tfo = true; }
+      else continue;
+
+      const stockLoc = t4_str(s[S.loc]).toLowerCase();
+      const locOk = t4_locOk(cfg, stockLoc);
+      const slOk = isW ? true : (t4_normShelfLife(s[S.sl]) >= cfg.shelfLife);
+      if (!locOk || !slOk) continue;
+
+      if (cfg.fillType === "Lẻ") {
+        pick = { j: j, qty: Math.min(available, remain), tfo: tfo, avail: available };
+        break;
+      } else if (available >= remain) {            // Chẵn: lô phải đủ toàn bộ số lượng còn lại
+        pick = { j: j, qty: remain, tfo: tfo, avail: available };
+        break;
+      }
+    }
+
+    if (!pick) break;
+
+    const s = stock.rows[pick.j];
+    out.push(t4_outRow(line, {
+      batch: t4_cellStr(s[S.batch]),
+      shelfLife: t4_fmtShelfLife(s[S.sl]),
+      config: t4_cellStr(s[S.conf]),
+      location: t4_cellStr(s[S.loc]),
+      avail: pick.avail, slNum: t4_normShelfLife(s[S.sl]),
+      qty: pick.qty,
+      note: pick.tfo ? (line.note ? line.note + " - tfo" : "tfo") : line.note,
+      status: "OK"
+    }));
+    stock.reserved[pick.j] += pick.qty;   // trừ tồn ảo (chỉ trong bộ nhớ)
+    remain -= pick.qty;
+  }
+
+  if (remain > 0) {
+    out.push(t4_outRow(line, { config: "NA", location: "R11", qty: remain, status: "Thiếu hàng",
+      reason: t4_whyShort(idxList, stock, cfg, isW) }));
+  }
+}
+
+/** Giải thích vì sao không chia được lô (hiển thị ở cột "Lý do") */
+/** Location hợp lệ: danh sách trống = tất cả; ngược lại phải trùng chính xác 1 location trong danh sách (không phân biệt hoa thường) */
+function t4_locOk(cfg, loc) {
+  const list = cfg.location || [];
+  return list.length === 0 || (loc !== "" && list.indexOf(String(loc).toLowerCase()) !== -1);
+}
+function t4_whyShort(idxList, stock, cfg, isW) {
+  if (idxList.length === 0) return "Mã hàng không có trong sheet Stock";
+  const S = stock.S;
+  const c = { avail: 0, loc: 0, sl: 0, qty: 0 };
+  idxList.forEach(j => {
+    const s = stock.rows[j];
+    const physical = t4_parseQty(s[S.phys]);
+    const onOrder = (S.onOrder !== -1 ? t4_parseQty(s[S.onOrder]) : 0) + stock.reserved[j];
+    const orderInTotal = S.orderInTotal !== -1 ? t4_parseQty(s[S.orderInTotal]) : 0;
+    const step1 = physical - onOrder, step2 = step1 + orderInTotal;
+    const available = step1 > 0 ? step1 : (cfg.useTFO && step2 > 0 ? step2 : 0);
+    if (available <= 0) { c.avail++; return; }
+    const loc = t4_str(s[S.loc]).toLowerCase();
+    if (!t4_locOk(cfg, loc)) { c.loc++; return; }
+    if (!isW && t4_normShelfLife(s[S.sl]) < cfg.shelfLife) { c.sl++; return; }
+    c.qty++;
+  });
+  const parts = [];
+  if (c.avail) parts.push(c.avail + " lô hết tồn khả dụng");
+  if (c.loc) parts.push(c.loc + " lô sai location");
+  if (c.sl) parts.push(c.sl + " lô shelf-life < " + cfg.shelfLife + "%");
+  if (c.qty) parts.push(c.qty + " lô không đủ SL (kiểu Chẵn)");
+  return "Trong " + idxList.length + " lô: " + parts.join(", ");
+}
+
+function t4_outRow(line, o) {
+  return {
+    itemCode: line.itemCode || "",
+    itemName: o.itemName !== undefined ? o.itemName : (line.itemName || ""),
+    batch: o.batch || "",
+    shelfLife: o.shelfLife || "",
+    config: o.config || "",
+    location: o.location || "",
+    avail: o.avail, slNum: o.slNum,
+    qty: o.qty,
+    note: o.note !== undefined ? o.note : (line.note || ""),
+    status: o.status,
+    tip: line.tip || "",
+    reason: [o.reason, line.reason].filter(Boolean).join(" | "),   // giữ lại ghi chú Scheme / gợi ý của bước 1
+    po: line.po || "",
+    subject: line.subject || ""
+  };
+}
+
+// ---------------- Tiện ích ----------------
+function t4_readSheet(ss, name) {
+  const sh = ss.getSheetByName(name);
+  if (!sh) throw new Error("Không tìm thấy sheet '" + name + "'.");
+  const values = sh.getDataRange().getValues();
+  return { values: values, header: values[0].map(h => String(h).trim().toLowerCase()) };
+}
+function t4_col(sheetObj, name, sheetName) {
+  const i = sheetObj.header.indexOf(name);
+  if (i === -1) throw new Error("Sheet '" + sheetName + "' thiếu cột '" + name + "'.");
+  return i;
+}
+function t4_str(v) { return (v === null || v === undefined) ? "" : String(v).trim(); }
+function t4_cellStr(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), "dd/MM/yyyy");
+  return t4_str(v);
+}
+/** Số lượng: hiểu cả "1.200", "1,200", "12,5", "12.5", 12 */
+function t4_parseQty(v) {
+  if (typeof v === 'number') return isFinite(v) ? v : 0;
+  let s = t4_str(v).replace(/[^\d,.\-]/g, "");
+  if (!s) return 0;
+  const lastDot = s.lastIndexOf("."), lastComma = s.lastIndexOf(",");
+  const nDot = (s.match(/\./g) || []).length, nComma = (s.match(/,/g) || []).length;
+  if (lastDot !== -1 && lastComma !== -1) {
+    s = lastComma > lastDot ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
+  } else if (nComma > 0) {
+    s = (nComma === 1 && s.split(",")[1].length !== 3) ? s.replace(",", ".") : s.replace(/,/g, "");
+  } else if (nDot > 0) {
+    if (nDot > 1 || s.split(".")[1].length === 3) s = s.replace(/\./g, "");
+  }
+  const n = parseFloat(s);
+  return isNaN(n) ? 0 : n;
+}
+/** Shelf-life về thang 0-100 (0.85 -> 85, "85%" -> 85) */
+function t4_normShelfLife(v) {
+  if (typeof v === 'number') return v <= 1 ? v * 100 : v;
+  const n = t4_parseQty(v);
+  return n;
+}
+function t4_fmtShelfLife(v) {
+  // Giữ NGUYÊN giá trị Shelf-life như trong sheet Stock (không thêm dấu %)
+  if (v === "" || v === null || v === undefined) return "";
+  return typeof v === 'number' ? v : t4_str(v);
+}
+
+
+// ==========================================================================
+// IN MANUAL PICKING LIST (theo sheet "Manual PL" + macro Chay_PL của file Confirm Đơn hàng)
+// ==========================================================================
+const PL_LOCMAP_SHEET = 'LOC_MAP';          // sheet ẩn: Item code | Item name | Zone (tương đương Ref!J:L)
+
+function pl_locSheet(create) {
+  const ss = cs_ss_();
+  let sh = ss.getSheetByName(PL_LOCMAP_SHEET);
+  if (!sh && create) {
+    sh = ss.insertSheet(PL_LOCMAP_SHEET);
+    sh.getRange(1, 1, 1, 4).setValues([['Item code', 'Item name', 'Zone / Location', 'Cập nhật']]);
+    sh.getRange(1, 1, 1, 4).setFontWeight('bold').setBackground('#d9ead3');
+    sh.setFrozenRows(1);
+    sh.hideSheet();
+  }
+  return sh;
+}
+
+function pl_loadLocMap() {
+  const sh = pl_locSheet(false);
+  const map = {};
+  if (!sh) return map;
+  const n = sh.getLastRow() - 1;
+  if (n < 1) return map;
+  const v = sh.getRange(2, 1, n, 3).getValues();
+  v.forEach(r => { const c = String(r[0]).trim().toUpperCase(); if (c) map[c] = String(r[2]).trim(); });
+  return map;
+}
+
+/** Thông tin bảng vị trí (hiển thị trên giao diện) */
+function pl_locInfo() {
+  try {
+    const sh = pl_locSheet(false);
+    const n = sh ? Math.max(0, sh.getLastRow() - 1) : 0;
+    let updated = '';
+    if (n > 0) updated = String(sh.getRange(2, 4).getValue() || '');
+    return JSON.stringify({ count: n, updated: updated });
+  } catch (e) { return JSON.stringify({ error: e.toString() }); }
+}
+
+/** Lưu bảng vị trí. rows: [[itemCode, itemName, zone], ...]. mode 'replace' = thay toàn bộ, 'merge' = gộp (mã trùng thì cập nhật) */
+function pl_saveLocMap(rows, mode) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(30000);
+    const clean = [];
+    const seen = new Map();
+    (rows || []).forEach(r => {
+      const code = String(r[0] === undefined || r[0] === null ? '' : r[0]).trim();
+      const zone = String(r[2] === undefined || r[2] === null ? '' : r[2]).trim();
+      if (!code || !zone) return;
+      const rec = [code, String(r[1] === undefined || r[1] === null ? '' : r[1]).trim(), zone];
+      const k = code.toUpperCase();
+      if (seen.has(k)) clean[seen.get(k)] = rec; else { seen.set(k, clean.length); clean.push(rec); }
+    });
+    if (!clean.length) return JSON.stringify({ error: 'Không có dòng hợp lệ (cần ít nhất Mã hàng và Location/Zone).' });
+    const sh = pl_locSheet(true);
+    let all = clean;
+    if (mode === 'merge') {
+      const n = sh.getLastRow() - 1;
+      const old = n > 0 ? sh.getRange(2, 1, n, 3).getValues() : [];
+      const idx = new Map();
+      all = [];
+      old.forEach(r => { const k = String(r[0]).trim().toUpperCase(); if (k) { idx.set(k, all.length); all.push([r[0], r[1], r[2]]); } });
+      clean.forEach(r => { const k = r[0].toUpperCase(); if (idx.has(k)) all[idx.get(k)] = r; else { idx.set(k, all.length); all.push(r); } });
+    }
+    const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy HH:mm");
+    const out = all.map((r, i) => [r[0], r[1], r[2], i === 0 ? stamp : '']);
+    const last = sh.getLastRow();
+    if (last > 1) sh.getRange(2, 1, last - 1, 4).clearContent();
+    if (out.length + 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), out.length + 1 - sh.getMaxRows());
+    sh.getRange(2, 1, out.length, 4).setNumberFormat('@').setValues(out);
+    return JSON.stringify({ ok: true, count: out.length, added: clean.length });
+  } catch (e) {
+    return JSON.stringify({ error: e.toString() });
+  } finally {
+    try { lock.releaseLock(); } catch (e2) {}
+  }
+}
+
+/** So sánh kiểu Excel (không phân biệt hoa thường) cho khóa sắp xếp Zone */
+function pl_cmp(a, b) {
+  a = String(a).toUpperCase(); b = String(b).toUpperCase();
+  return a < b ? -1 : (a > b ? 1 : 0);
+}
+
+/**
+ * Dựng picking list từ dữ liệu file Order detail do người dùng import (không tra sheet Stock). payload:
+ *  { orders: [{ so, customer, po, lines: [{ itemCode, barcode, name, unit, qty, price, batch, shelf, avail, focNote }] }],
+ *    warnPct: 50, fill: { enabled, shelfLife, location, locPriority, fillType, useTFO } }
+ * Quy tắc theo macro Chay_PL:
+ *  - hàng tặng: Unit price = 0 -> Picking Note "Hàng tặng, " (tô nền, chữ nghiêng)
+ *  - Shelf-life % < ngưỡng (và > 0) -> Picking Note "SL < ngưỡng%, " (đỏ, đậm)
+ *  - Zone = Zone tra theo mã hàng (bảng vị trí) + " _ " + ký tự cuối của mã hàng; sắp xếp tăng dần theo Zone (giữ thứ tự cũ khi bằng nhau)
+ */
+function pl_build(payload) {
+  try {
+    payload = payload || {};
+    const warn = Number(payload.warnPct) > 0 ? Number(payload.warnPct) : 50;
+    const locMap = pl_loadLocMap();
+    const orders = (payload.orders || []).map(o => {
+      const rows = [];
+      (o.lines || []).forEach(l => {
+        const qty = Number(l.qty) || 0;
+        if (!(qty > 0)) return;
+        const code = String(l.itemCode || '').trim();
+        const base = { itemCode: code, barcode: String(l.barcode || ''), name: String(l.name || ''), unit: String(l.unit || ''),
+                       foc: Number(l.price) === 0, focNote: String(l.focNote || '') };
+        rows.push(Object.assign({}, base, {
+          qty: qty, batch: String(l.batch || ''), shelf: l.shelf === '' || l.shelf === undefined ? '' : Number(l.shelf),
+          avail: l.avail === '' || l.avail === undefined ? '' : Number(l.avail), short: false, shortWhy: ''
+        }));
+      });
+      rows.forEach((r, i) => {
+        const notes = [];
+        if (r.foc) notes.push('Hàng tặng');
+        r.low = typeof r.shelf === 'number' && r.shelf > 0 && r.shelf < warn;
+        if (r.low) notes.push('SL < ' + warn + '%');
+        if (r.short) notes.push('THIẾU HÀNG');
+        r.note = notes.length ? notes.join(', ') + ', ' : '';
+        const z = locMap[r.itemCode.toUpperCase()] || '';
+        r.zone = z + ' _ ' + r.itemCode.slice(-1);
+        r.noZone = !z;
+        r._i = i;
+      });
+      rows.sort((a, b) => pl_cmp(a.zone, b.zone) || (a._i - b._i));
+      rows.forEach(r => { delete r._i; r.zone = r.zone.trim(); });
+      return { so: o.so, customer: o.customer, po: o.po, rows: rows, count: rows.length };
+    });
+    return JSON.stringify({ orders: orders, warnPct: warn, locCount: Object.keys(locMap).length });
+  } catch (e) {
+    return JSON.stringify({ error: e.toString() });
+  }
+}
+
+
+/** Tra tên khách hàng theo mã (từ dữ liệu bán hàng 90 ngày gần nhất) để điền sẵn vào picking list */
+function pl_custNames(codes) {
+  try {
+    const want = new Set((codes || []).map(c => String(c).trim().toUpperCase()).filter(Boolean));
+    const out = {};
+    if (!want.size) return JSON.stringify({ names: out });
+    const rows = cs_getSalesRows();
+    for (let i = 0; i < rows.length && Object.keys(out).length < want.size; i++) {
+      const c = String(rows[i][3]).trim().toUpperCase();
+      if (want.has(c) && !out[c] && rows[i][2]) out[c] = String(rows[i][2]);
+    }
+    return JSON.stringify({ names: out });
+  } catch (e) { return JSON.stringify({ names: {}, error: e.toString() }); }
 }
