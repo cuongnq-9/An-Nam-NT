@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 04/12/2026 · Phiên bản hiện tại: **giao diện 04/12/2026-b · máy chủ 2026-12-04a**
+> Cập nhật: 04/12/2026 · Phiên bản hiện tại: **giao diện 04/12/2026-k · máy chủ 2026-12-04g**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -37,6 +37,35 @@ CLAUDE.md              ← tài liệu này
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
 
+**Thay đổi ngày 04/12/2026**
+
+- **Bản gộp** (giao diện `04/12/2026-k`, máy chủ `2026-12-04g`): PR 32 gộp mọi thay đổi ngày 04/12 bên dưới (PR 28, 29, 30, 31 và nhắc công nợ quá hạn) để chỉ merge 1 lần. Các số phiên bản ghi trong từng mục là số của PR riêng lúc làm.
+
+- **Tự nhắc công nợ quá hạn** (giao diện `04/12/2026-f`, máy chủ `2026-12-04f`, sheet `Cong no` thêm cột Q **YC thu nợ lúc**, máy chủ tự thêm cột, không cần `setup()`, **không cần trigger**):
+  - Đơn trạng thái "Yêu cầu thu nợ" quá **6 ngày** (`DEBT_LATE_DAYS`) kể từ lúc kế toán Gửi YC thu nợ mà chưa Hoàn thành / chưa xóa → thông báo loại `late` (⏰) **mỗi ngày 1 lần**, từ 8 giờ sáng (`DEBT_LATE_HOUR`). Đơn thu một phần vẫn nhắc (hiện số còn lại). Nội dung theo demo anh John duyệt 04/12/2026.
+  - Sale phụ trách (không có thì sale thu nợ cột P): 1 thông báo gộp liệt kê đơn của mình (mã đơn · KH · còn lại · ngày YC · số ngày). Mọi kế toán + admin: 1 bản tổng hợp theo sale.
+  - Chạy ở lần gọi `notifList` đầu tiên trong ngày sau 8 giờ (`debtLateCheck_`, khóa ngày ở Script Property `DEBT_LATE_DAY`). Thử tay: chạy `testDebtLate()` trong trình soạn Apps Script (gửi ngay).
+  - Ngày YC lấy ở cột Q (`debtSetStatus` ghi khi Gửi YC, gửi lại YC thì tính lại từ đầu). Đơn YC trước bản này lấy giờ thông báo `ask` gần nhất trong `Thong bao`, cuối cùng là cột M. Không dùng cột M làm mốc chính vì Lưu thay đổi ghi đè cột M.
+  - Bấm thông báo → Công nợ, ô tìm điền sẵn các mã đơn cách nhau dấu phẩy (`debtMatch` hiểu danh sách mã).
+- **Chứng từ bàn giao dạng thẻ** (giao diện `04/12/2026-c`, máy chủ `2026-12-04b`, không có sheet/cột mới, không cần `setup()`):
+  - Màn hình Chứng từ chờ hoàn trả (cả 3 khung: chờ xác nhận, đang giữ, đã giao) hiện **đơn hàng dạng thẻ** giống Báo cáo giao hàng: mã đơn, tên khách hàng (nếu có), **số tiền**, số ngày, kèm tổng tiền mỗi nhóm. **Chứng từ khác** giữ dạng bảng như cũ, nằm dưới mục "Chứng từ khác".
+  - `docsPending(token, {info:1})` gắn `order/cust/amt/est` qua `hoInfo_`: sổ `Cong no` (Tên KH, Số tiền) trước, thiếu thì BC Giao hang (tên KH) + Sales amount × 1.08 (hiện "tạm tính"). Mã là đơn hàng nếu có trong sổ hoặc khớp `HO_ORDER_RX` (AFF/AGM/RWH). Cache 6 giờ mỗi mã (`hoi1_…`, chỉ lưu khi đủ tên + số tiền). Ô đếm trang chủ gọi không có `info` nên không chậm thêm.
+  - Từ giao diện `04/12/2026-d` (theo anh John): màn hình chia rõ **3 nhóm** có dải tiêu đề màu và số thứ tự: **1. Chứng từ giao cho tôi – chờ nhận** (cam), **2. Chứng từ tôi đang giữ** (xanh dương), **3. Chứng từ tôi đã giao** (xám), mỗi nhóm có số đếm, luôn hiện kể cả khi trống.
+  - Màn hình quét Bàn giao có nút chọn **Mã đơn hàng / Chứng từ khác** (`qrKind`). Chứng từ khác: gõ tên/nội dung chứng từ (tối đa 200 ký tự), ghi vào cột Mã chứng từ như cũ.
+- **Pallet: khu sàn F1–F5 thay khu R0, sơ đồ tổng hợp kho và sơ đồ 3D khu sàn** (giao diện `04/12/2026-g`/`-h`, máy chủ `2026-12-04c`, không có sheet/cột mới, không cần `setup()`), theo bản vẽ bố trí kho của anh John (bản sao trong thư mục dự án `pallet-san-3d/layout-kho-anh-john.jpg`, không nằm trong repo):
+  - Khu sàn mới **F1–F5**, mỗi dãy 5 cột × 4 tầng (`PL_ZONES`, `PL_ZCOLS`, `PL_ZLEVELS`), mã vị trí `F1-01-T2` = dãy F1, cột 01, tầng 2. Mỗi ô 1 pallet như kệ. Vị trí thật: trước phòng họp (F1, F2) và một phần văn phòng (F3–F5), giữa có lối đi; dãy chạy bắc–nam, **cột 01 ở đầu phía racking** (sát lối đi chính xe nâng).
+  - **Khu R0 bỏ hẳn**: `plLoc_` từ chối R0 (không cất/chuyển vào được). Pallet còn ở R0 hiện ở nút **R0 cũ** trên Sơ đồ kệ (chỉ khi còn), dùng tab Chuyển để đưa sang vị trí mới; lấy ra vẫn được.
+  - Kệ **R1–R4** là 4 làn ở góc dưới bên phải bản vẽ: R1 sát tường phải (Sữa, nước ép), sang trái R2, R3, R4 (Mì & hàng khô). Tạm vẽ cột 01 ở đầu phía lối đi chính (chưa được anh John xác nhận).
+  - `plMap` trả thêm `zones`, `zcols`, `zlevels`; giao diện có giá trị mặc định nếu máy chủ cũ chưa gửi.
+  - Sơ đồ kệ mở đầu bằng **Tổng hợp** (`plOverview`, SVG theo tọa độ bản vẽ): khu A, kho mát, kho đông, tập kết xuất, phòng, văn phòng, lối đi chính, racking B/C/D (chỉ vẽ, không quản lý pallet), kệ R1–R4 và khu F với khối chồng theo tầng. Bấm kệ R hoặc khu F để mở chi tiết (`data-plgo`, không dùng `data-go` vì `data-go` là điều hướng màn hình chung). Điện thoại: sơ đồ rộng tối thiểu 640px, cuộn ngang, tự cuộn sang phải.
+  - **Lấp đầy kho** (giao diện `04/12/2026-h`, theo anh John): khung đầu Sơ đồ kệ tính tổng = kệ R1–R4 chỉ tầng 2 trở lên (96 chỗ) + khu sàn F1–F5 **đủ cả tầng 1** (100 chỗ) = 196, kèm 2 thanh con Kệ / Sàn và số từng kệ, từng dãy F.
+  - Nút **Sàn F**: 3D (`plZone3D`, SVG thuần, phép chiếu xiên; phòng họp sau F1–F2, văn phòng sau F3–F5) hoặc **Lưới** (5 lưới cột × tầng như kệ), lựa chọn lưu ở `annt_pl3d`. Ô tìm làm mờ pallet không khớp, chấm vàng pallet khớp.
+- **Pallet: tỷ lệ lấp đầy kệ** (giao diện `04/12/2026-e`, chỉ sửa giao diện, máy chủ giữ nguyên): đầu tab Sơ đồ có khung "Lấp đầy kệ" = số pallet / sức chứa và %, kèm thanh màu (xanh < 75%, cam 75–89%, đỏ ≥ 90%) và số từng kệ. **Chỉ tính 4 kệ R1–R4, chỉ tầng 2 trở lên** (tầng 1 dành cho soạn hàng), không tính sàn R0 (theo anh John). Sức chứa = số kệ × số cột × (số tầng − 1) = 96 ô.
+- **Đổi tên, ẩn Đơn Tết, KPI giao hàng** (giao diện `04/12/2026-i`, chỉ sửa giao diện, máy chủ giữ nguyên):
+  - Ô "Chứng từ chờ hoàn trả" đổi tên thành **Quản lý chứng từ** (mã màn hình vẫn là `docs`).
+  - **Ẩn Lên đơn Tết và Đơn Tết đã gửi**: hằng `HIDDEN_VIEWS` trong `index.html` bỏ 2 ô khỏi trang chủ, mở bằng link `#tetnew`/`#tetlist` thì về trang chủ. Quyền, dữ liệu `DonTet` và hàm máy chủ giữ nguyên; muốn mở lại thì xóa mã khỏi `HIDDEN_VIEWS`.
+  - **KPI giao hàng (Đơn của tôi)**: `getMyDelivery` vốn đã đếm **mọi mã** quét "Đã giao" trong Log Detail, kể cả mã không phải đơn bán (`AFFTO…`, `RWHTO…`). Không trùng: mỗi mã chỉ đếm 1 lần trong tháng (`seen[key_(code)]`, không phân biệt hoa thường) và màn hình quét chặn quét lại cùng trạng thái (`SCAN_ALLOW_DUPLICATE = false`). Giao diện ghi "Hàng marketing/sample/TFO" ở cột Khách hàng cho mã `xxxTO…` không có trong BC Giao hàng.
+
 **Thay đổi ngày 03/12/2026**
 
 - **Trạm in luôn đăng nhập, tem không còn chữ "Ân Nam Nha Trang"** (giao diện `04/12/2026-a`, máy chủ `2026-12-04a`, không có sheet/cột mới, không cần `setup()`):
@@ -49,7 +78,7 @@ CLAUDE.md              ← tài liệu này
   - Thứ tự pop-up ở trang chủ: sinh nhật → lời nhắn → yêu cầu thu nợ → bàn giao chứng từ (`runPopups`, `HOME_POPS`). Mỗi pop-up hiện 1 lần mỗi lần mở app (sessionStorage `annt_askpop_<user>`, `annt_hopop_<user>`), có nút **Để sau** và **Chi tiết**.
   - Hàm mới `homeRemind(token)` (gọi song song với `bdHome`): `asks` = đơn trạng thái "Yêu cầu thu nợ" của chính sale (`debtMine_`, gồm cả đơn được giao ở cột P Sale thu nợ), chỉ người có tính năng Công nợ và không phải kế toán/admin; `hos` = chứng từ giao cho mình chưa bấm Đã nhận. Chỉ đọc sổ, không đồng bộ BC.
   - Thu nợ: Chi tiết mở Công nợ chế độ Tất cả; bấm 1 đơn trong pop-up thì lọc đúng đơn đó. Pop-up còn nhắc đến khi đơn Hoàn thành.
-  - Bàn giao: Chi tiết mở **Chứng từ chờ hoàn trả**, khung mới "Chứng từ mới bàn giao cho tôi – chờ xác nhận" có nút **Đã nhận** từng chứng từ và **Đã nhận tất cả** (`hoAck(token, [{row, code}] | 'all')`, ghi cột L). Chưa bấm thì lần mở app sau nhắc lại. Chỉ nhắc bàn giao từ `HO_ACK_FROM` = 01/12/2026, bỏ qua dòng "Đã hoàn lại". Người giao thấy cột "Người nhận" (✔ Đã nhận lúc …) ở khung chứng từ đã giao. Số trên ô Chứng từ = đang giữ + chưa xác nhận.
+  - Bàn giao: Chi tiết mở **Quản lý chứng từ**, khung mới "Chứng từ mới bàn giao cho tôi – chờ xác nhận" có nút **Đã nhận** từng chứng từ và **Đã nhận tất cả** (`hoAck(token, [{row, code}] | 'all')`, ghi cột L). Chưa bấm thì lần mở app sau nhắc lại. Chỉ nhắc bàn giao từ `HO_ACK_FROM` = 01/12/2026, bỏ qua dòng "Đã hoàn lại". Người giao thấy cột "Người nhận" (✔ Đã nhận lúc …) ở khung chứng từ đã giao. Số trên ô Chứng từ = đang giữ + chưa xác nhận.
 - **Pallet: tab Lịch sử** (giao diện `03/12/2026-b`, máy chủ `2026-12-03a`, không có sheet/cột mới, không cần `setup()`): tab thứ 5 trong Quản lý pallet liệt kê mọi thao tác Cất / Thêm / Chuyển / Lấy ra trộn chung, mới nhất trước, nhóm theo ngày. Mặc định 3 ngày gần nhất, nút **Xem thêm 3 ngày trước**. Ô tìm lọc theo đúng 1 mã hàng (quét barcode, gõ mã hoặc tên rồi chọn gợi ý), khớp cả lần Chuyển của pallet nhiều mã. Bấm mã tem mở chi tiết pallet. Hàm mới `plHistory(token, {before, days, item})` đọc `Pallet Log` từ cuối sheet lên theo khối 400 dòng, gặp dòng cũ hơn mốc thì dừng (tối đa 2.000 dòng mỗi lần). Log không có cột batch nên lịch sử không hiện batch.
 - **Công nợ: sửa ghi chú riêng ngay trong tab Đơn hàng** (giao diện `03/12/2026-a`, máy chủ giữ `2026-12-02a`, không cần cập nhật máy chủ, không cần `setup()`): cột Ghi chú riêng thành ô nhập, Enter hoặc rời ô là lưu qua `debtSaveNote` (dùng chung với tab Quản lý công nợ). Ô gắn theo **mã đơn** (`data-dxnote`), không theo số dòng, nên lọc lại hay tải lại không lưu nhầm đơn. Máy chủ ghi theo đơn + username người đăng nhập, nên mỗi người chỉ sửa được ghi chú của mình.
 
@@ -179,19 +208,19 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 | `scan` | **Quét mã QR** | Nút: Xuất hàng / Giao hàng / Hoàn chứng từ / Bàn giao chứng từ (xem mục 5) |
 | `waiting` | **Đơn chờ giao** | Đơn đã xuất kho, đang chờ giao |
 | `mine` | **Đơn của tôi** | Đơn nhân viên giao hàng đã giao, KPI theo loại xe, ngày hoàn chứng từ |
-| `docs` | **Chứng từ chờ hoàn trả** | Mọi nhân viên: chứng từ đang giữ hoặc được bàn giao |
+| `docs` | **Quản lý chứng từ** (trước 04/12/2026 tên là Chứng từ chờ hoàn trả) | Mọi nhân viên: chứng từ đang giữ hoặc được bàn giao |
 | `kiemke` | **Kiểm kê** | Đếm theo vị trí, nhiều đợt kiểm kê song song, nhận khu vực, đếm lại |
 | `huyhang` | **BC Hủy hàng** | Ghi nhận hàng hủy (Write-off) |
 | `soanhang` | **Soạn hàng** | Soạn theo đơn và batch, xác nhận, lịch sử soạn |
 | `bcsoan` | **Báo cáo soạn hàng** | Chụp ảnh đơn đã soạn bằng camera trong app, gắn vị trí CCTV, tìm lại ảnh |
 | `congno` | **Công nợ** | 4 tab: Nhắc thu nợ / Khách hàng / Đơn nợ cũ / Đơn hàng (xem mục 5.4) |
-| `tetnew` / `tetlist` | **Lên đơn hàng Tết / Đơn Tết đã gửi** | Lên đơn theo Scheme (GT/MTI), tự tính khuyến mãi, gửi email cho CS |
+| `tetnew` / `tetlist` | **Lên đơn hàng Tết / Đơn Tết đã gửi** (**đang ẩn** từ 04/12/2026, `HIDDEN_VIEWS`) | Lên đơn theo Scheme (GT/MTI), tự tính khuyến mãi, gửi email cho CS |
 | `msg` | **Lời nhắn** | Hộp thư / Đã gửi / Soạn lời nhắn nhiều người nhận, thông báo toàn bộ (Admin) |
 | `bday` | **Sinh nhật** | Bài đăng sinh nhật, dòng thời gian lời chúc kèm ảnh, bảng tin 60 ngày |
 | `admin` | **Quản trị** | Người dùng (vai trò, tính năng riêng, phạm vi dữ liệu, ngày sinh, đặt lại mật khẩu), đợt kiểm kê, nhập tồn kho, CCTV |
 | `intem` | **In tem** | 3 loại tem: Rã đông 35×22 (3 tem/hàng), Tem pallet 50×50 (mã ngẫu nhiên → QR), Tùy chỉnh 50×50 (3 phần 50/20/30%). Xem trước, Lệnh in của tôi (đếm ngược 5 phút, Hủy) |
 | `tramin` | **Trạm in tem** | **Không có ô trên trang chủ** (từ giao diện `25/11/2026-c`), chỉ mở bằng link `<link app>#tramin` trên máy tính cạnh máy in: hỏi lệnh mỗi 5 giây, in thẳng (Chrome `--kiosk-printing`), căn khổ giấy, **Xoay trang in** 0/90/270/180° cho từng cuộn (lưu trong `annt_ts_cfg.rot`, từ `25/11/2026-d`), In thử |
-| `pallet` | **Quản lý pallet** | Sơ đồ kệ R1–R4 (8 cột × 4 tầng) và khu sàn R0 (8 dãy), tô màu theo mặt hàng (pallet nhiều mã kẻ sọc), lọc bằng `*`. 1 pallet chứa được nhiều mã hàng. Cất hàng, Chuyển vị trí, Lấy ra theo FEFO. Tra mã tem xem lịch sử. Tab **Lịch sử** xem mọi biến động theo thời gian, lọc theo mã hàng |
+| `pallet` | **Quản lý pallet** | Sơ đồ **Tổng hợp** theo bố trí kho thật, kệ R1–R4 (8 cột × 4 tầng) và khu sàn F1–F5 (5 cột × 4 tầng, xem **3D** hoặc lưới), tô màu theo mặt hàng (pallet nhiều mã kẻ sọc), lọc bằng `*`. 1 pallet chứa được nhiều mã hàng. Cất hàng, Chuyển vị trí, Lấy ra theo FEFO. Tra mã tem xem lịch sử. Tab **Lịch sử** xem mọi biến động theo thời gian, lọc theo mã hàng |
 | `settings` | **Cài đặt** | Tài khoản, đổi mật khẩu, ngày sinh của tôi, phiên bản giao diện và máy chủ, đăng xuất |
 
 ### 3.3 Hiển thị trên điện thoại
@@ -223,17 +252,17 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 | **BC Soan hang** | Thời gian · Username · Nhân viên · Mã đơn · Hình thức · Số ảnh · ID ảnh · Link ảnh · Vị trí CCTV · Ghi chú |
 | **CCTV** | Mã CCTV · Vị trí · Ghi chú |
 | **Hand Over** | Thời gian · Người thao tác · Giao từ (username/tên) · Giao cho (username/tên) · Mã chứng từ · Yêu cầu hoàn lại · Trạng thái · Hoàn lại lúc · Ghi chú · **Đã nhận lúc** (cột L, người nhận bấm Đã nhận) |
-| **Cong no** (sổ theo dõi, 16 cột) | Mã đơn · Mã KH · Tên KH · Sale phụ trách · Payment term · Ngày giao · Số tiền · Nguồn số tiền · Hạn thu · Ngày nhắc · Trạng thái · Cập nhật bởi · Cập nhật lúc · Ghi chú · Đã thu · **Sale thu nợ** (chỉ cho đơn không có sale phụ trách) |
+| **Cong no** (sổ theo dõi, 17 cột) | Mã đơn · Mã KH · Tên KH · Sale phụ trách · Payment term · Ngày giao · Số tiền · Nguồn số tiền · Hạn thu · Ngày nhắc · Trạng thái · Cập nhật bởi · Cập nhật lúc · Ghi chú · Đã thu · **Sale thu nợ** (chỉ cho đơn không có sale phụ trách) · **YC thu nợ lúc** (cột Q, mốc nhắc quá hạn) |
 | **KH Cong no** | Customer Account · Customer Name · Invoice account · Sales in charge · Payment term · Balance due (tự tính) · Cập nhật lúc/bởi |
 | **Don no phai thu** | Đơn nợ cũ trước 01/11/2026 do kế toán import: Mã đơn · Mã KH · Tên KH · Sale · Ngày giao · Số tiền · Ghi chú · Thêm lúc/bởi |
 | **So tien thuc te** | Mã đơn · Số tiền thực tế · Cập nhật bởi · Cập nhật lúc |
 | **Cong no trao doi** | Thời gian · Mã đơn · Loại (lời nhắn / ghi chú riêng / tệp) · Username · Người · Nội dung · File ID · Tên file · Kiểu file |
-| **Thong bao** | Thời gian · Người nhận · Loại (`ask` / `msg` / `bd`) · Mã đơn · Nội dung · Người gửi · Đã đọc · Đọc lúc |
+| **Thong bao** | Thời gian · Người nhận · Loại (`ask` / `msg` / `bd` / `late` nhắc quá hạn) · Mã đơn · Nội dung · Người gửi · Đã đọc · Đọc lúc |
 | **Loi chuc** | Thời gian · Mã bài (`BD-<username>-<năm>`) · Username · Người gửi · Nội dung · ID ảnh |
 | **Loi nhan** | Thời gian · Mã (`MSG-…`) · Loại (Thông báo / Lời nhắn) · Người gửi · Tên người gửi · Người nhận (`*` = tất cả) · Tên người nhận · Nội dung |
 | **Loi nhan da xem** | Mã · Username · Thời gian |
 | **Lenh in** | Mã lệnh (`IN-yyMMddHHmmss-nnn`) · Gửi lúc · Username · Người gửi · Loại tem (Rã đông / Pallet / Tùy chỉnh) · Khổ · Số tem · Nội dung (JSON) · Hạn in · Trạng thái (Chờ in / Đang in / Đã in / Đã hủy / Lỗi) · Trạm in · Nhận lúc · In lúc · Ghi chú |
-| **Pallet** (mỗi mã hàng + batch trên pallet là 1 dòng; pallet nhiều mã có nhiều dòng cùng Mã tem) | Mã tem · Mã hàng · Tên hàng · Batch · HSD (dd/MM/yyyy) · SL cất · SL còn · Kệ · Cột · Tầng · Vị trí (`R2-05-T3` / `R0-03`) · Trạng thái (Trên kệ / Đã lấy hết) · Cất lúc · Cất bởi · Cập nhật lúc · Đóng lúc · Ghi chú |
+| **Pallet** (mỗi mã hàng + batch trên pallet là 1 dòng; pallet nhiều mã có nhiều dòng cùng Mã tem) | Mã tem · Mã hàng · Tên hàng · Batch · HSD (dd/MM/yyyy) · SL cất · SL còn · Kệ · Cột · Tầng · Vị trí (`R2-05-T3` / `F1-01-T2`; `R0-03` là khu cũ đã bỏ) · Trạng thái (Trên kệ / Đã lấy hết) · Cất lúc · Cất bởi · Cập nhật lúc · Đóng lúc · Ghi chú |
 | **Pallet Log** | Thời gian · Username · Nhân viên · Thao tác (CAT / THEM / CHUYEN / LAY / LAY_HET) · Mã tem · Mã hàng · Từ vị trí · Đến vị trí · SL thay đổi · SL còn · reqId |
 | **Tem pallet** | Mã tem (`P-` + 6 ký tự, bỏ 0/O/1/I/5/S/8/B) · Lệnh in · Ngày tạo · Trạng thái (Chưa dùng / Đã hủy (không in); sau này tính năng Pallet ghi Đang dùng / Đã đóng) · Dùng lúc · Đóng lúc |
 
@@ -309,7 +338,7 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 
 **Hạn thu** = ngày giao + Payment term (COD, TBD, N7, N15, N20).
 
-**Trạng thái:** Chờ thu → **Yêu cầu thu nợ** (gửi thông báo cho Sale) → **Hoàn thành**, hoặc **Đã xóa khỏi danh sách**.
+**Trạng thái:** Chờ thu → **Yêu cầu thu nợ** (gửi thông báo cho Sale) → **Hoàn thành**, hoặc **Đã xóa khỏi danh sách**. Yêu cầu thu nợ quá 6 ngày chưa xong → mỗi ngày tự nhắc sale + tổng hợp cho kế toán/admin (từ 04/12/2026).
 
 **Đơn không có sale phụ trách** (từ 01/12/2026): khi Gửi YC thu nợ, kế toán chọn sale thu nợ (cột P). Sale đó thấy và thu đơn như đơn của mình. Đơn đã có sale phụ trách thì không đổi người thu.
 
@@ -377,7 +406,7 @@ In tem pallet (5.7) → tem "Chưa dùng" → CẤT HÀNG (tem + mặt hàng + b
 ```
 
 - **Quyền:** tính năng `pallet` cho Thủ kho và Admin (gán thêm qua Tính năng riêng).
-- **Vị trí:** kệ R1–R4, mỗi kệ 8 cột × 4 tầng. Tem dán trên kệ chỉ có Kệ-Cột (`R2-05`), nhân viên bấm chọn tầng T1–T4, tầng đã có pallet bị khóa. Mỗi ô kệ chứa **1 pallet**. R0 là khu sàn 8 dãy (`R0-01`…`R0-08`), không có tầng, mỗi dãy nhiều pallet. Bố cục nằm trong hằng `PL_RACKS`, `PL_COLS`, `PL_LEVELS`, `PL_LANES` của `Code.gs`.
+- **Vị trí:** kệ R1–R4, mỗi kệ 8 cột × 4 tầng. Tem dán trên kệ chỉ có Kệ-Cột (`R2-05`), nhân viên bấm chọn tầng T1–T4, tầng đã có pallet bị khóa. Mỗi ô kệ chứa **1 pallet**. Khu sàn F1–F5 (từ 04/12/2026, thay khu R0 8 dãy đã bỏ): mỗi dãy 5 cột × 4 tầng (`F1-03-T2`), tem trên dãy ghi `F1-03`, nhân viên chọn tầng, mỗi ô 1 pallet. Bố cục nằm trong hằng `PL_RACKS`, `PL_COLS`, `PL_LEVELS`, `PL_ZONES`, `PL_ZCOLS`, `PL_ZLEVELS` của `Code.gs`, vị trí trên sơ đồ tổng hợp trong `PL_OV_R`, `PL_OV_F` của `index.html`.
 - **Tem:** chỉ nhận tem có trong sheet `Tem pallet` ở trạng thái "Chưa dùng". Tem đã dùng hoặc đã đóng không dùng lại.
 - **Tìm hàng:** quét barcode, gõ mã, hoặc gõ tên có `*` (VD `*sua*hop`), không phân biệt dấu. Danh mục lấy từ **sheet Barcode** qua `plProducts` (không lấy từ tồn kho). Riêng **Lấy ra** chỉ tìm trong hàng đang trên kệ (mã, tên, batch, tem, vị trí; nhiều chữ theo thứ tự bất kỳ), từ 02/12/2026.
 - **Nhiều mã trên 1 pallet** (từ 29/11/2026): Cất hàng nhập nhiều mã bằng nút "➕ Thêm mã khác vào pallet". Quét tem pallet đang trên kệ thì thêm hàng vào pallet đó tại chỗ. Lấy ra chọn đúng mã + batch trên pallet. Tem chỉ "Đã đóng" khi mọi mã trên pallet đã lấy hết.
@@ -392,7 +421,7 @@ In tem pallet (5.7) → tem "Chưa dùng" → CẤT HÀNG (tem + mặt hàng + b
 
 Vai trò chạy ngầm, **không hiển thị** cho người dùng. Admin có thể ghi đè **Tính năng riêng** và **Phạm vi dữ liệu** cho từng người.
 
-**Tính năng chung (mọi vai trò):** Báo cáo giao hàng · Yêu cầu kiểm tra · Tra cứu · Thông tin tài khoản · Lịch giao hàng · Chứng từ chờ hoàn trả · Lời nhắn · Sinh nhật.
+**Tính năng chung (mọi vai trò):** Báo cáo giao hàng · Yêu cầu kiểm tra · Tra cứu · Thông tin tài khoản · Lịch giao hàng · Quản lý chứng từ · Lời nhắn · Sinh nhật.
 
 | Vai trò (`Role`) | Tính năng riêng | Nút quét | Ghi chú |
 |---|---|---|---|
