@@ -42,7 +42,7 @@ CLAUDE.md              ← tài liệu này
 - **Đổi tên, ẩn Đơn Tết, KPI giao hàng** (giao diện `04/12/2026-i`, chỉ sửa giao diện, máy chủ giữ nguyên):
   - Ô "Chứng từ chờ hoàn trả" đổi tên thành **Quản lý chứng từ** (mã màn hình vẫn là `docs`).
   - **Ẩn Lên đơn Tết và Đơn Tết đã gửi**: hằng `HIDDEN_VIEWS` trong `index.html` bỏ 2 ô khỏi trang chủ, mở bằng link `#tetnew`/`#tetlist` thì về trang chủ. Quyền, dữ liệu `DonTet` và hàm máy chủ giữ nguyên; muốn mở lại thì xóa mã khỏi `HIDDEN_VIEWS`.
-  - **KPI giao hàng (Đơn của tôi)**: `getMyDelivery` vốn đã đếm **mọi mã** quét "Đã giao" trong Log Detail, kể cả mã không phải đơn bán (`AFFTO…`, `RWHTO…`). Không trùng: mỗi mã chỉ đếm 1 lần trong tháng (`seen[key_(code)]`, không phân biệt hoa thường) và màn hình quét chặn quét lại cùng trạng thái (`SCAN_ALLOW_DUPLICATE = false`). Giao diện ghi "Phiếu chuyển kho (TO)" ở cột Khách hàng cho mã `xxxTO…` không có trong BC Giao hàng.
+  - **KPI giao hàng (Đơn của tôi)**: `getMyDelivery` vốn đã đếm **mọi mã** quét "Đã giao" trong Log Detail, kể cả mã không phải đơn bán (`AFFTO…`, `RWHTO…`). Không trùng: mỗi mã chỉ đếm 1 lần trong tháng (`seen[key_(code)]`, không phân biệt hoa thường) và màn hình quét chặn quét lại cùng trạng thái (`SCAN_ALLOW_DUPLICATE = false`). Giao diện ghi "Hàng marketing/sample/TFO" ở cột Khách hàng cho mã `xxxTO…` không có trong BC Giao hàng.
 
 **Thay đổi ngày 03/12/2026**
 

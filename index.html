@@ -2376,8 +2376,8 @@ async function loadMine(){
         .concat([['<b>Cả tháng</b>', '<b>' + fmt(t.truck) + '</b>', '<b>' + fmt(t.bike) + '</b>', '<b>' + fmt(t.total) + '</b>', '<b>' + vnd(t.money) + '</b>']])) : '<div class="empty">Chưa có dữ liệu</div>';
     $('mn-n').textContent = `(${fmt(d.orders.length)})`;
     const vb = o => `<span class="badge ${o.vehicle === 'Xe máy' ? 'st-wait' : 'st-done'}">${o.vehicle}</span>`;
-    // Mã không phải đơn bán (AFFTO…, RWHTO… phiếu chuyển kho) không có trong BC Giao hàng → ghi rõ loại thay vì "chưa có trong BC"
-    d.orders.forEach(o => { if (/^[A-Z]{3}TO/i.test(o.so) && (!o.customer || /^\(chưa có/.test(o.customer))) o.customer = 'Phiếu chuyển kho (TO)'; });
+    // Mã không phải đơn bán (AFFTO…, RWHTO…: hàng marketing/sample/TFO) không có trong BC Giao hàng → ghi rõ loại thay vì "chưa có trong BC"
+    d.orders.forEach(o => { if (/^[A-Z]{3}TO/i.test(o.so) && (!o.customer || /^\(chưa có/.test(o.customer))) o.customer = 'Hàng marketing/sample/TFO'; });
     $('mn-orders').innerHTML = d.orders.length ? withCards(dataTable(['Thời gian', 'Sales order', 'Khách hàng', 'Loại xe', 'Hoàn chứng từ'],
       d.orders.map(o => [esc(o.time), '<b>' + esc(o.so) + '</b>', esc(o.customer || '-'), vb(o), docHtml(o.doc)]), 2),
       d.orders.map(o => orderCard({ so: o.so, customer: o.customer, badge: vb(o),
