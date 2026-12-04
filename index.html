@@ -647,6 +647,14 @@ table.grid tr.bad td{background:#fdecea}
 .pl-pill span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pl-stat{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-size:13px}
 .pl-stat div{background:var(--pri-l);color:var(--pri);border-radius:10px;padding:6px 10px;font-weight:700}
+.pl-fill{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px;background:#fff}
+.pl-fill .t{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.pl-fill .t b{font-size:20px;color:var(--pri)}
+.pl-fill .t .pct{font-size:22px;font-weight:800}
+.pl-fbar{height:10px;border-radius:6px;background:#e9edf0;overflow:hidden;margin:6px 0}
+.pl-fbar>div{display:block;height:100%;border-radius:6px}
+.pl-fill .rk{display:flex;gap:6px;flex-wrap:wrap;font-size:12.5px}
+.pl-fill .rk span{background:#f4f6f8;border-radius:8px;padding:3px 8px;font-weight:600}
 .pl-row{display:flex;gap:8px}
 .pl-row .inp{min-width:0}
 .pl-lv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
@@ -948,6 +956,7 @@ table.grid tr.bad td{background:#fdecea}
       <!-- Sơ đồ -->
       <div id="pl-t-map">
         <div class="card">
+          <div class="pl-fill" id="pl-fill"></div>
           <div class="pl-stat" id="pl-stat"></div>
           <div class="pl-racks" id="pl-racks"></div>
           <input class="inp" id="pl-filter" placeholder="Tìm hàng trên sơ đồ: mã, tên, dùng * (VD: *sua*hop)" style="margin-bottom:10px">
@@ -1420,7 +1429,7 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '04/12/2026-b';
+const APP_VER = '04/12/2026-c';
 const NEED_SERVER = '2026-12-04a';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
@@ -5441,6 +5450,13 @@ $('pl-tabs').addEventListener('click', e => { const b = e.target.closest('button
 function plRenderMap(){
   const m = PL.map; if (!m) return;
   const it = plGroup(m.items), onRack = it.filter(p => p.rack !== m.floor).length, slots = m.racks.length * m.cols * m.levels;
+  // Tỷ lệ lấp đầy: chỉ 4 kệ, chỉ từ tầng 2 trở lên (tầng 1 dành cho soạn hàng), không tính sàn R0
+  const fLv = m.levels - 1, fCap = m.racks.length * m.cols * fLv, fN = r => it.filter(p => p.rack === r && Number(p.lv) >= 2).length;
+  const fOn = m.racks.reduce((a, r) => a + fN(r), 0), fPct = fCap ? Math.round(fOn * 100 / fCap) : 0;
+  const fCol = fPct >= 90 ? '#c0392b' : fPct >= 75 ? '#d68910' : 'var(--pri)';
+  $('pl-fill').innerHTML = `<div class="t"><span>Lấp đầy kệ <span class="muted" style="font-size:12px">(${m.racks[0]}–${m.racks[m.racks.length - 1]}, tầng 2–${m.levels})</span></span><span><b>${fOn}</b> / ${fCap} pallet · <span class="pct" style="color:${fCol}">${fPct}%</span></span></div>`
+    + `<div class="pl-fbar"><div style="width:${Math.min(fPct, 100)}%;background:${fCol}"></div></div>`
+    + `<div class="rk">${m.racks.map(r => `<span>${r}: ${fN(r)}/${m.cols * fLv}</span>`).join('')}<span>Còn trống: ${fCap - fOn} ô</span></div>`;
   $('pl-stat').innerHTML = `<div>Kệ: ${onRack}/${slots} ô có hàng</div><div>Khu sàn R0: ${it.length - onRack} pallet</div><div>Tổng: ${it.length} pallet</div>`;
   $('pl-racks').innerHTML = m.racks.concat([m.floor]).map(r => {
     const n = it.filter(p => p.rack === r).length, cap = r === m.floor ? '' : '/' + (m.cols * m.levels);

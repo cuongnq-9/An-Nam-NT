@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 04/12/2026 · Phiên bản hiện tại: **giao diện 04/12/2026-b · máy chủ 2026-12-04a**
+> Cập nhật: 04/12/2026 · Phiên bản hiện tại: **giao diện 04/12/2026-c · máy chủ 2026-12-04a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -36,6 +36,10 @@ CLAUDE.md              ← tài liệu này
 - Hàm mới gọi từ giao diện phải được thêm vào `API_FUNCS` trong `Code.gs`.
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
+
+**Thay đổi ngày 04/12/2026**
+
+- **Pallet: tỷ lệ lấp đầy kệ** (giao diện `04/12/2026-c`, chỉ sửa giao diện, máy chủ giữ nguyên): đầu tab Sơ đồ có khung "Lấp đầy kệ" = số pallet / sức chứa và %, kèm thanh màu (xanh < 75%, cam 75–89%, đỏ ≥ 90%) và số từng kệ. **Chỉ tính 4 kệ R1–R4, chỉ tầng 2 trở lên** (tầng 1 dành cho soạn hàng), không tính sàn R0 (theo anh John). Sức chứa = số kệ × số cột × (số tầng − 1) = 96 ô.
 
 **Thay đổi ngày 03/12/2026**
 
