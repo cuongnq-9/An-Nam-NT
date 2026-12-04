@@ -4,10 +4,12 @@
 # Chạy khi: có thay đổi trong apps-script/src/ trên nhánh main,
 #           hoặc bấm tay ở tab Actions → "Cập nhật Apps Script" → Run workflow.
 #
-# Cần 3 GitHub Secrets (Settings → Secrets and variables → Actions):
+# Cần 2 GitHub Secrets (Settings → Secrets and variables → Actions):
 #   CLASPRC_JSON   nội dung file ~/.clasprc.json (token đăng nhập clasp)
 #   SCRIPT_ID      Mã tập lệnh (Apps Script → Cài đặt dự án ⚙)
-#   DEPLOYMENT_ID  Mã triển khai (đoạn giữa /s/ và /exec trong link web app)
+# Tùy chọn:
+#   DEPLOYMENT_ID  Mã triển khai. Bỏ trống thì lấy từ link /exec trong dòng API_URL
+#                  của index.html (link này vốn đã công khai vì app cần gọi nó).
 # Hướng dẫn cài một lần: apps-script/TU-DONG-CAP-NHAT.md
 #
 # Không có ID nào được viết trong file này (repo công khai).
@@ -37,24 +39,33 @@ jobs:
       SCRIPT_ID: ${{ secrets.SCRIPT_ID }}
       DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
     steps:
+      - uses: actions/checkout@v4
+
       - name: Kiểm tra đã cài đủ Secrets chưa
         id: check
         run: |
           missing=""
           [ -z "$CLASPRC_JSON" ]  && missing="$missing CLASPRC_JSON"
           [ -z "$SCRIPT_ID" ]     && missing="$missing SCRIPT_ID"
-          [ -z "$DEPLOYMENT_ID" ] && missing="$missing DEPLOYMENT_ID"
           if [ -n "$missing" ]; then
             echo "::warning::Chưa cài Secrets:$missing. Bỏ qua lần này, xem apps-script/TU-DONG-CAP-NHAT.md"
             echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "::add-mask::$SCRIPT_ID"
-            echo "::add-mask::$DEPLOYMENT_ID"
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
-
-      - uses: actions/checkout@v4
-        if: steps.check.outputs.ready == 'true'
+          SCRIPT_ID=$(printf '%s' "$SCRIPT_ID" | tr -d '[:space:]')
+          DEP=$(printf '%s' "$DEPLOYMENT_ID" | tr -d '[:space:]')
+          if [ -z "$DEP" ]; then
+            # Lấy mã triển khai từ link /exec trong dòng API_URL của index.html
+            DEP=$(grep -m1 -oE "script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec" index.html | sed -E 's#.*/s/([^/]+)/exec#\1#')
+          fi
+          if [ -z "$DEP" ]; then
+            echo "::error::Không tìm được Mã triển khai. Thêm Secret DEPLOYMENT_ID (xem apps-script/TU-DONG-CAP-NHAT.md)."
+            exit 1
+          fi
+          echo "::add-mask::$SCRIPT_ID"
+          echo "GAS_SCRIPT_ID=$SCRIPT_ID" >> "$GITHUB_ENV"
+          echo "GAS_DEPLOY_ID=$DEP" >> "$GITHUB_ENV"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v4
         if: steps.check.outputs.ready == 'true'
@@ -70,8 +81,8 @@ jobs:
         run: |
           printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
           chmod 600 ~/.clasprc.json
-          node -e "JSON.parse(require('fs').readFileSync(process.env.HOME + '/.clasprc.json','utf8'))" \
-            || { echo "::error::Secret CLASPRC_JSON không phải JSON hợp lệ. Dán lại toàn bộ nội dung file .clasprc.json."; exit 1; }
+          node -e "const j=JSON.parse(require('fs').readFileSync(process.env.HOME + '/.clasprc.json','utf8')); if(!JSON.stringify(j).includes('refresh_token')) process.exit(2)" \
+            || { echo "::error::Secret CLASPRC_JSON chưa đúng. Dán lại TOÀN BỘ nội dung file .clasprc.json (từ dấu { đầu tiên đến dấu } cuối cùng)."; exit 1; }
 
       - name: Lấy code hiện tại trên Apps Script
         if: steps.check.outputs.ready == 'true'
@@ -80,7 +91,7 @@ jobs:
           # không có trong repo) để khi đẩy lên KHÔNG làm mất file nào.
           mkdir -p "$RUNNER_TEMP/gas"
           cd "$RUNNER_TEMP/gas"
-          printf '{"scriptId":"%s","rootDir":".","fileExtension":"gs"}' "$SCRIPT_ID" > .clasp.json
+          printf '{"scriptId":"%s","rootDir":".","fileExtension":"gs"}' "$GAS_SCRIPT_ID" > .clasp.json
           clasp pull
           echo "Các file đang có trên Apps Script:"
           ls -1 | grep -v '^\.clasp.json$'
@@ -110,12 +121,12 @@ jobs:
           cd "$RUNNER_TEMP/gas"
           VER=$(grep -oE "CODE_VERSION *= *'[^']+'" Code.gs | grep -oE "'[^']+'" | tr -d "'")
           echo "CODE_VERSION=$VER" >> "$GITHUB_ENV"
-          clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "GitHub ${GITHUB_SHA::7} · máy chủ $VER"
+          clasp deploy --deploymentId "$GAS_DEPLOY_ID" --description "GitHub ${GITHUB_SHA::7} · máy chủ $VER"
 
       - name: Kiểm tra máy chủ đã chạy bản mới
         if: steps.check.outputs.ready == 'true'
         run: |
-          URL="https://script.google.com/macros/s/$DEPLOYMENT_ID/exec?ping=1"
+          URL="https://script.google.com/macros/s/$GAS_DEPLOY_ID/exec?ping=1"
           for i in 1 2 3 4 5 6; do
             OUT=$(curl -sL --max-time 30 "$URL" || true)
             if echo "$OUT" | grep -q "\"version\":\"$CODE_VERSION\""; then
