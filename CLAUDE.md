@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 04/12/2026 · Phiên bản hiện tại: **giao diện 04/12/2026-b · máy chủ 2026-12-04a**
+> Cập nhật: 04/12/2026 · Phiên bản hiện tại: **giao diện 04/12/2026-c · máy chủ 2026-12-04b**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -36,6 +36,13 @@ CLAUDE.md              ← tài liệu này
 - Hàm mới gọi từ giao diện phải được thêm vào `API_FUNCS` trong `Code.gs`.
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
+
+**Thay đổi ngày 04/12/2026**
+
+- **Chứng từ bàn giao dạng thẻ** (giao diện `04/12/2026-c`, máy chủ `2026-12-04b`, không có sheet/cột mới, không cần `setup()`):
+  - Màn hình Chứng từ chờ hoàn trả (cả 3 khung: chờ xác nhận, đang giữ, đã giao) hiện **đơn hàng dạng thẻ** giống Báo cáo giao hàng: mã đơn, tên khách hàng (nếu có), **số tiền**, số ngày, kèm tổng tiền mỗi nhóm. **Chứng từ khác** giữ dạng bảng như cũ, nằm dưới mục "Chứng từ khác".
+  - `docsPending(token, {info:1})` gắn `order/cust/amt/est` qua `hoInfo_`: sổ `Cong no` (Tên KH, Số tiền) trước, thiếu thì BC Giao hang (tên KH) + Sales amount × 1.08 (hiện "tạm tính"). Mã là đơn hàng nếu có trong sổ hoặc khớp `HO_ORDER_RX` (AFF/AGM/RWH). Cache 6 giờ mỗi mã (`hoi1_…`, chỉ lưu khi đủ tên + số tiền). Ô đếm trang chủ gọi không có `info` nên không chậm thêm.
+  - Màn hình quét Bàn giao có nút chọn **Mã đơn hàng / Chứng từ khác** (`qrKind`). Chứng từ khác: gõ tên/nội dung chứng từ (tối đa 200 ký tự), ghi vào cột Mã chứng từ như cũ.
 
 **Thay đổi ngày 03/12/2026**
 
