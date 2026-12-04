@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 04/12/2026 · Phiên bản hiện tại: **giao diện 04/12/2026-g · máy chủ 2026-12-04c**
+> Cập nhật: 04/12/2026 · Phiên bản hiện tại: **giao diện 04/12/2026-h · máy chủ 2026-12-04c**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -39,12 +39,13 @@ CLAUDE.md              ← tài liệu này
 
 **Thay đổi ngày 04/12/2026**
 
-- **Pallet: khu sàn F1–F5 thay khu R0, sơ đồ tổng hợp kho và sơ đồ 3D khu sàn** (giao diện `04/12/2026-g`, máy chủ `2026-12-04c`, không có sheet/cột mới, không cần `setup()`), theo bản vẽ bố trí kho của anh John (bản sao trong thư mục dự án `pallet-san-3d/layout-kho-anh-john.jpg`, không nằm trong repo):
+- **Pallet: khu sàn F1–F5 thay khu R0, sơ đồ tổng hợp kho và sơ đồ 3D khu sàn** (giao diện `04/12/2026-g`/`-h`, máy chủ `2026-12-04c`, không có sheet/cột mới, không cần `setup()`), theo bản vẽ bố trí kho của anh John (bản sao trong thư mục dự án `pallet-san-3d/layout-kho-anh-john.jpg`, không nằm trong repo):
   - Khu sàn mới **F1–F5**, mỗi dãy 5 cột × 4 tầng (`PL_ZONES`, `PL_ZCOLS`, `PL_ZLEVELS`), mã vị trí `F1-01-T2` = dãy F1, cột 01, tầng 2. Mỗi ô 1 pallet như kệ. Vị trí thật: trước phòng họp (F1, F2) và một phần văn phòng (F3–F5), giữa có lối đi; dãy chạy bắc–nam, **cột 01 ở đầu phía racking** (sát lối đi chính xe nâng).
   - **Khu R0 bỏ hẳn**: `plLoc_` từ chối R0 (không cất/chuyển vào được). Pallet còn ở R0 hiện ở nút **R0 cũ** trên Sơ đồ kệ (chỉ khi còn), dùng tab Chuyển để đưa sang vị trí mới; lấy ra vẫn được.
   - Kệ **R1–R4** là 4 làn ở góc dưới bên phải bản vẽ: R1 sát tường phải (Sữa, nước ép), sang trái R2, R3, R4 (Mì & hàng khô). Tạm vẽ cột 01 ở đầu phía lối đi chính (chưa được anh John xác nhận).
   - `plMap` trả thêm `zones`, `zcols`, `zlevels`; giao diện có giá trị mặc định nếu máy chủ cũ chưa gửi.
   - Sơ đồ kệ mở đầu bằng **Tổng hợp** (`plOverview`, SVG theo tọa độ bản vẽ): khu A, kho mát, kho đông, tập kết xuất, phòng, văn phòng, lối đi chính, racking B/C/D (chỉ vẽ, không quản lý pallet), kệ R1–R4 và khu F với khối chồng theo tầng. Bấm kệ R hoặc khu F để mở chi tiết (`data-plgo`, không dùng `data-go` vì `data-go` là điều hướng màn hình chung). Điện thoại: sơ đồ rộng tối thiểu 640px, cuộn ngang, tự cuộn sang phải.
+  - **Lấp đầy kho** (giao diện `04/12/2026-h`, theo anh John): khung đầu Sơ đồ kệ tính tổng = kệ R1–R4 chỉ tầng 2 trở lên (96 chỗ) + khu sàn F1–F5 **đủ cả tầng 1** (100 chỗ) = 196, kèm 2 thanh con Kệ / Sàn và số từng kệ, từng dãy F.
   - Nút **Sàn F**: 3D (`plZone3D`, SVG thuần, phép chiếu xiên; phòng họp sau F1–F2, văn phòng sau F3–F5) hoặc **Lưới** (5 lưới cột × tầng như kệ), lựa chọn lưu ở `annt_pl3d`. Ô tìm làm mờ pallet không khớp, chấm vàng pallet khớp.
 - **Pallet: tỷ lệ lấp đầy kệ** (giao diện `04/12/2026-e`, chỉ sửa giao diện, máy chủ giữ nguyên): đầu tab Sơ đồ có khung "Lấp đầy kệ" = số pallet / sức chứa và %, kèm thanh màu (xanh < 75%, cam 75–89%, đỏ ≥ 90%) và số từng kệ. **Chỉ tính 4 kệ R1–R4, chỉ tầng 2 trở lên** (tầng 1 dành cho soạn hàng), không tính sàn R0 (theo anh John). Sức chứa = số kệ × số cột × (số tầng − 1) = 96 ô.
 

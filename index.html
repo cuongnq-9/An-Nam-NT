@@ -660,6 +660,8 @@ table.grid tr.bad td{background:#fdecea}
 .pl-fill .t .pct{font-size:22px;font-weight:800}
 .pl-fbar{height:10px;border-radius:6px;background:#e9edf0;overflow:hidden;margin:6px 0}
 .pl-fbar>div{display:block;height:100%;border-radius:6px}
+.pl-fsub{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-size:12.5px;font-weight:600}
+.pl-fsub .pl-fbar{margin:3px 0;height:7px}
 .pl-fill .rk{display:flex;gap:6px;flex-wrap:wrap;font-size:12.5px}
 .pl-fill .rk span{background:#f4f6f8;border-radius:8px;padding:3px 8px;font-weight:600}
 .pl-row{display:flex;gap:8px}
@@ -1436,7 +1438,7 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '04/12/2026-g';
+const APP_VER = '04/12/2026-h';
 const NEED_SERVER = '2026-12-04c';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
@@ -5461,13 +5463,16 @@ function plRenderMap(){
   const Z = plZones(), it = plGroup(m.items);
   const isZ = r => Z.list.indexOf(r) !== -1, inR = it.filter(p => m.racks.indexOf(p.rack) !== -1).length, inF = it.filter(p => isZ(p.rack)).length;
   const old = it.filter(p => p.rack === 'R0').length, rCap = m.racks.length * m.cols * m.levels, fCap = Z.list.length * Z.cols * Z.levels;
-  // Tỷ lệ lấp đầy: chỉ 4 kệ, chỉ từ tầng 2 trở lên (tầng 1 dành cho soạn hàng), không tính khu sàn F
+  // Tỷ lệ lấp đầy kho = kệ R1–R4 chỉ từ tầng 2 trở lên (tầng 1 dành cho soạn hàng) + khu sàn F1–F5 đủ mọi tầng (theo anh John 04/12/2026)
   const kLv = m.levels - 1, kCap = m.racks.length * m.cols * kLv, kN = r => it.filter(p => p.rack === r && Number(p.lv) >= 2).length;
-  const kOn = m.racks.reduce((a, r) => a + kN(r), 0), kPct = kCap ? Math.round(kOn * 100 / kCap) : 0;
-  const kCol = kPct >= 90 ? '#c0392b' : kPct >= 75 ? '#d68910' : 'var(--pri)';
-  $('pl-fill').innerHTML = `<div class="t"><span>Lấp đầy kệ <span class="muted" style="font-size:12px">(${m.racks[0]}–${m.racks[m.racks.length - 1]}, tầng 2–${m.levels})</span></span><span><b>${kOn}</b> / ${kCap} pallet · <span class="pct" style="color:${kCol}">${kPct}%</span></span></div>`
-    + `<div class="pl-fbar"><div style="width:${Math.min(kPct, 100)}%;background:${kCol}"></div></div>`
-    + `<div class="rk">${m.racks.map(r => `<span>${r}: ${kN(r)}/${m.cols * kLv}</span>`).join('')}<span>Còn trống: ${kCap - kOn} ô</span></div>`;
+  const kOn = m.racks.reduce((a, r) => a + kN(r), 0), zN = z => it.filter(p => p.rack === z).length;
+  const pct = (a, b) => b ? Math.round(a * 100 / b) : 0, colr = v => v >= 90 ? '#c0392b' : v >= 75 ? '#d68910' : 'var(--pri)';
+  const tOn = kOn + inF, tCap = kCap + fCap, tPct = pct(tOn, tCap);
+  const bar = (lbl, on, cap) => { const v = pct(on, cap); return `<div class="pl-fsub"><span>${lbl}</span><div class="pl-fbar"><div style="width:${Math.min(v, 100)}%;background:${colr(v)}"></div></div><span><b>${on}</b>/${cap} · <b style="color:${colr(v)}">${v}%</b></span></div>`; };
+  $('pl-fill').innerHTML = `<div class="t"><span>Lấp đầy kho <span class="muted" style="font-size:12px">(kệ tầng 2–${m.levels} + sàn F)</span></span><span><b>${tOn}</b> / ${tCap} pallet · <span class="pct" style="color:${colr(tPct)}">${tPct}%</span></span></div>`
+    + `<div class="pl-fbar"><div style="width:${Math.min(tPct, 100)}%;background:${colr(tPct)}"></div></div>`
+    + bar(`Kệ ${m.racks[0]}–${m.racks[m.racks.length - 1]}`, kOn, kCap) + bar(`Sàn ${Z.list[0]}–${Z.list[Z.list.length - 1]}`, inF, fCap)
+    + `<div class="rk">${m.racks.map(r => `<span>${r}: ${kN(r)}/${m.cols * kLv}</span>`).join('')}${Z.list.map(z => `<span>${z}: ${zN(z)}/${Z.cols * Z.levels}</span>`).join('')}<span>Còn trống: ${tCap - tOn} chỗ</span></div>`;
   $('pl-stat').innerHTML = `<div>Kệ R: ${inR}/${rCap}</div><div>Sàn F: ${inF}/${fCap}</div><div>Tổng: ${it.length} pallet</div>`;
   if (PL.rack === 'R0' && !old) PL.rack = 'ALL';
   const btn = (r, t, n) => `<button data-r="${r}" class="${PL.rack === r ? 'on' : ''}">${t}<small>${n}</small></button>`;
