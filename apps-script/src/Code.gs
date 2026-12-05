@@ -95,7 +95,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-05c';
+const CODE_VERSION = '2026-12-05d';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -2009,7 +2009,14 @@ function kkWriteReport_() {
         if (!rows.length) return;
         out.push([t, '', '', '', '', '', '']); fmt.push('grp');
         out.push(sub); fmt.push('head');
-        rows.forEach(x => { out.push(x); fmt.push(''); });
+        if (rows === r.rows.g1) {
+          // Nhóm 1: mã lệch nhiều nhất (|tổng chênh lệch của mã|) ở trên, mỗi mã 1 dải màu xen kẽ cho dễ tách mã
+          const by = {}, order = [];
+          rows.forEach(x => { const k = key_(x[0]); if (!by[k]) { by[k] = []; order.push(k); } by[k].push(x); });
+          const diff = k => Math.abs(by[k].reduce((t, x) => t + num_(x[5]), 0));
+          order.sort((a, b) => diff(b) - diff(a) || a.localeCompare(b));
+          order.forEach((k, i) => by[k].forEach(x => { out.push(x); fmt.push(i % 2 ? 'band1' : 'band0'); }));
+        } else rows.forEach(x => { out.push(x); fmt.push(''); });
       });
     }
     out.push(['', '', '', '', '', '', '']); fmt.push('');
@@ -2020,6 +2027,8 @@ function kkWriteReport_() {
   rep.getRange(1, 1, out.length, W).setValues(out);
   safe_(() => {
     rep.getRange(1, 1).setFontSize(14).setFontWeight('bold').setFontColor('#182e22');
+    const BAND = { band0: '#ffffff', band1: '#e3efe7' };
+    if (fmt.some(f => BAND[f])) rep.getRange(1, 1, out.length, W).setBackgrounds(fmt.map(f => Array(W).fill(BAND[f] || null)));
     fmt.forEach((f, i) => {
       if (f === 'camp') rep.getRange(i + 1, 1, 1, W).merge().setFontWeight('bold').setFontSize(12).setBackground('#24573c').setFontColor('#ffffff');
       else if (f === 'grp') rep.getRange(i + 1, 1, 1, W).merge().setFontWeight('bold').setBackground('#e0e0e0');
