@@ -1479,8 +1479,8 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '05/12/2026-d';
-const NEED_SERVER = '2026-12-05a';      // phiên bản Code.gs tương ứng
+const APP_VER = '05/12/2026-e';
+const NEED_SERVER = '2026-12-05b';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
   try {
@@ -3443,7 +3443,7 @@ function renderDebt(){
         const amt = ev(x, 'amount', x.amount), paid = ev(x, 'paid', x.paid), exact = x.exact || (DB.edit[x.so] && DB.edit[x.so].amount !== undefined);
         const dA = DB.edit[x.so] && DB.edit[x.so].amount !== undefined, dP = DB.edit[x.so] && DB.edit[x.so].paid !== undefined;
         return (ed ? [`<input type="checkbox" data-ds="${i}" ${DB.sel[x.so] ? 'checked' : ''}>`] : []).concat([
-        `<b>${esc(x.name)}</b><div class="dbt-sub">${esc(x.acc)}${x.sale ? ' · ' + esc(x.sale) + (x.collector ? ' <span class="badge st-wait" style="font-size:10.5px;padding:1px 6px" title="Đơn không có sale phụ trách – kế toán giao sale này thu nợ">thu nợ</span>' : '') : (ed ? ' · <span class="tag-od">Chưa có sale</span>' : '')}<br>Dư nợ: ${fmt(x.balance)}</div>`,
+        `<b>${esc(x.name)}</b><div class="dbt-sub">${esc(x.acc)}${x.nosale && !x.collector ? (x.orig ? ' · <span class="muted">' + esc(x.orig) + '</span>' : '') + (ed ? ' · <span class="tag-od" title="Sale này không có trong danh sách user sale – chọn sale thu nợ khi Gửi YC thu nợ">Chưa có sale</span>' : '') : x.sale ? ' · ' + esc(x.sale) + (x.collector ? ' <span class="badge st-wait" style="font-size:10.5px;padding:1px 6px" title="Đơn không có sale phụ trách – kế toán giao sale này thu nợ">thu nợ</span>' : '') : (ed ? ' · <span class="tag-od">Chưa có sale</span>' : '')}<br>Dư nợ: ${fmt(x.balance)}</div>`,
         `<b class="dbt-so">${esc(x.so)}</b>` + (x.note ? `<div class="dbt-note">${esc(x.note)}</div>` : ''),
         `<b>${esc(x.due || '?')}</b><div>${x.overdue > 0 ? `<span class="tag-od">Quá ${x.overdue} ngày</span>` : x.overdue === 0 ? '<span class="tag-od">Hôm nay</span>' : `<span class="dbt-sub">còn ${-x.overdue} ngày</span>`}</div><div class="dbt-sub">Giao ${esc(x.date || '?')}</div>`,
         ed ? `<input class="amt-in ${dA ? 'dirty' : ''} ${exact ? '' : 'ref'}" data-amt="${i}" inputmode="numeric" value="${fmt(amt)}"><div style="font-size:11px" class="${exact ? 'muted' : 'tag-od'}" title="${exact ? '' : 'Cần nhập số chính xác'}">${exact ? '✔ chính xác' : '⚠ tham khảo'}</div>`
@@ -3542,7 +3542,7 @@ async function dbAction(action){
   }
   if (action === 'ask') {        // đơn không có sale phụ trách → chọn sale đi thu
     const all = DB.data.groups.reduce((a, g) => a.concat(g.items), []);
-    const nos = all.filter(x => DB.sel[x.so] && (!x.sale || x.collector));
+    const nos = all.filter(x => DB.sel[x.so] && (x.nosale !== undefined ? x.nosale : (!x.sale || x.collector)));
     if (nos.length) { dbAskPick(sos, nos); return; }
   }
   const T = { done: ['Hoàn thành công nợ?', 'Hoàn thành – đã thu 100% số tiền nợ (không nhắc nữa)'], ask: ['Yêu cầu thu nợ?', 'Yêu cầu thu nợ (hiện cho Manager, Sale)'],
