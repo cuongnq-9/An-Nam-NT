@@ -1491,7 +1491,7 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '05/12/2026-h';
+const APP_VER = '05/12/2026-i';
 const NEED_SERVER = '2026-12-05c';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
@@ -5748,11 +5748,16 @@ function plOverview(m, Z, f){
     for (let i = 0; i < cols; i++) {   // vẽ từ trên xuống để khối phía dưới (gần người xem) che khối phía trên
       const c = top0 ? i + 1 : cols - i, y = y0 + i * st + 2;
       g += rect(x, y, lw, st - 4, '#dfe9df', '#b9cbb9');
+      // Đang tìm: vẽ phẳng 1 ô mỗi cột đúng vị trí (khối chồng làm tầng khớp bị che, chỉ lộ 1 vạch – anh John 05/12/2026)
+      // Cột có pallet khớp tô hồng đậm + số pallet khớp, cột khác xám
+      let nHit = 0, nAll = 0;
       for (let l = 1; l <= m.levels; l++) {
-        const p = plPalAt(plCode(rack, c, l))[0]; if (!p) continue;
-        const hit = f && p.lines.some(q => f(q.item, q.name));
-        g += K.box(x + 2, y + 2, (l - 1) * 3.6, lw - 4, st - 8, 3.3, plFindColors(p, f, hit), 1);
+        const p = plPalAt(plCode(rack, c, l))[0]; if (!p) continue; nAll++;
+        const hit = f && p.lines.some(q => f(q.item, q.name)); if (hit) nHit++;
+        if (!f) g += K.box(x + 2, y + 2, (l - 1) * 3.6, lw - 4, st - 8, 3.3, plPalColors(p), 1);
       }
+      if (f && nAll) g += K.box(x + 1.5, y + 1.5, 0, lw - 3, st - 7, 3, nHit ? PL_HIT_C : PL_DIM_C, 1)
+        + (nHit ? K.txt(P(x + lw / 2, y + st / 2, 3), nHit > 1 ? nHit + ' pl' : '●', nHit > 1 ? 8.5 : 8, '#fff', 800, 2) : '');
       if (rack === 'F1' || rack === 'R4') g += T(x - 10, y + st / 2 + 2, 0, plPad(c), 8, '#6b7686', 700);
     }
     const n = plGroup(m.items.filter(p => p.rack === rack)).length;
