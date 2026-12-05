@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 05/12/2026 · Phiên bản hiện tại: **giao diện 05/12/2026-f · máy chủ 2026-12-05c**
+> Cập nhật: 05/12/2026 · Phiên bản hiện tại: **giao diện 05/12/2026-f · máy chủ 2026-12-05d**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -39,6 +39,8 @@ CLAUDE.md              ← tài liệu này
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
 
 **Thay đổi ngày 05/12/2026**
+
+- **Báo cáo kiểm kê: nhóm 1 xếp theo lệch nhiều nhất, tô màu tách mã** (máy chủ `2026-12-05d`, giao diện giữ nguyên, không cần `setup()`), theo anh John: trong sheet `BC Kiem ke` (ghi khi Hoàn tất kiểm kê / Tổng hợp), Nhóm 1 Lệch số lượng xếp các mã theo **|tổng chênh lệch của mã|** giảm dần (bằng nhau thì theo mã hàng), các dòng batch của cùng mã đứng liền nhau. Mỗi mã 1 dải màu xen kẽ trắng / xanh nhạt `#e3efe7` (`kkWriteReport_`, `setBackgrounds` 1 lần). Nhóm 2, 3 giữ như cũ.
 
 - **Công nợ: chọn người thu nợ trong mọi user đang hoạt động** (giao diện `05/12/2026-f`, máy chủ `2026-12-05c`), theo anh John: hộp chọn ở Gửi YC thu nợ liệt kê **mọi tài khoản đang hoạt động** (trừ tài khoản Trạm in `tramin`), không chỉ vai trò sale. Người được giao nhận thông báo; muốn mở đơn trong app thì người đó cần tính năng **Công nợ** (admin tick thêm ở Tính năng riêng nếu vai trò không có sẵn). Quy tắc "đơn có sale phụ trách" vẫn theo user vai trò sale.
 
