@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 05/12/2026 · Phiên bản hiện tại: **giao diện 05/12/2026-e · máy chủ 2026-12-05b**
+> Cập nhật: 05/12/2026 · Phiên bản hiện tại: **giao diện 05/12/2026-f · máy chủ 2026-12-05c**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -39,6 +39,8 @@ CLAUDE.md              ← tài liệu này
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
 
 **Thay đổi ngày 05/12/2026**
+
+- **Công nợ: chọn người thu nợ trong mọi user đang hoạt động** (giao diện `05/12/2026-f`, máy chủ `2026-12-05c`), theo anh John: hộp chọn ở Gửi YC thu nợ liệt kê **mọi tài khoản đang hoạt động** (trừ tài khoản Trạm in `tramin`), không chỉ vai trò sale. Người được giao nhận thông báo; muốn mở đơn trong app thì người đó cần tính năng **Công nợ** (admin tick thêm ở Tính năng riêng nếu vai trò không có sẵn). Quy tắc "đơn có sale phụ trách" vẫn theo user vai trò sale.
 
 - **Công nợ: "chưa có sale" tính theo danh sách user** (giao diện `05/12/2026-e`, máy chủ `2026-12-05b`, không cần `setup()`), theo anh John: đơn được coi là **có sale phụ trách** chỉ khi cột D khớp tên 1 tài khoản **vai trò sale đang hoạt động** trong sheet User (`debtOwnerOk_`). Cột D trống **hoặc** là tên không có trong danh sách user sale → hộp chọn Sale thu nợ hiện khi Gửi YC thu nợ, ghi cột P. Trước đây chỉ khi cột D trống nên kế toán không thấy hộp chọn với các đơn có tên sale cũ/không có tài khoản. Bảng hiện tên gốc màu xám + "Chưa có sale". `debtColl_`, `debtSale_`, `debtMine_` dùng chung quy tắc này.
 

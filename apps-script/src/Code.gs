@@ -95,7 +95,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-05b';
+const CODE_VERSION = '2026-12-05c';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -3026,7 +3026,7 @@ function debtReport(token, opt) {
   }));
   const count = out.reduce((s, g) => s + g.items.length, 0);
   if (opt.countOnly) return { count: count };
-  const collectors = canEdit ? [...new Set(activeUsers_().filter(x => x.role === 'sale').map(x => x.name))].sort((a, b) => a.localeCompare(b, 'vi')) : [];
+  const collectors = canEdit ? [...new Set(activeUsers_().filter(x => x.role !== 'tramin').map(x => x.name))].sort((a, b) => a.localeCompare(b, 'vi')) : [];
   return { mode: opt.mode === 'all' ? 'all' : 'due', canEdit: canEdit, canPick: !own, collectors: collectors, sales: Object.keys(sales).sort((a, b) => a.localeCompare(b, 'vi')), sale: opt.sale || '',
            groups: out, count: count, at: nowStr_(), start: DEBT_START_DATE, me: u.username };
 }
@@ -3199,8 +3199,8 @@ function debtSetStatus(token, sos, action, collector) {
     const v = debtLedger_();
     collector = String(collector || '').trim();
     if (st === DEBT_ST.ASK) {        // đơn không có sale phụ trách → phải có sale thu nợ
-      if (collector && !activeUsers_().some(x => x.role === 'sale' && normName_(x.name) === normName_(collector)))
-        throw new Error('Không tìm thấy sale "' + collector + '" (tài khoản sale đang hoạt động).');
+      if (collector && !activeUsers_().some(x => x.role !== 'tramin' && normName_(x.name) === normName_(collector)))   // mọi user đang hoạt động (theo anh John 05/12/2026)
+        throw new Error('Không tìm thấy người "' + collector + '" (tài khoản đang hoạt động).');
       const noSale = v.filter(r => want[key_(r[0])] && !debtOwnerOk_(r) && !String(r[15] || '').trim() && !collector).map(r => String(r[0]));
       if (noSale.length) throw new Error('Đơn chưa có sale phụ trách – hãy chọn sale thu nợ:\n' + noSale.slice(0, 15).join(', ') + (noSale.length > 15 ? '…' : ''));
     }
