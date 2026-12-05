@@ -1491,7 +1491,7 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '05/12/2026-g';
+const APP_VER = '05/12/2026-h';
 const NEED_SERVER = '2026-12-05c';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
@@ -2989,6 +2989,7 @@ setInterval(kkSilentRefresh, 20000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(kkSilentRefresh, 800); });
 function renderKkSummary(){
   const s = KK.summary, t = s.totals;
+  s.mismatches.sort((a, b) => Math.abs(b.act - b.sys) - Math.abs(a.act - a.sys) || String(a.item).localeCompare(String(b.item)));   // lệch nhiều nhất lên trên
   $('kk-kpis').innerHTML = [['Tổng mã', t.items, 'var(--pri)'], ['Khớp', t.g3, 'var(--green)'], ['Lệch tổng SL', t.g1, 'var(--red)'], ['Lệch batch', t.g2, 'var(--amber)'],
       ['Chờ đếm lại', t.pending != null ? t.pending : s.mismatches.length, 'var(--red)'], ['Đã đếm lại', t.recounted || 0, 'var(--pri)']]
     .map(k => `<div class="kpi-mini"><b style="color:${k[2]}">${fmt(k[1])}</b><small>${k[0]}</small></div>`).join('');
