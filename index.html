@@ -694,6 +694,18 @@ table.grid tr.bad td{background:#fdecea}
 @keyframes plStripe{from{background-position:0 0,0 0}to{background-position:28px 0,0 0}}
 @media (prefers-reduced-motion:reduce){.pl-ftrk>div{animation:none;transition:none}}
 .pl-row{display:flex;gap:8px}
+.pl-search{position:relative;display:flex;align-items:center;margin-bottom:12px}
+.pl-search .pl-sic{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--pri);display:flex;pointer-events:none}.pl-search .pl-sic .i{width:24px;height:24px}
+.pl-search input{width:100%;height:58px;padding:0 48px 0 52px;border:2.5px solid var(--pri);border-radius:16px;background:var(--pri-l);font-size:18px;font-weight:600;color:var(--text);outline:none;box-shadow:0 2px 8px rgba(36,87,60,.12);-webkit-appearance:none;appearance:none}
+.pl-search input::placeholder{color:#5f7a6a;font-weight:500}
+.pl-search input:focus{background:#fff;box-shadow:0 0 0 4px rgba(36,87,60,.18)}
+.pl-search input::-webkit-search-cancel-button{display:none}
+.pl-search button{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:38px;height:38px;border:0;border-radius:50%;background:#d4e2d9;color:var(--pri);font-size:17px;font-weight:800;cursor:pointer}
+.pl-fres{margin:-4px 0 12px;padding:10px 12px;border-radius:12px;background:#fff8e1;border:1.5px solid #f5d77a;font-size:14px}
+.pl-fres b{color:var(--pri-d)}.pl-fres.none{background:var(--red-l);border-color:#f3b8b3;color:var(--red)}
+.pl-fres .ch{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.pl-fres .ch button{border:1.5px solid #e8c95a;background:#fff;border-radius:999px;padding:5px 11px;font-weight:800;font-size:13px;cursor:pointer;color:var(--text)}
+.pl-fres .ch button.on{background:var(--pri);border-color:var(--pri);color:#fff}
 .pl-row .inp{min-width:0}
 .pl-lv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
 .pl-lv button{border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:10px 4px;font-weight:800;cursor:pointer;font-size:15px}
@@ -988,17 +1000,14 @@ table.grid tr.bad td{background:#fdecea}
     <!-- QUẢN LÝ PALLET -->
     <div class="view hidden" id="v-pallet">
       <div class="seg" id="pl-tabs" style="margin-bottom:12px"><button data-t="map" class="on">Sơ đồ kệ</button><button data-t="put">Cất hàng</button><button data-t="move">Chuyển</button><button data-t="pick">Lấy ra</button><button data-t="hist">Lịch sử</button></div>
-      <div class="card">
-        <div class="pl-row"><input class="inp" id="pl-look" placeholder="Tra mã tem pallet (P-…)" autocapitalize="characters" enterkeyhint="search">
-          <button class="btn light scan-btn" id="pl-look-scan" title="Quét tem pallet"></button></div>
-      </div>
       <!-- Sơ đồ -->
       <div id="pl-t-map">
         <div class="card">
+          <div class="pl-search"><span class="pl-sic" id="pl-sic"></span><input id="pl-filter" type="search" placeholder="Tìm mã hoặc tên hàng…" enterkeyhint="search" autocomplete="off"><button id="pl-fx" class="hidden" title="Xóa">✕</button></div>
+          <div class="pl-fres hidden" id="pl-fres"></div>
           <div class="pl-fill" id="pl-fill"></div>
           <div class="pl-stat" id="pl-stat"></div>
           <div class="pl-racks" id="pl-racks"></div>
-          <input class="inp" id="pl-filter" placeholder="Tìm hàng trên sơ đồ: mã, tên, dùng * (VD: *sua*hop)" style="margin-bottom:10px">
           <div id="pl-map"></div>
           <div class="muted" id="pl-map-note" style="font-size:12px;margin-top:8px">Mỗi màu là một mặt hàng. Ô kẻ sọc ghi "N mã" là pallet có nhiều mã hàng. Bấm vào ô để xem chi tiết pallet.</div>
         </div>
@@ -1479,7 +1488,7 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '05/12/2026-f';
+const APP_VER = '05/12/2026-g';
 const NEED_SERVER = '2026-12-05c';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
@@ -5523,7 +5532,8 @@ function plCatNote(){
   const a = $('pl-cat-reload'); if (a) a.onclick = e => { e.preventDefault(); plCatRefresh(true); };
 }
 async function initPallet(){
-  [['pl-look-scan'], ['pa-tem-scan'], ['pa-scan'], ['mv-tem-scan'], ['pk2-scan'], ['pk2-tem-scan'], ['ph-scan']].forEach(([id]) => $(id).innerHTML = ic('qr'));
+  [['pa-tem-scan'], ['pa-scan'], ['mv-tem-scan'], ['pk2-scan'], ['pk2-tem-scan'], ['ph-scan']].forEach(([id]) => $(id).innerHTML = ic('qr'));
+  $('pl-sic').innerHTML = ic('search');
   if (!PL.map) { try { const m = JSON.parse(localStorage.getItem(plKey()) || 'null'); if (m && m.items) PL.map = m; } catch (e) {} }
   plTab(PL.tab);
   if (PL.map) plSetMap(PL.map, true);
@@ -5607,6 +5617,17 @@ function plRenderMap(){
   $('pl-racks').innerHTML = btn('ALL', 'Tổng hợp', it.length) + m.racks.map(r => btn(r, r, it.filter(p => p.rack === r).length + '/' + m.cols * m.levels)).join('')
     + btn('F', 'Sàn F', inF + '/' + fCap) + (old ? btn('R0', 'R0 cũ', old) : '');
   const f = plMatcher($('pl-filter').value), cls = g => (plMulti(g) ? ' multi' : '') + (f ? (g.lines.some(x => f(x.item, x.name)) ? ' hit' : ' dim') : '');
+  // Kết quả tìm (anh John 05/12/2026): số pallet khớp, tổng SL, từng kệ/dãy (bấm để mở)
+  const fr = $('pl-fres'); $('pl-fx').classList.toggle('hidden', !$('pl-filter').value);
+  if (!f) fr.className = 'pl-fres hidden';
+  else {
+    const hit = it.filter(g => g.lines.some(x => f(x.item, x.name))), by = {};
+    let q = 0; hit.forEach(g => { const z = isZ(g.rack) ? 'F' : g.rack; by[z] = (by[z] || 0) + 1; g.lines.forEach(x => { if (f(x.item, x.name)) q += Number(x.qty) || 0; }); });
+    const ks = Object.keys(by).sort();
+    fr.className = 'pl-fres' + (hit.length ? '' : ' none');
+    fr.innerHTML = hit.length ? `Tìm thấy <b>${hit.length} pallet</b> · tổng SL <b>${q.toLocaleString('vi-VN')}</b><div class="ch">${ks.map(z => `<button data-r="${z}" class="${PL.rack === z ? 'on' : ''}">${z === 'F' ? 'Sàn F' : z} · ${by[z]}</button>`).join('')}</div>`
+      : 'Không có pallet nào khớp trên sơ đồ.';
+  }
   const tip = g => g.lines.map(x => x.item + ' · ' + x.name + ' · ' + x.qty).join('\n');
   const cell = g => `<div class="pl-cell full${cls(g)}" style="${plPalStyle(g)}" data-tem="${esc(g.tem)}" title="${esc(tip(g))}"><b>${esc(plPalLabel(g))}</b><span>${g.qty}</span></div>`;
   const grid = (rack, cols, title) => {
@@ -5751,6 +5772,8 @@ $('pl-filter').addEventListener('input', () => {
   plRenderMap();
 });
 $('pl-map').addEventListener('click', e => { const c = e.target.closest('[data-tem]'); if (c) plShowInfo(c.dataset.tem); });
+$('pl-fres').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { PL.rack = b.dataset.r; plRenderMap(); } });
+$('pl-fx').addEventListener('click', () => { $('pl-filter').value = ''; plRenderMap(); $('pl-filter').focus(); });
 
 /* ---- Tra cứu tem ---- */
 async function plShowInfo(tem){
@@ -5786,13 +5809,10 @@ function plInfoModal(d){
   if ($('pli-put')) $('pli-put').onclick = () => { closeModal(); $('pa-tem').value = tem; plTab('put'); paTem(); };
   if ($('pli-add')) $('pli-add').onclick = () => { closeModal(); $('pa-tem').value = tem; plTab('put'); paTem(); };
 }
-const plLook = () => { const v = $('pl-look').value; if (v.trim()) plShowInfo(v); };
-$('pl-look').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); plLook(); } });
 async function plScanInto(inputId, title, after){
   const code = await scanOnce(title); if (!code) return;
   $(inputId).value = code; if (after) after(code);
 }
-$('pl-look-scan').addEventListener('click', () => plScanInto('pl-look', 'Quét tem pallet', plLook));
 
 /* ---- Ô chọn vị trí (dùng cho Cất hàng & Chuyển) ---- */
 function plRenderLoc(pre){
