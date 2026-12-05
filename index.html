@@ -669,8 +669,11 @@ table.grid tr.bad td{background:#fdecea}
 .plh-op{display:inline-block;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:700;margin-right:4px}
 .plh-op.cat{background:var(--green-l);color:var(--green)}.plh-op.mv{background:#e3f2fd;color:#1565c0}.plh-op.out{background:var(--amber-l);color:var(--amber)}
 .plh-q{color:var(--muted);font-size:12.5px}
-.pl-cell.dim{opacity:.18}
-.pl-cell.hit{outline:3px solid var(--gold);outline-offset:1px}
+.pl-cell.dim{background:#eef0f2!important;border-color:#dfe3e7!important;color:#a3abb5!important;opacity:.6}
+.pl-cell.hit{background:#e91e63!important;border:2px solid #880e4f!important;color:#fff!important;box-shadow:0 0 0 3px rgba(233,30,99,.3);animation:plHit 1.4s ease-in-out infinite}
+@keyframes plHit{50%{box-shadow:0 0 0 6px rgba(233,30,99,.12)}}
+@media (prefers-reduced-motion:reduce){.pl-cell.hit{animation:none}}
+.pl-fres .sw{display:inline-block;width:12px;height:12px;border-radius:3px;background:#e91e63;vertical-align:-1px;margin-right:4px}
 .pl-lanes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .pl-lane{border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;background:#fff;min-width:0}
 .pl-lane .t{font-weight:800;font-size:13.5px;margin-bottom:4px}
@@ -679,7 +682,7 @@ table.grid tr.bad td{background:#fdecea}
 .pl-3dbar button.on{background:var(--pri-l);color:var(--pri)}
 .pl3d-wrap{overflow-x:auto}
 .pl3d{width:100%;min-width:300px;max-width:760px;height:auto;display:block;margin:0 auto}
-.pl3d .pl3p.dim{opacity:.18}
+.pl3d .pl3p.dim{opacity:.55}
 .pl3d.pl-ovsvg{max-width:520px}
 .pl-pill{display:flex;justify-content:space-between;gap:6px;border-radius:8px;padding:5px 8px;margin-top:4px;font-size:12.5px;cursor:pointer;color:#10261a}
 .pl-pill span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -694,6 +697,18 @@ table.grid tr.bad td{background:#fdecea}
 @keyframes plStripe{from{background-position:0 0,0 0}to{background-position:28px 0,0 0}}
 @media (prefers-reduced-motion:reduce){.pl-ftrk>div{animation:none;transition:none}}
 .pl-row{display:flex;gap:8px}
+.pl-search{position:relative;display:flex;align-items:center;margin-bottom:12px}
+.pl-search .pl-sic{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--pri);display:flex;pointer-events:none}.pl-search .pl-sic .i{width:24px;height:24px}
+.pl-search input{width:100%;height:58px;padding:0 48px 0 52px;border:2.5px solid var(--pri);border-radius:16px;background:var(--pri-l);font-size:18px;font-weight:600;color:var(--text);outline:none;box-shadow:0 2px 8px rgba(36,87,60,.12);-webkit-appearance:none;appearance:none}
+.pl-search input::placeholder{color:#5f7a6a;font-weight:500}
+.pl-search input:focus{background:#fff;box-shadow:0 0 0 4px rgba(36,87,60,.18)}
+.pl-search input::-webkit-search-cancel-button{display:none}
+.pl-search button{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:38px;height:38px;border:0;border-radius:50%;background:#d4e2d9;color:var(--pri);font-size:17px;font-weight:800;cursor:pointer}
+.pl-fres{margin:-4px 0 12px;padding:10px 12px;border-radius:12px;background:#fff8e1;border:1.5px solid #f5d77a;font-size:14px}
+.pl-fres b{color:var(--pri-d)}.pl-fres.none{background:var(--red-l);border-color:#f3b8b3;color:var(--red)}
+.pl-fres .ch{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.pl-fres .ch button{border:1.5px solid #e8c95a;background:#fff;border-radius:999px;padding:5px 11px;font-weight:800;font-size:13px;cursor:pointer;color:var(--text)}
+.pl-fres .ch button.on{background:var(--pri);border-color:var(--pri);color:#fff}
 .pl-row .inp{min-width:0}
 .pl-lv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
 .pl-lv button{border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:10px 4px;font-weight:800;cursor:pointer;font-size:15px}
@@ -988,17 +1003,14 @@ table.grid tr.bad td{background:#fdecea}
     <!-- QUẢN LÝ PALLET -->
     <div class="view hidden" id="v-pallet">
       <div class="seg" id="pl-tabs" style="margin-bottom:12px"><button data-t="map" class="on">Sơ đồ kệ</button><button data-t="put">Cất hàng</button><button data-t="move">Chuyển</button><button data-t="pick">Lấy ra</button><button data-t="hist">Lịch sử</button></div>
-      <div class="card">
-        <div class="pl-row"><input class="inp" id="pl-look" placeholder="Tra mã tem pallet (P-…)" autocapitalize="characters" enterkeyhint="search">
-          <button class="btn light scan-btn" id="pl-look-scan" title="Quét tem pallet"></button></div>
-      </div>
       <!-- Sơ đồ -->
       <div id="pl-t-map">
         <div class="card">
+          <div class="pl-search"><span class="pl-sic" id="pl-sic"></span><input id="pl-filter" type="search" placeholder="Tìm mã hoặc tên hàng…" enterkeyhint="search" autocomplete="off"><button id="pl-fx" class="hidden" title="Xóa">✕</button></div>
+          <div class="pl-fres hidden" id="pl-fres"></div>
           <div class="pl-fill" id="pl-fill"></div>
           <div class="pl-stat" id="pl-stat"></div>
           <div class="pl-racks" id="pl-racks"></div>
-          <input class="inp" id="pl-filter" placeholder="Tìm hàng trên sơ đồ: mã, tên, dùng * (VD: *sua*hop)" style="margin-bottom:10px">
           <div id="pl-map"></div>
           <div class="muted" id="pl-map-note" style="font-size:12px;margin-top:8px">Mỗi màu là một mặt hàng. Ô kẻ sọc ghi "N mã" là pallet có nhiều mã hàng. Bấm vào ô để xem chi tiết pallet.</div>
         </div>
@@ -1479,7 +1491,7 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '05/12/2026-f';
+const APP_VER = '05/12/2026-g';
 const NEED_SERVER = '2026-12-05c';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
@@ -5523,7 +5535,8 @@ function plCatNote(){
   const a = $('pl-cat-reload'); if (a) a.onclick = e => { e.preventDefault(); plCatRefresh(true); };
 }
 async function initPallet(){
-  [['pl-look-scan'], ['pa-tem-scan'], ['pa-scan'], ['mv-tem-scan'], ['pk2-scan'], ['pk2-tem-scan'], ['ph-scan']].forEach(([id]) => $(id).innerHTML = ic('qr'));
+  [['pa-tem-scan'], ['pa-scan'], ['mv-tem-scan'], ['pk2-scan'], ['pk2-tem-scan'], ['ph-scan']].forEach(([id]) => $(id).innerHTML = ic('qr'));
+  $('pl-sic').innerHTML = ic('search');
   if (!PL.map) { try { const m = JSON.parse(localStorage.getItem(plKey()) || 'null'); if (m && m.items) PL.map = m; } catch (e) {} }
   plTab(PL.tab);
   if (PL.map) plSetMap(PL.map, true);
@@ -5607,6 +5620,17 @@ function plRenderMap(){
   $('pl-racks').innerHTML = btn('ALL', 'Tổng hợp', it.length) + m.racks.map(r => btn(r, r, it.filter(p => p.rack === r).length + '/' + m.cols * m.levels)).join('')
     + btn('F', 'Sàn F', inF + '/' + fCap) + (old ? btn('R0', 'R0 cũ', old) : '');
   const f = plMatcher($('pl-filter').value), cls = g => (plMulti(g) ? ' multi' : '') + (f ? (g.lines.some(x => f(x.item, x.name)) ? ' hit' : ' dim') : '');
+  // Kết quả tìm (anh John 05/12/2026): số pallet khớp, tổng SL, từng kệ/dãy (bấm để mở)
+  const fr = $('pl-fres'); $('pl-fx').classList.toggle('hidden', !$('pl-filter').value);
+  if (!f) fr.className = 'pl-fres hidden';
+  else {
+    const hit = it.filter(g => g.lines.some(x => f(x.item, x.name))), by = {};
+    let q = 0; hit.forEach(g => { const z = isZ(g.rack) ? 'F' : g.rack; by[z] = (by[z] || 0) + 1; g.lines.forEach(x => { if (f(x.item, x.name)) q += Number(x.qty) || 0; }); });
+    const ks = Object.keys(by).sort();
+    fr.className = 'pl-fres' + (hit.length ? '' : ' none');
+    fr.innerHTML = hit.length ? `<span class="sw"></span>Tìm thấy <b>${hit.length} pallet</b> · tổng SL <b>${q.toLocaleString('vi-VN')}</b><div class="ch">${ks.map(z => `<button data-r="${z}" class="${PL.rack === z ? 'on' : ''}">${z === 'F' ? 'Sàn F' : z} · ${by[z]}</button>`).join('')}</div>`
+      : 'Không có pallet nào khớp trên sơ đồ.';
+  }
   const tip = g => g.lines.map(x => x.item + ' · ' + x.name + ' · ' + x.qty).join('\n');
   const cell = g => `<div class="pl-cell full${cls(g)}" style="${plPalStyle(g)}" data-tem="${esc(g.tem)}" title="${esc(tip(g))}"><b>${esc(plPalLabel(g))}</b><span>${g.qty}</span></div>`;
   const grid = (rack, cols, title) => {
@@ -5657,6 +5681,9 @@ function plSvgKit(P){
   return { poly, box, txt };
 }
 const plPalColors = g => { if (plMulti(g)) return ['url(#pl3s)', 'url(#pl3s)', '#b9c2cc', '#5d6875']; const h = plHue(g.lines[0].item); return [`hsl(${h},70%,86%)`, `hsl(${h},62%,74%)`, `hsl(${h},50%,62%)`, `hsl(${h},40%,40%)`]; };
+// Khi tìm: pallet khớp tô hồng đậm, pallet khác xám nhạt (anh John 05/12/2026: màu cũ lẫn với sơ đồ)
+const PL_HIT_C = ['#ff6b98', '#e91e63', '#ad1457', '#5c0b2e'], PL_DIM_C = ['#f1f3f5', '#e4e7eb', '#d7dce1', '#c6ccd3'];
+const plFindColors = (g, f, hit) => !f ? plPalColors(g) : hit ? PL_HIT_C : PL_DIM_C;
 const PL_STRIPE = '<defs><pattern id="pl3s" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#e9edf1"/><rect width="2.5" height="5" fill="#cfd6de"/></pattern></defs>';
 /* Sơ đồ 3D khu sàn F: mỗi dãy là 1 cột chạy vào trong (cột 01 phía trước = phía racking), mỗi cột chồng tối đa 4 tầng. */
 function plZone3D(m, Z, f, tip){
@@ -5687,8 +5714,8 @@ function plZone3D(m, Z, f, tip){
     for (let l = 1; l <= Z.levels; l++) {
       const g = plPalAt(plCode(z.z, c, l))[0]; if (!g) continue;
       const bx = z.x + (U - W) / 2, by = (c - 1) * step + 6, bz = (l - 1) * LH, hit = f && g.lines.some(x => f(x.item, x.name));
-      let b = K.box(bx - 1, by - 1, bz, W + 2, D + 2, WB, ['#c9a06a', '#a9804c', '#8f6a3c', '#6f5230']) + K.box(bx, by, bz + WB, W, D, LH - WB - .5, plPalColors(g));
-      b += K.txt(P(bx + W / 2, by, bz + WB + 1), g.qty, 7.5, '#10261a', 800);
+      let b = K.box(bx - 1, by - 1, bz, W + 2, D + 2, WB, ['#c9a06a', '#a9804c', '#8f6a3c', '#6f5230']) + K.box(bx, by, bz + WB, W, D, LH - WB - .5, plFindColors(g, f, hit));
+      b += K.txt(P(bx + W / 2, by, bz + WB + 1), g.qty, 7.5, hit ? '#fff' : '#10261a', 800);
       if (hit) { const t = P(bx + W - 4, by, bz + LH - 3); b += `<circle cx="${t[0].toFixed(1)}" cy="${t[1].toFixed(1)}" r="3.2" fill="#f5b301" stroke="#fff" stroke-width="1"/>`; }
       s += `<g class="pl3p${f && !hit ? ' dim' : ''}" style="cursor:pointer" data-tem="${esc(g.tem)}"><title>${esc(g.loc + ' · ' + g.tem + '\n' + tip(g))}</title>${b}</g>`;
     }
@@ -5723,7 +5750,7 @@ function plOverview(m, Z, f){
       for (let l = 1; l <= m.levels; l++) {
         const p = plPalAt(plCode(rack, c, l))[0]; if (!p) continue;
         const hit = f && p.lines.some(q => f(q.item, q.name));
-        g += `<g${f && !hit ? ' opacity=".2"' : ''}>${K.box(x + 2, y + 2, (l - 1) * 3.6, lw - 4, st - 8, 3.3, plPalColors(p), 1)}</g>`;
+        g += K.box(x + 2, y + 2, (l - 1) * 3.6, lw - 4, st - 8, 3.3, plFindColors(p, f, hit), 1);
       }
       if (rack === 'F1' || rack === 'R4') g += T(x - 10, y + st / 2 + 2, 0, plPad(c), 8, '#6b7686', 700);
     }
@@ -5751,6 +5778,8 @@ $('pl-filter').addEventListener('input', () => {
   plRenderMap();
 });
 $('pl-map').addEventListener('click', e => { const c = e.target.closest('[data-tem]'); if (c) plShowInfo(c.dataset.tem); });
+$('pl-fres').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { PL.rack = b.dataset.r; plRenderMap(); } });
+$('pl-fx').addEventListener('click', () => { $('pl-filter').value = ''; plRenderMap(); $('pl-filter').focus(); });
 
 /* ---- Tra cứu tem ---- */
 async function plShowInfo(tem){
@@ -5786,13 +5815,10 @@ function plInfoModal(d){
   if ($('pli-put')) $('pli-put').onclick = () => { closeModal(); $('pa-tem').value = tem; plTab('put'); paTem(); };
   if ($('pli-add')) $('pli-add').onclick = () => { closeModal(); $('pa-tem').value = tem; plTab('put'); paTem(); };
 }
-const plLook = () => { const v = $('pl-look').value; if (v.trim()) plShowInfo(v); };
-$('pl-look').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); plLook(); } });
 async function plScanInto(inputId, title, after){
   const code = await scanOnce(title); if (!code) return;
   $(inputId).value = code; if (after) after(code);
 }
-$('pl-look-scan').addEventListener('click', () => plScanInto('pl-look', 'Quét tem pallet', plLook));
 
 /* ---- Ô chọn vị trí (dùng cho Cất hàng & Chuyển) ---- */
 function plRenderLoc(pre){

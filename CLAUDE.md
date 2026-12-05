@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 05/12/2026 · Phiên bản hiện tại: **giao diện 05/12/2026-f · máy chủ 2026-12-05c**
+> Cập nhật: 05/12/2026 · Phiên bản hiện tại: **giao diện 05/12/2026-g · máy chủ 2026-12-05c**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -39,6 +39,8 @@ CLAUDE.md              ← tài liệu này
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
 
 **Thay đổi ngày 05/12/2026**
+
+- **Pallet: bỏ ô Tra mã tem, ô tìm hàng to rõ** (giao diện `05/12/2026-g`, chỉ sửa giao diện, máy chủ giữ nguyên), theo anh John: bỏ ô "Tra mã tem pallet (P-…)" và nút quét ở đầu màn hình Pallet (xem chi tiết pallet bằng cách bấm ô trên sơ đồ). Ô tìm hàng `#pl-filter` (`.pl-search`) lên đầu tab Sơ đồ kệ, to, có nút ✕. Khi tìm hiện khung kết quả `#pl-fres`: số pallet khớp, tổng SL, nút từng kệ/Sàn F (bấm để mở). Pallet khớp tô **hồng đậm** (`PL_HIT_C`, ô lưới nhấp nháy nhẹ), pallet khác xám nhạt (`PL_DIM_C`), áp dụng cho Tổng hợp, lưới kệ và 3D Sàn F (`plFindColors`).
 
 - **Công nợ: chọn người thu nợ trong mọi user đang hoạt động** (giao diện `05/12/2026-f`, máy chủ `2026-12-05c`), theo anh John: hộp chọn ở Gửi YC thu nợ liệt kê **mọi tài khoản đang hoạt động** (trừ tài khoản Trạm in `tramin`), không chỉ vai trò sale. Người được giao nhận thông báo; muốn mở đơn trong app thì người đó cần tính năng **Công nợ** (admin tick thêm ở Tính năng riêng nếu vai trò không có sẵn). Quy tắc "đơn có sale phụ trách" vẫn theo user vai trò sale.
 
