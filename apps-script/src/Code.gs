@@ -95,7 +95,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-05a';
+const CODE_VERSION = '2026-12-05b';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -2418,9 +2418,15 @@ const DEBT_HEADERS = ['Mã đơn', 'Mã KH', 'Tên KH', 'Sale phụ trách', 'Pa
                       'Hạn thu', 'Ngày nhắc', 'Trạng thái', 'Cập nhật bởi', 'Cập nhật lúc', 'Ghi chú', 'Đã thu', 'Sale thu nợ', 'YC thu nợ lúc'];
 // Cột Q "YC thu nợ lúc": lúc kế toán Gửi YC thu nợ (không đổi khi Lưu thay đổi số tiền / đã thu) – dùng để nhắc quá hạn.
 // Cột P "Sale thu nợ": chỉ dùng cho đơn KHÔNG có Sale phụ trách – kế toán chọn sale đi thu khi Gửi YC thu nợ.
+// "Có sale phụ trách" = cột D khớp tên 1 tài khoản vai trò sale đang hoạt động trong sheet User (theo anh John 05/12/2026).
+// Cột D trống hoặc là tên không có trong danh sách user sale → coi như chưa có sale, kế toán được chọn sale thu nợ.
 // Đơn đã có Sale phụ trách thì luôn theo sale đó (không đổi được). Cột D vẫn do đồng bộ BC ghi lại như cũ.
-const debtSale_ = r => String(r[3] || '').trim() || String(r[15] || '').trim();          // sale phụ trách, không có thì sale thu nợ
-const debtMine_ = (u, r) => [r[3], r[15]].some(x => String(x || '').trim() && isMine_(u, x));
+let DEBT_SALES_MEMO_ = null;
+const debtSaleUsers_ = () => DEBT_SALES_MEMO_ || (DEBT_SALES_MEMO_ = activeUsers_().filter(x => x.role === 'sale').map(x => x.name));
+const debtOwnerOk_ = r => { const d = String(r[3] || '').trim(); return !!d && debtSaleUsers_().some(n => normName_(n) === normName_(d) || sameMan_(n, d)); };
+const debtColl_ = r => debtOwnerOk_(r) ? '' : String(r[15] || '').trim();                  // sale thu nợ (chỉ khi chưa có sale)
+const debtSale_ = r => debtColl_(r) || String(r[3] || '').trim();                            // người thu: sale phụ trách / sale thu nợ
+const debtMine_ = (u, r) => { const c = debtColl_(r), d = String(r[3] || '').trim(); return c ? isMine_(u, c) : !!d && isMine_(u, d); };
 // Số tiền "chính xác" = kế toán nhập (Thực tế) hoặc lấy từ DS nợ phải thu do kế toán import. Sales amount chỉ để tham khảo.
 const debtExact_ = r => r[7] === 'Thực tế' || r[7] === 'File nợ phải thu';
 // Hoàn thành = thu ít nhất đủ Số tiền; nếu khách trả dư thì giữ số Đã thu thật (Còn lại âm = trả dư)
@@ -2985,7 +2991,7 @@ function debtView_(u, r, cust, open, today, all) {
   const du = dd ? dueOf_(term, dd) : { due: '', remind: '' };
   if (!all && du.remind && dayNo_(du.remind) > today) return null;         // chưa tới ngày nhắc (chế độ "Nợ đến hạn")
   const f = d => d ? Utilities.formatDate(d, 'GMT+7', 'dd/MM/yyyy') : '';
-  return { so: String(r[0]), acc: String(r[1]), name: String(r[2]), sale: debtSale_(r), collector: String(r[3] || '').trim() ? '' : String(r[15] || '').trim(), term: term, dno: dd ? dayNo_(dd) : 1e9, row: r.__i || 0,
+  return { so: String(r[0]), acc: String(r[1]), name: String(r[2]), sale: debtSale_(r), collector: debtColl_(r), nosale: !debtOwnerOk_(r), orig: String(r[3] || '').trim(), term: term, dno: dd ? dayNo_(dd) : 1e9, row: r.__i || 0,
            date: f(dd), due: f(du.due), amount: num_(r[6]), src: String(r[7] || ''), status: st,
            by: String(r[11] || ''), at: r[12] instanceof Date ? Utilities.formatDate(r[12], 'GMT+7', 'dd/MM HH:mm') : String(r[12] || ''),
            overdue: du.due ? today - dayNo_(du.due) : 0, note: String(r[13] || ''),
@@ -3195,7 +3201,7 @@ function debtSetStatus(token, sos, action, collector) {
     if (st === DEBT_ST.ASK) {        // đơn không có sale phụ trách → phải có sale thu nợ
       if (collector && !activeUsers_().some(x => x.role === 'sale' && normName_(x.name) === normName_(collector)))
         throw new Error('Không tìm thấy sale "' + collector + '" (tài khoản sale đang hoạt động).');
-      const noSale = v.filter(r => want[key_(r[0])] && !String(r[3] || '').trim() && !String(r[15] || '').trim() && !collector).map(r => String(r[0]));
+      const noSale = v.filter(r => want[key_(r[0])] && !debtOwnerOk_(r) && !String(r[15] || '').trim() && !collector).map(r => String(r[0]));
       if (noSale.length) throw new Error('Đơn chưa có sale phụ trách – hãy chọn sale thu nợ:\n' + noSale.slice(0, 15).join(', ') + (noSale.length > 15 ? '…' : ''));
     }
     if (st === DEBT_ST.DONE) {        // Hoàn thành = đã thu 100% → bắt buộc có số tiền chính xác
@@ -3206,7 +3212,7 @@ function debtSetStatus(token, sos, action, collector) {
     v.forEach((r, i) => {
       if (!want[key_(r[0])]) return;
       sh.getRange(i + 2, 11, 1, 3).setValues([[st, u.name, now]]);
-      if (st === DEBT_ST.ASK && collector && !String(r[3] || '').trim()) { sh.getRange(i + 2, 16).setValue(collector); r[15] = collector; }
+      if (st === DEBT_ST.ASK && collector && !debtOwnerOk_(r)) { sh.getRange(i + 2, 16).setValue(collector); r[15] = collector; }
       if (st === DEBT_ST.ASK) { safe_(() => sh.getRange(i + 2, 17).setNumberFormat('dd/MM/yyyy HH:mm')); sh.getRange(i + 2, 17).setValue(now); r[16] = now; }
       if (st === DEBT_ST.DONE) sh.getRange(i + 2, 15).setValue(Math.max(num_(r[6]), num_(r[14])));   // giữ số trả dư nếu có
       n++;
@@ -3294,7 +3300,7 @@ function debtOrders(token, p) {
     if ((from !== null || to !== null) && (!dd || (from !== null && dayNo_(dd) < from) || (to !== null && dayNo_(dd) > to))) return;
     const total = num_(r[6]), paid = debtPaid_(r);
     rows.push({ acc: String(r[1]), name: String(r[2]), date: f(dd), dno: dd ? dayNo_(dd) : 1e9, so: String(r[0]), total: total, paid: paid, remain: total - paid,
-                status: st, exact: debtExact_(r), sale: sl, collector: String(r[3] || '').trim() ? '' : String(r[15] || '').trim(), term: term, i: i,
+                status: st, exact: debtExact_(r), sale: sl, collector: debtColl_(r), term: term, i: i,
                 myNote: (talk[key_(r[0])] || {}).note || '' });
   });
   rows.sort((a, b) => b.dno - a.dno || b.i - a.i);
@@ -3506,7 +3512,7 @@ function debtLateList_(now) {
     if (!at) return null;
     const days = today - dayNo_(at);
     if (days <= DEBT_LATE_DAYS) return null;
-    return { so: String(r[0]), name: String(r[2] || ''), sale: debtSale_(r), collector: !String(r[3] || '').trim() && !!String(r[15] || '').trim(),
+    return { so: String(r[0]), name: String(r[2] || ''), sale: debtSale_(r), collector: !!debtColl_(r),
              remain: num_(r[6]) - num_(r[14]), at: at, days: days };
   }).filter(Boolean).sort((a, b) => b.days - a.days);
 }
