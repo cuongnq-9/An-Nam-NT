@@ -1479,8 +1479,8 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '05/12/2026-e';
-const NEED_SERVER = '2026-12-05b';      // phiên bản Code.gs tương ứng
+const APP_VER = '05/12/2026-f';
+const NEED_SERVER = '2026-12-05c';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
   try {
@@ -3443,7 +3443,7 @@ function renderDebt(){
         const amt = ev(x, 'amount', x.amount), paid = ev(x, 'paid', x.paid), exact = x.exact || (DB.edit[x.so] && DB.edit[x.so].amount !== undefined);
         const dA = DB.edit[x.so] && DB.edit[x.so].amount !== undefined, dP = DB.edit[x.so] && DB.edit[x.so].paid !== undefined;
         return (ed ? [`<input type="checkbox" data-ds="${i}" ${DB.sel[x.so] ? 'checked' : ''}>`] : []).concat([
-        `<b>${esc(x.name)}</b><div class="dbt-sub">${esc(x.acc)}${x.nosale && !x.collector ? (x.orig ? ' · <span class="muted">' + esc(x.orig) + '</span>' : '') + (ed ? ' · <span class="tag-od" title="Sale này không có trong danh sách user sale – chọn sale thu nợ khi Gửi YC thu nợ">Chưa có sale</span>' : '') : x.sale ? ' · ' + esc(x.sale) + (x.collector ? ' <span class="badge st-wait" style="font-size:10.5px;padding:1px 6px" title="Đơn không có sale phụ trách – kế toán giao sale này thu nợ">thu nợ</span>' : '') : (ed ? ' · <span class="tag-od">Chưa có sale</span>' : '')}<br>Dư nợ: ${fmt(x.balance)}</div>`,
+        `<b>${esc(x.name)}</b><div class="dbt-sub">${esc(x.acc)}${x.nosale && !x.collector ? (x.orig ? ' · <span class="muted">' + esc(x.orig) + '</span>' : '') + (ed ? ' · <span class="tag-od" title="Sale này không có trong danh sách user sale – chọn sale thu nợ khi Gửi YC thu nợ">Chưa có sale</span>' : '') : x.sale ? ' · ' + esc(x.sale) + (x.collector ? ' <span class="badge st-wait" style="font-size:10.5px;padding:1px 6px" title="Đơn không có sale phụ trách – kế toán giao người này thu nợ">thu nợ</span>' : '') : (ed ? ' · <span class="tag-od">Chưa có sale</span>' : '')}<br>Dư nợ: ${fmt(x.balance)}</div>`,
         `<b class="dbt-so">${esc(x.so)}</b>` + (x.note ? `<div class="dbt-note">${esc(x.note)}</div>` : ''),
         `<b>${esc(x.due || '?')}</b><div>${x.overdue > 0 ? `<span class="tag-od">Quá ${x.overdue} ngày</span>` : x.overdue === 0 ? '<span class="tag-od">Hôm nay</span>' : `<span class="dbt-sub">còn ${-x.overdue} ngày</span>`}</div><div class="dbt-sub">Giao ${esc(x.date || '?')}</div>`,
         ed ? `<input class="amt-in ${dA ? 'dirty' : ''} ${exact ? '' : 'ref'}" data-amt="${i}" inputmode="numeric" value="${fmt(amt)}"><div style="font-size:11px" class="${exact ? 'muted' : 'tag-od'}" title="${exact ? '' : 'Cần nhập số chính xác'}">${exact ? '✔ chính xác' : '⚠ tham khảo'}</div>`
@@ -3559,17 +3559,17 @@ async function dbAction(action){
 /* Gửi YC thu nợ có đơn không có sale phụ trách: kế toán chọn sale thu nợ (chỉ áp cho các đơn đó, đơn có sale giữ nguyên) */
 function dbAskPick(sos, nos){
   const list = DB.data.collectors || [];
-  if (!list.length) { toast('Chưa có tài khoản sale nào đang hoạt động để giao thu nợ.', 4000); return; }
+  if (!list.length) { toast('Chưa có tài khoản nào đang hoạt động để giao thu nợ.', 4000); return; }
   const cur = nos.length === 1 ? nos[0].collector : (nos.every(x => x.collector === nos[0].collector) ? nos[0].collector : '');
   const other = sos.length - nos.length;
   modal(`<h3>Yêu cầu thu nợ</h3>
-    <p><b>${nos.length}</b> đơn chưa có sale phụ trách: <b>${esc(nos.slice(0, 8).map(x => x.so).join(', '))}${nos.length > 8 ? '…' : ''}</b>. Chọn sale sẽ thu nợ các đơn này:</p>
-    <select class="inp" id="db-coll"><option value="">– Chọn sale thu nợ –</option>${list.map(n => `<option ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+    <p><b>${nos.length}</b> đơn chưa có sale phụ trách: <b>${esc(nos.slice(0, 8).map(x => x.so).join(', '))}${nos.length > 8 ? '…' : ''}</b>. Chọn người sẽ thu nợ các đơn này:</p>
+    <select class="inp" id="db-coll"><option value="">– Chọn người thu nợ –</option>${list.map(n => `<option ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
     ${other ? `<p class="muted" style="font-size:13px">${other} đơn còn lại đã có sale phụ trách, gửi yêu cầu cho đúng sale đó.</p>` : ''}
     <div class="modal-actions"><button class="btn light" onclick="closeModal()">Hủy</button><button class="btn" id="db-ok">Gửi yêu cầu</button></div>`);
   $('db-ok').onclick = async () => {
     const c = $('db-coll').value;
-    if (!c) { toast('Hãy chọn sale thu nợ.'); return; }
+    if (!c) { toast('Hãy chọn người thu nợ.'); return; }
     closeModal(); loading(true);
     try { const r = await api('debtSetStatus', sos, 'ask', c); toast(`Đã gửi yêu cầu thu nợ ${r.updated} đơn · ${c} thu các đơn chưa có sale`, 4000); await loadDebt(); }
     catch (e) { toast(e.message, 5000); }
