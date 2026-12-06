@@ -488,7 +488,7 @@
                       </div>
                       <div class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" id="t4Commit" checked>
-                        <label class="form-check-label small fw-bold text-muted" for="t4Commit">Trừ tồn vào bản tồn kho đang chọn (cột On order) sau khi fill</label>
+                        <label class="form-check-label small fw-bold text-muted" for="t4Commit">Trừ tồn vào tồn kho của bạn (cột On order) sau khi fill</label>
                       </div>
                     </div>
                   </div>
@@ -505,14 +505,11 @@
                     <button class="btn btn-dark fw-bold" onclick="importStockFile()"><i class="bi bi-cloud-upload-fill"></i> IMPORT</button>
                   </div>
                   <div class="form-text">File tồn kho (.xlsx / .xls / .csv). Mỗi người có bản tồn kho riêng, không ảnh hưởng người khác.</div>
-                  <div class="input-group input-group-sm mt-1">
-                    <span class="input-group-text"><i class="bi bi-person-badge"></i>&nbsp;Tên bạn</span>
-                    <input class="form-control" type="text" id="t4UserName" placeholder="VD: Lan, Tuấn..." oninput="t4SaveName()">
-                  </div>
-                  <div class="input-group input-group-sm mt-1">
-                    <span class="input-group-text"><i class="bi bi-database"></i>&nbsp;Fill từ</span>
-                    <select class="form-select" id="t4StockSel"></select>
-                    <button class="btn btn-outline-secondary" type="button" title="Làm mới danh sách" onclick="t4RefreshStocks()"><i class="bi bi-arrow-repeat"></i></button>
+                  <!-- App Ân Nam (06/12/2026): bỏ ô "Tên bạn" và "Fill từ". Fill batch luôn dùng tồn kho do chính tài khoản đang đăng nhập import (máy chủ tự chọn) -->
+                  <input type="hidden" id="t4UserName"><input type="hidden" id="t4StockSel">
+                  <div class="d-flex align-items-center gap-2 mt-1 small">
+                    <span id="t4MyStock" class="fw-bold text-muted"><i class="bi bi-database"></i> Đang kiểm tra tồn kho của bạn…</span>
+                    <button class="btn btn-sm btn-link p-0" type="button" title="Làm mới" onclick="t4RefreshStocks()"><i class="bi bi-arrow-repeat"></i></button>
                   </div>
                   <div id="t4StockStatus" class="small fw-bold text-muted mt-1"></div>
                 </div>
@@ -1310,20 +1307,18 @@ function renderHtmlTable(matrix) {
     function t4RefreshStocks(selectId) {
       const sel = document.getElementById('t4StockSel');
       if (!sel) return;
-      const keep = selectId || sel.value;
       google.script.run.withSuccessHandler(function (raw) {
         let res; try { res = JSON.parse(raw); } catch (e) { return; }
         if (res.error) return;
-        let html = '', mineId = '';
-        (res.list || []).forEach(function (s) {
-          if (s.mine && !mineId) mineId = s.id;
-          html += '<option value="' + s.id + '">' + (s.mine ? '⭐ Của tôi' : '👤 ' + s.owner) + ' – ' + (s.mine ? s.owner + ' – ' : '') + s.time + ' – ' + s.rows + ' dòng</option>';
-        });
-        html = (html || '<option value="">(Chưa có bản tồn kho nào – hãy import)</option>') +
-               '<option value="SHARED">📄 Sheet Stock chung (cũ)</option>';
-        sel.innerHTML = html;
-        const want = keep && sel.querySelector('option[value="' + keep + '"]') ? keep : (mineId || (sel.options[0] && sel.options[0].value) || '');
-        sel.value = want;
+        // App Ân Nam: chỉ báo bản tồn kho mới nhất của chính mình
+        const my = (res.list || []).filter(function (s) { return s.mine; })[0];
+        const box = document.getElementById('t4MyStock');
+        if (box) {
+          box.className = 'fw-bold ' + (my ? 'text-success' : 'text-danger');
+          box.innerHTML = my ? '<i class="bi bi-database-check"></i> Tồn kho của bạn: import lúc ' + my.time + ' · ' + Number(my.rows).toLocaleString('vi-VN') + ' dòng'
+                             : '<i class="bi bi-exclamation-triangle"></i> Bạn chưa import tồn kho (hoặc đã quá 36 giờ). Hãy import trước khi Fill batch.';
+        }
+        sel.value = my ? my.id : '';
       }).tab4_listStocks(t4GetClientKey());
     }
     window.addEventListener('load', function () { t4LoadName(); t4RefreshStocks(); });
@@ -1496,7 +1491,7 @@ function renderHtmlTable(matrix) {
         prevCommitId: t4CommitId,
         stockId: document.getElementById('t4StockSel').value
       };
-      if (!params.stockId) { alert("Bạn chưa import file tồn kho của mình. Hãy import ở Bước 1 trước khi Fill batch."); return; }
+      // App Ân Nam: máy chủ tự lấy bản tồn kho của người đang đăng nhập (chưa import thì máy chủ báo lỗi)
       document.getElementById('loadingCreateOrder').style.display = 'block';
       google.script.run
         .withSuccessHandler(function (raw) {

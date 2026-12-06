@@ -95,7 +95,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-05d';
+const CODE_VERSION = '2026-12-06b';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -1601,9 +1601,24 @@ const reqMark_ = id => { if (id) CacheService.getScriptCache().put('done_' + id,
 const nowStr_ = () => Utilities.formatDate(new Date(), 'GMT+7', 'dd/MM/yyyy HH:mm:ss');
 
 /* ---------- Danh mục hàng (Barcode) + batch tồn kho: tải 1 lần về điện thoại để tìm tức thì ---------- */
-function getOpsMaster(token) {
+/* Dữ liệu tồn kho CHUNG dựng sẵn (từ 06/12/2026): dựng 1 lần ngay khi admin import tồn kho (Quản trị) / tạo đợt kiểm kê,
+ * lưu ở cache 2 tầng (CacheService + sheet ẩn CS_CACHE), người dùng chỉ đọc bản dựng sẵn.
+ * KHÔNG dính tới tồn kho fill batch của từng nhân viên (STK_* / STK_INDEX của Trợ lý CS). */
+const SHR_TTL = 40 * 86400;                         // giữ đến khi import bản mới (tối đa 40 ngày)
+const SHR_MASTER_KEY = 'shr_master', SHR_CFG_KEY = 'shr_cfg';
+/** Dấu của bản tồn kho chung đang dùng: đổi mỗi lần import → bản dựng sẵn cũ tự bỏ */
+function shrStockVer_() { const m = stockMeta_('stock'); return m ? String(m.at || '') + '|' + String(m.rows || '') + '|' + String(m.fileName || '') : ''; }
+function getOpsMaster(token, opts) {
   const u = requireUser_(token);
   if (!['kiemke', 'huyhang', 'soanhang', 'pallet'].some(f => hasFeature_(u, f))) throw new Error('Bạn không có quyền dùng chức năng kho.');
+  opts = opts || {};
+  let d = opts.fresh ? null : cs_cacheGet(SHR_MASTER_KEY, SHR_TTL);
+  if (!d || !d.items || d.sv !== shrStockVer_()) d = opsMasterBuild_();
+  if (opts.ver && opts.ver === d.ver) return { same: true, ver: d.ver, at: d.at, stock: d.stock };   // máy đã có đúng bản này
+  return d;
+}
+/** Dựng danh mục hàng (sheet Barcode) + batch tồn kho chung, lưu cache. Gọi khi import tồn kho, lúc 7:30 sáng (csWarm) hoặc bấm Tải lại */
+function opsMasterBuild_() {
   const sh = SpreadsheetApp.openById(OPS_BARCODE_SS).getSheetByName('Barcode');
   if (!sh) throw new Error('Không tìm thấy sheet Barcode.');
   const v = sh.getDataRange().getDisplayValues();
@@ -1632,7 +1647,9 @@ function getOpsMaster(token) {
     const list = batches[s.item] || (batches[s.item] = []);
     Object.keys(s.batches).forEach(b => { if (list.indexOf(s.batches[b].label) === -1) list.push(s.batches[b].label); });
   }));
-  return { items: order.map(k => map[k]), batches: batches, stock: stockMeta_('stock'), at: nowStr_() };
+  const d = { items: order.map(k => map[k]), batches: batches, stock: stockMeta_('stock'), at: nowStr_(), sv: shrStockVer_(), ver: String(Date.now()) };
+  try { cs_cachePut(SHR_MASTER_KEY, d, SHR_TTL); } catch (e) { /* cache lỗi: vẫn trả dữ liệu */ }
+  return d;
 }
 
 /* ---------- Tồn kho hệ thống (sheet Stock do admin import) ---------- */
@@ -1643,9 +1660,13 @@ function stockMeta_(kind) {
 }
 function readStock_(sheetName, cid) {
   const sh = SpreadsheetApp.openById(APP_SS_ID).getSheetByName(sheetName || SH_STOCK);
+  if (!sh || sh.getLastRow() < 2) return { items: {}, rows: 0 };
+  return stockFromRows_(sh.getDataRange().getValues(), cid, sheetName);
+}
+/** v[0] = tiêu đề; cid: chỉ lấy dòng của đợt (cột Mã đợt) */
+function stockFromRows_(v, cid, sheetName) {
   const out = { items: {}, rows: 0 };
-  if (!sh || sh.getLastRow() < 2) return out;
-  const v = sh.getDataRange().getValues();
+  if (!v || v.length < 2) return out;
   const cI = headerIndex_(v[0], ['item number', 'mã hàng']), cB = headerIndex_(v[0], ['batch number', 'batch']);
   const cQ = headerIndex_(v[0], ['physical inventory', 'số lượng', 'quantity']), cN = headerIndex_(v[0], ['product name', 'tên hàng', 'description']);
   if (cI === -1 || cB === -1 || cQ === -1) throw new Error('Sheet ' + (sheetName || SH_STOCK) + ' thiếu cột Item number / Batch number / Physical inventory.');
@@ -1715,6 +1736,8 @@ function adminImportStock(token, f) {
   const u = requireAdmin_(token);
   const meta = importStockFile_(u, f, SH_STOCK, 'TonKho_');
   PropertiesService.getScriptProperties().setProperty('STOCK_META', JSON.stringify(meta));
+  try { opsMasterBuild_(); } catch (e) { console.warn('Dựng sẵn danh mục kho lỗi: ' + e.message); }      // Hủy hàng, Kiểm kê, Soạn hàng đọc bản này
+  try { t4_cfgBuild_(); } catch (e) { console.warn('Dựng sẵn config tồn lỗi: ' + e.message); }           // Trợ lý CS (Configuration theo tồn)
   return meta;
 }
 
@@ -1781,6 +1804,7 @@ function adminCreateCampaign(token, name, f) {
   const p = parseStockFile_(u, f, 'TonKhoKiemKe_' + id + '_'), meta = p.meta;
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try { kkAppendStock_(id, p.head, p.rows.slice(1)); } finally { lock.releaseLock(); }
+  try { cs_cachePut(kkStockKey_(id), stockFromRows_(p.rows, ''), SHR_TTL); } catch (e) { /* lần đọc đầu sẽ tự dựng */ }   // dựng sẵn tồn kho của đợt
   const c = { id: id, name: name, status: 'open', startedAt: nowStr_(), startedBy: u.name, stockSheet: SH_KK_STOCK_ALL, reportSheet: SH_KK_REPORT,
               stockFile: meta.fileName, stockUrl: meta.fileUrl, stockAt: meta.at, stockItems: meta.items, stockRows: meta.rows };
   appSheet_(SH_KK_DETAIL, KK_DETAIL_HEADERS);
@@ -1933,10 +1957,20 @@ function kkSummary(token, id, force) {
 
 /** Batch dùng khi đếm ở Kiểm kê: CHỈ lấy từ tồn kho kiểm kê của đúng đợt (mục 2 – file của đợt),
  *  không lấy từ tồn kho tổng (mục 1). Trả về { 'MÃ HÀNG (key_)': [batch, ...] } */
+/** Tồn kho kiểm kê của 1 đợt: đọc bản dựng sẵn (dựng lúc tạo đợt), thiếu thì đọc sheet 1 lần rồi lưu */
+const kkStockKey_ = id => 'shr_kk_' + id + '_s';
+function kkStock_(c) {
+  if (c.stockSheet !== SH_KK_STOCK_ALL) return readStock_(c.stockSheet || SH_STOCK_KK);
+  let st = cs_cacheGet(kkStockKey_(c.id), SHR_TTL);
+  if (st && st.items) return st;
+  st = readStock_(SH_KK_STOCK_ALL, c.id);
+  try { cs_cachePut(kkStockKey_(c.id), st, SHR_TTL); } catch (e) {}
+  return st;
+}
 function kkBatches(token, cid) {
   const u = requireUser_(token); kkCanUse_(u);
   const c = kkGet_(cid);
-  const st = c.stockSheet === SH_KK_STOCK_ALL ? readStock_(SH_KK_STOCK_ALL, c.id) : readStock_(c.stockSheet || SH_STOCK_KK);
+  const st = kkStock_(c);
   const out = {};
   Object.keys(st.items).forEach(k => {
     const s = st.items[k];
@@ -1946,7 +1980,7 @@ function kkBatches(token, cid) {
 }
 
 function kkBuildReport_(c) {
-  const st = c.stockSheet === SH_KK_STOCK_ALL ? readStock_(SH_KK_STOCK_ALL, c.id) : readStock_(c.stockSheet || SH_STOCK_KK);   // tồn kho kiểm kê của đúng đợt
+  const st = kkStock_(c);   // tồn kho kiểm kê của đúng đợt (bản dựng sẵn)
   const items = {};
   Object.keys(st.items).forEach(k => {
     const s = st.items[k];
@@ -4419,6 +4453,15 @@ function csCustomers() {
   cs_cachePut('cs_cust_v1', out, 21600);
   return out;
 }
+/** Mã bản tồn kho của 1 tài khoản (cs.html cũng dùng 'u-' + username) */
+function csStockKey_(u) { return 'u-' + String(u.username || '').toLowerCase(); }
+/** Bản tồn kho mới nhất (còn hạn 36 giờ) của tài khoản; không có → '' (fill batch báo cần import) */
+function csMyStockId_(u) {
+  const key = csStockKey_(u), now = Date.now();
+  const mine = t4_readStockIndex(cs_ss_()).filter(en => en.clientKey === key && now - en.time <= T4_STK_TTL_MS)
+    .sort((a, b) => b.time - a.time);
+  return mine.length ? mine[0].id : '';
+}
 function csRun(token, name, args) {
   const u = requireUser_(token);
   const need = CS_FUNCS[name];
@@ -4426,7 +4469,10 @@ function csRun(token, name, args) {
   if (!need.some(f => hasFeature_(u, f))) throw new Error('Bạn không có quyền dùng chức năng này.');
   CS_USER_ = u;
   args = Array.isArray(args) ? args : [];
-  if (name === 'tab4_importStock') args[1] = Object.assign({}, args[1] || {}, { name: u.name || u.username });
+  if (name === 'tab4_importStock') args[1] = Object.assign({}, args[1] || {}, { name: u.name || u.username, clientKey: csStockKey_(u) });
+  // Fill batch luôn dùng bản tồn kho mới nhất do chính người đang đăng nhập import (theo anh John 06/12/2026), không chọn nguồn
+  if (name === 'tab4_fillBatch') args[1] = Object.assign({}, args[1] || {}, { stockId: csMyStockId_(u) });
+  if (name === 'tab4_listStocks') args[0] = csStockKey_(u);
   const fn = globalThis[name];
   return fn.apply(null, args);
 }
@@ -4464,8 +4510,9 @@ function cs_readHeaders(sheet) {
 }
 
 /** Đọc riêng các cột cần dùng (gom các cột liền nhau thành 1 lần đọc). Trả về { n: số dòng dữ liệu, cols: {chỉ số cột: [giá trị theo dòng]} } */
-function cs_readColumns(sheet, wanted, display) {
-  const out = { n: Math.max(sheet.getLastRow() - 1, 0), cols: {} };
+function cs_readColumns(sheet, wanted, display, startRow) {
+  startRow = startRow || 2;    // App Ân Nam: đọc từ dòng startRow (mặc định 2 = cả sheet)
+  const out = { n: Math.max(sheet.getLastRow() - startRow + 1, 0), cols: {} };
   if (out.n === 0) return out;
   const list = Array.from(new Set(wanted.filter(i => i >= 0))).sort((a, b) => a - b);
   let i = 0;
@@ -4473,7 +4520,7 @@ function cs_readColumns(sheet, wanted, display) {
     let j = i;
     while (j + 1 < list.length && list[j + 1] === list[j] + 1) j++;
     const start = list[i], width = list[j] - start + 1;
-    const rng = sheet.getRange(2, start + 1, out.n, width);
+    const rng = sheet.getRange(startRow, start + 1, out.n, width);
     const vals = display ? rng.getDisplayValues() : rng.getValues();
     for (let c = 0; c < width; c++) {
       const arr = new Array(out.n);
@@ -4618,14 +4665,14 @@ function cs_sheetCacheDrop(sh, keys, prefix) {
 function clearDataCache() {
   try {
     const cache = CacheService.getScriptCache();
-    ['cs_sales_v3_' + cs_lookback().key, 'cs_aff_v2', 'cs_fc_v1', 'pgh_items_v1', 'cs_cust_v1'].forEach(key => {
+    [CS_SALES_KEY, 'cs_aff_v2', 'cs_fc_v1', 'pgh_items_v1', 'cs_cust_v1', CS_SB_KEY + '_dir'].forEach(key => {
       const meta = cache.get(key + ':meta');
       const keys = [key + ':meta'];
       if (meta) for (let i = 0; i < parseInt(meta, 10); i++) keys.push(key + ':' + i);
       cache.removeAll(keys);
     });
     const sh = cs_cacheSheet(false);
-    if (sh) cs_sheetCacheDrop(sh, ['cs_sales_v3_' + cs_lookback().key, 'cs_aff_v2', 'cs_fc_v1', 'pgh_items_v1']);
+    if (sh) cs_sheetCacheDrop(sh, [CS_SALES_KEY, 'cs_aff_v2', 'cs_fc_v1', 'pgh_items_v1']);
     return "OK";
   } catch (e) { return "Lỗi: " + e; }
 }
@@ -4748,11 +4795,26 @@ function cs_buildSalesRows() {
       netAmt: g('net amount')
     };
     const dateIdx = g('date');
-    const data = cs_readColumns(sheet, Object.keys(idx).map(k => idx[k]), false);
-    const dateRaw = cs_readColumns(sheet, [dateIdx], false);
+    // App Ân Nam (06/12/2026, tăng tốc): đọc trước riêng cột ngày (chữ đang hiển thị), tìm dòng ĐẦU TIÊN nằm trong
+    // CS_LOOKBACK_DAYS ngày gần nhất, rồi chỉ đọc các cột khác từ dòng đó trở xuống. Mọi dòng phía trên đều cũ hơn mốc nên
+    // kết quả y như đọc cả sheet (dòng cũ xen lẫn bên dưới vẫn bị lọc ở vòng lặp sau). Sheet AFF ~106.000 dòng → chỉ đọc phần cuối.
     const dateDisp = cs_readColumns(sheet, [dateIdx], true);
+    const dispAll = dateIdx !== -1 && dateDisp.cols[dateIdx] ? dateDisp.cols[dateIdx] : [];
+    let startRow = 2;
+    const cut0 = cs_lookback().ts;
+    if (cut0 && dispAll.length && CS_DATE_ORDER !== 'AUTO') {
+      const df = CS_DATE_ORDER === 'DMY', memo0 = new Map();
+      let k = -1;
+      for (let i = 0; i < dispAll.length; i++) {
+        const t = cs_dateInfo(dispAll[i], dispAll[i], df, tz, memo0).ts;
+        if (t && t >= cut0) { k = i; break; }
+      }
+      startRow = k === -1 ? dispAll.length + 2 : k + 2;
+    }
+    const data = cs_readColumns(sheet, Object.keys(idx).map(k => idx[k]), false, startRow);
+    const dateRaw = cs_readColumns(sheet, [dateIdx], false, startRow);
     const rawCol = dateIdx !== -1 && dateRaw.cols[dateIdx] ? dateRaw.cols[dateIdx] : [];
-    const dispCol = dateIdx !== -1 && dateDisp.cols[dateIdx] ? dateDisp.cols[dateIdx] : [];
+    const dispCol = dispAll.slice(startRow - 2);
 
     // Bỏ phiếu: file dùng ngày/tháng hay tháng/ngày (dựa trên các ngày không mơ hồ, toàn bộ dòng)
     for (let i = 0; i < dispCol.length; i++) {
@@ -4792,14 +4854,75 @@ function cs_buildSalesRows() {
   return rows;
 }
 
+/* App Ân Nam (06/12/2026, theo anh John): dữ liệu bán 90 ngày làm mới MỖI NGÀY 1 LẦN lúc 7:30 sáng (csWarm, trigger cài bằng
+ * csWarmSetup). Khóa cache cố định (không theo ngày), giữ 26 giờ: tầng 1 CacheService 6 giờ, tầng 2 sheet ẩn CS_CACHE.
+ * Chỉ đọc lại sheet AFF/AKD khi: trigger 7:30, bấm "Làm mới dữ liệu", hoặc cache mất hẳn. */
+const CS_SALES_KEY = 'cs_sales_d1';
+const CS_SALES_TTL = 26 * 3600;
 function cs_getSalesRows() {
-  const ck = 'cs_sales_v3_' + cs_lookback().key;     // khóa cache theo ngày: sang ngày mới tự tính lại mốc 90 ngày
-  let rows = cs_cacheGet(ck);
+  let rows = cs_cacheGet(CS_SALES_KEY, CS_SALES_TTL);
   if (!rows) {
     rows = cs_buildSalesRows();
-    cs_cachePut(ck, rows);
+    cs_cachePut(CS_SALES_KEY, rows, CS_SALES_TTL);
+    cs_salesIndexPut_(rows);
   }
   return rows;
+}
+
+/* ---- App Ân Nam (06/12/2026): lưu sẵn dữ liệu bán 90 ngày THEO KHÁCH HÀNG để Hỗ trợ tạo đơn tìm nhanh ----
+ * Khách chia vào CS_SB_N ngăn theo mã KH; danh bạ [mã, tên, ngăn] lưu riêng. Tìm 1 khách chỉ giải nén danh bạ + ngăn của khách đó,
+ * không giải nén cả bảng 90 ngày. Hết hạn 6 giờ; csWarm (trigger cài bằng csWarmSetup) làm mới sẵn ở nền. */
+const CS_SB_N = 64;
+const CS_SB_KEY = 'cs_sb2';
+function cs_sbKey_() { return CS_SB_KEY; }
+function cs_sbOf_(code, name) {
+  const s = String(code || name || '').trim().toUpperCase();
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return Math.abs(h) % CS_SB_N;
+}
+function cs_salesIndexPut_(rows) {
+  const k = cs_sbKey_(), dir = {}, bk = [];
+  for (let b = 0; b < CS_SB_N; b++) bk.push([]);
+  rows.forEach(r => {
+    const b = cs_sbOf_(r[3], r[2]);
+    bk[b].push(r);
+    const dk = String(r[3]) + '|' + String(r[2]);
+    if (!dir[dk]) dir[dk] = [String(r[3]), String(r[2]), b];
+  });
+  bk.forEach((x, b) => cs_cachePut(k + '_' + b, x, 21600));
+  cs_cachePut(k + '_dir', Object.keys(dir).map(x => dir[x]), 21600);   // ghi danh bạ sau cùng: có danh bạ = các ngăn đã sẵn
+}
+/** Các dòng bán có thể khớp từ khóa (đã gập dấu): chỉ lấy ngăn của khách khớp; thiếu cache thì đọc cả bảng như cũ */
+function cs_salesCandidates_(kw) {
+  const k = cs_sbKey_();
+  const dir = cs_cacheGet(k + '_dir', 21600);
+  if (dir) {
+    const want = {};
+    dir.forEach(d => { if (cs_fold(d[0]).indexOf(kw) !== -1 || cs_fold(d[1]).indexOf(kw) !== -1) want[d[2]] = true; });
+    let out = [], ok = true;
+    Object.keys(want).some(b => { const part = cs_cacheGet(k + '_' + b, 21600); if (!part) { ok = false; return true; } out = out.concat(part); return false; });
+    if (ok) return out;
+  }
+  const rows = cs_getSalesRows();
+  if (!cs_cacheGet(k + '_dir', 21600)) cs_salesIndexPut_(rows);
+  return rows;
+}
+/** Chạy theo lịch (trigger 7:30 sáng): đọc lại dữ liệu bán 90 ngày và lưu sẵn, người dùng mở Hỗ trợ tạo đơn không phải chờ */
+function csWarm() {
+  const rows = cs_buildSalesRows();
+  try { const sh = cs_cacheSheet(false); if (sh) cs_sheetCacheDrop(sh, [], 'cs_sales_v3_'); } catch (e) {}   // dọn bản cache cũ (khóa theo ngày)
+  cs_cachePut(CS_SALES_KEY, rows, CS_SALES_TTL);
+  cs_salesIndexPut_(rows);
+  try { opsMasterBuild_(); } catch (e) { console.warn('Dựng lại danh mục kho lỗi: ' + e.message); }   // cập nhật tên hàng/barcode mới trong sheet Barcode mỗi sáng
+  return rows.length;
+}
+/** Chạy 1 lần trong trình soạn Apps Script: cài lịch csWarm mỗi ngày khoảng 7:30 sáng giờ Việt Nam (Google chạy lệch ±15 phút) */
+function csWarmSetup() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'csWarm').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('csWarm').timeBased().everyDays(1).atHour(7).nearMinute(30).inTimezone('Asia/Ho_Chi_Minh').create();
+  const n = csWarm();
+  console.log('Đã cài lịch làm mới dữ liệu Hỗ trợ tạo đơn lúc 7:30 sáng mỗi ngày. Dữ liệu 90 ngày: ' + n + ' dòng.');
 }
 
 /**
@@ -4871,7 +4994,7 @@ function searchCustomerLines(keyword) {
   try {
     const kw = cs_fold(keyword);
     if (!kw) return JSON.stringify({ error: "Nhập mã khách hàng hoặc tên khách hàng." });
-    const all = cs_getSalesRows();
+    const all = cs_salesCandidates_(kw);    // App Ân Nam: chỉ lấy dữ liệu của khách khớp (nhanh hơn)
     const cache = new Map();
     const fold = v => { let f = cache.get(v); if (f === undefined) { f = cs_fold(v); cache.set(v, f); } return f; };
     const matched = [];
@@ -6064,7 +6187,7 @@ function t4_resolveStockSheet(ss, stockId) {
     if (!sh) throw new Error("Không tìm thấy sheet 'Stock'.");
     return { sheet: sh, name: 'Stock' };
   }
-  if (!stockId) throw new Error("Bạn chưa import file tồn kho của mình. Hãy import ở Bước 1 (hoặc chọn nguồn tồn kho khác) rồi Fill batch lại.");
+  if (!stockId) throw new Error("Bạn chưa import file tồn kho (hoặc bản đã import quá 36 giờ). Hãy import ở Bước 1 rồi Fill batch lại.");
   const en = t4_readStockIndex(ss).filter(x => x.id === stockId)[0];
   const sh = en && ss.getSheetByName(en.sheet);
   if (!sh) throw new Error("Bản tồn kho đã chọn không còn (quá 36 giờ hoặc đã bị thay). Hãy import lại file tồn kho.");
@@ -6484,7 +6607,13 @@ function t4_revertCommit(ss, id) {
 /** Trả về { ITEMCODE: "config" }: config đang có tồn (Physical inventory > 0), nhiều config thì lấy config có tồn lớn nhất.
  *  Mã không có tồn hoặc không đọc được file -> không có trong map (người gọi dùng "NA"). */
 function t4_configByStock() {
-  const map = {};
+  const sv = shrStockVer_();
+  const d = cs_cacheGet(SHR_CFG_KEY, SHR_TTL);
+  if (d && d.map && d.sv === sv) return d.map;
+  return t4_cfgBuild_();
+}
+function t4_cfgBuild_() {
+  const map = {}, sv = shrStockVer_();
   try {
     const sh = SpreadsheetApp.openById(APP_SS_ID).getSheetByName('Stock');
     if (!sh || sh.getLastRow() < 2) return map;
@@ -6508,6 +6637,7 @@ function t4_configByStock() {
       for (const cfg in sum[item]) if (sum[item][cfg] > bq) { bq = sum[item][cfg]; best = cfg; }
       map[item] = best;
     }
+    try { cs_cachePut(SHR_CFG_KEY, { sv: sv, map: map }, SHR_TTL); } catch (e) {}
   } catch (e) { /* không đọc được tồn: dùng NA */ }
   return map;
 }

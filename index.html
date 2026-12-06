@@ -1491,8 +1491,8 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '05/12/2026-i';
-const NEED_SERVER = '2026-12-05c';      // phiên bản Code.gs tương ứng
+const APP_VER = '06/12/2026-b';
+const NEED_SERVER = '2026-12-06b';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
   try {
@@ -1576,7 +1576,7 @@ $('lg-ping').addEventListener('click', async e => {
 function localLogout(msg){
   csReset();
   S.staff = null; QR.ho = null; KK.q = null; KK.qUser = null; NT.data = null; NT.pendingSound = false; setBell(0); if (typeof BCS !== 'undefined') { BCS.canRecord = null; BCS.photos = []; BCS.cache = {}; }
-  S.master = null; S.schedule = null; if (typeof AD !== 'undefined') { AD.data = null; AD.draft = null; }
+  S.master = null; try { localStorage.removeItem('annt_opsm'); } catch (e) {} S.schedule = null; if (typeof AD !== 'undefined') { AD.data = null; AD.draft = null; }
   qrStop(); QR.loaded = false; QR.items = [];
   store.del('annt_token'); store.del('annt_last_user');
   S.token = null; S.user = null; S.bcLoaded = false; S.upReady = false; S.filters = null; S.tetOrders = null; S.tet.data = null;
@@ -2510,10 +2510,22 @@ $('mn-month').addEventListener('change', () => loadMine());
 $('mn-man').addEventListener('change', () => loadMine());
 
 /* ========= KHO: DANH MỤC HÀNG (tải 1 lần, tìm tức thì trên máy) ========= */
+// Máy chủ dựng sẵn danh mục khi admin import tồn kho; máy lưu bản đã tải (annt_opsm), chỉ tải lại khi máy chủ có bản mới
 async function loadMaster(force){
   if (S.master && !force) return S.master;
-  loading(true);
-  try { S.master = await api('getOpsMaster'); S.master.items.forEach(it => it.k = norm(it.n)); }
+  let saved = null;
+  if (!force) try { saved = JSON.parse(localStorage.getItem('annt_opsm') || 'null'); } catch (e) {}
+  if (saved && saved.items && !S.master) { S.master = saved; S.master.items.forEach(it => it.k = norm(it.n)); }
+  if (!S.master) loading(true);
+  try {
+    const d = await api('getOpsMaster', force ? { fresh: 1 } : { ver: saved && saved.ver || '' });
+    if (d.same && S.master) { S.master.at = d.at; S.master.stock = d.stock; }
+    else {
+      S.master = d;
+      try { localStorage.setItem('annt_opsm', JSON.stringify(d)); } catch (e) { try { localStorage.removeItem('annt_opsm'); } catch (x) {} }
+      S.master.items.forEach(it => it.k = norm(it.n));
+    }
+  } catch (e) { if (!S.master) throw e; }
   finally { loading(false); }
   return S.master;
 }
