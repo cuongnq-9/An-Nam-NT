@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 06/12/2026 · Phiên bản hiện tại: **giao diện 06/12/2026-b · máy chủ 2026-12-06b**
+> Cập nhật: 06/12/2026 · Phiên bản hiện tại: **giao diện 06/12/2026-b · máy chủ 2026-12-06c**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -40,6 +40,7 @@ CLAUDE.md              ← tài liệu này
 
 **Thay đổi ngày 06/12/2026**
 
+- **`csWarmSetup()` chỉ cài lịch** (máy chủ `2026-12-06c`, giao diện giữ nguyên): trước đây hàm chạy luôn `csWarm` (đọc AFF ~106.000 dòng) nên trình soạn chờ rất lâu (anh John báo). Nay chỉ cài trigger 7:30 và hẹn `csWarmOnce` chạy nền 1 lần sau ~1 phút (tự xóa lịch hẹn sau khi chạy). `csWarm` ghi thời gian từng bước vào nhật ký.
 - **Tồn kho chung dựng sẵn khi import** (giao diện `06/12/2026-b`, máy chủ `2026-12-06b`, không có sheet/cột mới, không cần `setup()`), theo anh John: dữ liệu chung tính 1 lần lúc cập nhật, người dùng chỉ đọc.
   - Admin import tồn kho chung (Quản trị, `adminImportStock`) → máy chủ dựng ngay **danh mục kho** (`opsMasterBuild_`: sheet Barcode + batch từ `Stock`/`Stock Kiem ke`, dùng cho Hủy hàng, Kiểm kê, Soạn hàng) và **Configuration theo tồn** của Trợ lý CS (`t4_cfgBuild_`). Lưu cache 2 tầng (`shr_master`, `shr_cfg`, CacheService + sheet ẩn CS_CACHE, 40 ngày). Bản dựng gắn dấu `shrStockVer_()` (giờ import + số dòng + tên file), import bản mới thì bản cũ tự bỏ.
   - `getOpsMaster(token, {ver})`: máy gửi mã bản đang lưu (`annt_opsm` trên máy), trùng thì chỉ nhận `{same:true}`. Link **Tải lại** gửi `{fresh:1}` để dựng lại (vd vừa sửa sheet Barcode). `csWarm` lúc 7:30 cũng dựng lại danh mục. Đăng xuất xóa `annt_opsm`.
