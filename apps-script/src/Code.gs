@@ -4631,14 +4631,14 @@ function cs_sheetCacheDrop(sh, keys, prefix) {
 function clearDataCache() {
   try {
     const cache = CacheService.getScriptCache();
-    ['cs_sales_v3_' + cs_lookback().key, 'cs_aff_v2', 'cs_fc_v1', 'pgh_items_v1', 'cs_cust_v1', cs_sbKey_() + '_dir'].forEach(key => {
+    [CS_SALES_KEY, 'cs_aff_v2', 'cs_fc_v1', 'pgh_items_v1', 'cs_cust_v1', CS_SB_KEY + '_dir'].forEach(key => {
       const meta = cache.get(key + ':meta');
       const keys = [key + ':meta'];
       if (meta) for (let i = 0; i < parseInt(meta, 10); i++) keys.push(key + ':' + i);
       cache.removeAll(keys);
     });
     const sh = cs_cacheSheet(false);
-    if (sh) cs_sheetCacheDrop(sh, ['cs_sales_v3_' + cs_lookback().key, 'cs_aff_v2', 'cs_fc_v1', 'pgh_items_v1']);
+    if (sh) cs_sheetCacheDrop(sh, [CS_SALES_KEY, 'cs_aff_v2', 'cs_fc_v1', 'pgh_items_v1']);
     return "OK";
   } catch (e) { return "Lỗi: " + e; }
 }
@@ -4820,12 +4820,16 @@ function cs_buildSalesRows() {
   return rows;
 }
 
+/* App Ân Nam (06/12/2026, theo anh John): dữ liệu bán 90 ngày làm mới MỖI NGÀY 1 LẦN lúc 7:30 sáng (csWarm, trigger cài bằng
+ * csWarmSetup). Khóa cache cố định (không theo ngày), giữ 26 giờ: tầng 1 CacheService 6 giờ, tầng 2 sheet ẩn CS_CACHE.
+ * Chỉ đọc lại sheet AFF/AKD khi: trigger 7:30, bấm "Làm mới dữ liệu", hoặc cache mất hẳn. */
+const CS_SALES_KEY = 'cs_sales_d1';
+const CS_SALES_TTL = 26 * 3600;
 function cs_getSalesRows() {
-  const ck = 'cs_sales_v3_' + cs_lookback().key;     // khóa cache theo ngày: sang ngày mới tự tính lại mốc 90 ngày
-  let rows = cs_cacheGet(ck);
+  let rows = cs_cacheGet(CS_SALES_KEY, CS_SALES_TTL);
   if (!rows) {
     rows = cs_buildSalesRows();
-    cs_cachePut(ck, rows);
+    cs_cachePut(CS_SALES_KEY, rows, CS_SALES_TTL);
     cs_salesIndexPut_(rows);
   }
   return rows;
@@ -4835,7 +4839,8 @@ function cs_getSalesRows() {
  * Khách chia vào CS_SB_N ngăn theo mã KH; danh bạ [mã, tên, ngăn] lưu riêng. Tìm 1 khách chỉ giải nén danh bạ + ngăn của khách đó,
  * không giải nén cả bảng 90 ngày. Hết hạn 6 giờ; csWarm (trigger cài bằng csWarmSetup) làm mới sẵn ở nền. */
 const CS_SB_N = 64;
-function cs_sbKey_() { return 'cs_sb1_' + cs_lookback().key; }
+const CS_SB_KEY = 'cs_sb2';
+function cs_sbKey_() { return CS_SB_KEY; }
 function cs_sbOf_(code, name) {
   const s = String(code || name || '').trim().toUpperCase();
   let h = 0;
@@ -4869,20 +4874,20 @@ function cs_salesCandidates_(kw) {
   if (!cs_cacheGet(k + '_dir', 21600)) cs_salesIndexPut_(rows);
   return rows;
 }
-/** Chạy theo lịch (trigger): đọc lại dữ liệu bán và lưu sẵn, người dùng mở Hỗ trợ tạo đơn không phải chờ */
+/** Chạy theo lịch (trigger 7:30 sáng): đọc lại dữ liệu bán 90 ngày và lưu sẵn, người dùng mở Hỗ trợ tạo đơn không phải chờ */
 function csWarm() {
   const rows = cs_buildSalesRows();
-  cs_cachePut('cs_sales_v3_' + cs_lookback().key, rows);
+  try { const sh = cs_cacheSheet(false); if (sh) cs_sheetCacheDrop(sh, [], 'cs_sales_v3_'); } catch (e) {}   // dọn bản cache cũ (khóa theo ngày)
+  cs_cachePut(CS_SALES_KEY, rows, CS_SALES_TTL);
   cs_salesIndexPut_(rows);
   return rows.length;
 }
-/** Chạy 1 lần trong trình soạn Apps Script: cài lịch csWarm mỗi 3 giờ + 6 giờ sáng mỗi ngày */
+/** Chạy 1 lần trong trình soạn Apps Script: cài lịch csWarm mỗi ngày khoảng 7:30 sáng giờ Việt Nam (Google chạy lệch ±15 phút) */
 function csWarmSetup() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'csWarm').forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('csWarm').timeBased().everyHours(3).create();
-  ScriptApp.newTrigger('csWarm').timeBased().everyDays(1).atHour(6).create();
+  ScriptApp.newTrigger('csWarm').timeBased().everyDays(1).atHour(7).nearMinute(30).inTimezone('Asia/Ho_Chi_Minh').create();
   const n = csWarm();
-  console.log('Đã cài lịch làm mới dữ liệu Hỗ trợ tạo đơn. Dữ liệu 90 ngày: ' + n + ' dòng.');
+  console.log('Đã cài lịch làm mới dữ liệu Hỗ trợ tạo đơn lúc 7:30 sáng mỗi ngày. Dữ liệu 90 ngày: ' + n + ' dòng.');
 }
 
 /**

@@ -43,8 +43,8 @@ CLAUDE.md              ← tài liệu này
 - **Trợ lý CS: fill batch theo tồn kho của chính mình, Hỗ trợ tạo đơn nhanh hơn** (giao diện `06/12/2026-a`, máy chủ `2026-12-06a`, không có sheet/cột mới, không cần `setup()`; nên chạy `csWarmSetup()` 1 lần):
   - Xử lý đơn hàng / Hỗ trợ tạo đơn: bỏ ô "Tên bạn" và "Fill từ" (cả lựa chọn "Sheet Stock chung (cũ)"). `csRun` tự đặt `stockId` = bản tồn kho mới nhất (còn hạn 36 giờ) do chính tài khoản đang đăng nhập import (`csMyStockId_`, khóa `u-<username>`), và ép `clientKey` khi import/xem danh sách. Màn hình chỉ báo "Tồn kho của bạn: import lúc … · N dòng" hoặc nhắc import.
   - Hỗ trợ tạo đơn: `cs_buildSalesRows` đọc riêng cột Date, tìm dòng đầu tiên trong 90 ngày rồi chỉ đọc các cột khác từ dòng đó (sheet AFF xếp theo ngày tăng dần, ~106.000 dòng). Kết quả giống đọc cả sheet.
-  - Dữ liệu 90 ngày lưu sẵn **theo khách hàng** (`cs_salesIndexPut_`: danh bạ `cs_sb1_<ngày>_dir` + 64 ngăn theo mã KH, cache 6 giờ). `searchCustomerLines` chỉ giải nén ngăn của khách khớp (`cs_salesCandidates_`), thiếu cache thì đọc như cũ.
-  - `csWarm()` làm mới sẵn ở nền; `csWarmSetup()` (chạy tay 1 lần trong trình soạn) cài trigger mỗi 3 giờ + 6 giờ sáng hằng ngày.
+  - Dữ liệu 90 ngày lưu sẵn **theo khách hàng** (`cs_salesIndexPut_`: danh bạ `cs_sb2_dir` + 64 ngăn theo mã KH, CacheService 6 giờ). `searchCustomerLines` chỉ giải nén ngăn của khách khớp (`cs_salesCandidates_`); hết hạn thì dựng lại từ bảng 90 ngày đã lưu.
+  - **Làm mới mỗi ngày 1 lần lúc 7:30 sáng** (theo anh John): `csWarm()` đọc lại AFF/AKD; `csWarmSetup()` (chạy tay 1 lần trong trình soạn) cài trigger 7:30 giờ Việt Nam (Google lệch ±15 phút). Bảng 90 ngày lưu khóa cố định `cs_sales_d1` 26 giờ (CacheService + sheet ẩn CS_CACHE), nên trong ngày không đọc lại AFF trừ khi bấm "Làm mới dữ liệu" hoặc cache mất hẳn.
 
 **Thay đổi ngày 05/12/2026**
 
