@@ -95,7 +95,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-06b';
+const CODE_VERSION = '2026-12-06c';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -4910,19 +4910,27 @@ function cs_salesCandidates_(kw) {
 }
 /** Chạy theo lịch (trigger 7:30 sáng): đọc lại dữ liệu bán 90 ngày và lưu sẵn, người dùng mở Hỗ trợ tạo đơn không phải chờ */
 function csWarm() {
-  const rows = cs_buildSalesRows();
+  const t0 = Date.now(), lap = m => console.log(m + ' (' + Math.round((Date.now() - t0) / 1000) + ' giây)');
+  const rows = cs_buildSalesRows(); lap('Đọc AFF/AKD 90 ngày: ' + rows.length + ' dòng');
   try { const sh = cs_cacheSheet(false); if (sh) cs_sheetCacheDrop(sh, [], 'cs_sales_v3_'); } catch (e) {}   // dọn bản cache cũ (khóa theo ngày)
   cs_cachePut(CS_SALES_KEY, rows, CS_SALES_TTL);
-  cs_salesIndexPut_(rows);
-  try { opsMasterBuild_(); } catch (e) { console.warn('Dựng lại danh mục kho lỗi: ' + e.message); }   // cập nhật tên hàng/barcode mới trong sheet Barcode mỗi sáng
+  cs_salesIndexPut_(rows); lap('Lưu dữ liệu Hỗ trợ tạo đơn');
+  try { opsMasterBuild_(); lap('Dựng danh mục kho'); } catch (e) { console.warn('Dựng lại danh mục kho lỗi: ' + e.message); }   // cập nhật tên hàng/barcode mới trong sheet Barcode mỗi sáng
   return rows.length;
 }
-/** Chạy 1 lần trong trình soạn Apps Script: cài lịch csWarm mỗi ngày khoảng 7:30 sáng giờ Việt Nam (Google chạy lệch ±15 phút) */
+/** Chạy 1 lần trong trình soạn Apps Script: CHỈ cài lịch (xong trong vài giây).
+ *  - csWarm mỗi ngày khoảng 7:30 sáng giờ Việt Nam (Google chạy lệch ±15 phút)
+ *  - csWarmOnce chạy nền 1 lần sau ~1 phút để có dữ liệu ngay, không bắt trình soạn phải chờ */
 function csWarmSetup() {
-  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'csWarm').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.getProjectTriggers().filter(t => ['csWarm', 'csWarmOnce'].indexOf(t.getHandlerFunction()) !== -1).forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('csWarm').timeBased().everyDays(1).atHour(7).nearMinute(30).inTimezone('Asia/Ho_Chi_Minh').create();
-  const n = csWarm();
-  console.log('Đã cài lịch làm mới dữ liệu Hỗ trợ tạo đơn lúc 7:30 sáng mỗi ngày. Dữ liệu 90 ngày: ' + n + ' dòng.');
+  ScriptApp.newTrigger('csWarmOnce').timeBased().after(60 * 1000).create();
+  console.log('Đã cài lịch làm mới dữ liệu lúc 7:30 sáng mỗi ngày. Dữ liệu đang được tính chạy nền trong vài phút tới (xem ở mục Lần thực thi).');
+}
+/** Chạy nền 1 lần (do csWarmSetup hẹn giờ), xong thì tự xóa lịch hẹn của mình */
+function csWarmOnce() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'csWarmOnce').forEach(t => ScriptApp.deleteTrigger(t));
+  return csWarm();
 }
 
 /**
