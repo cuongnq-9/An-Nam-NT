@@ -95,7 +95,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-05d';
+const CODE_VERSION = '2026-12-06a';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -4419,6 +4419,15 @@ function csCustomers() {
   cs_cachePut('cs_cust_v1', out, 21600);
   return out;
 }
+/** Mã bản tồn kho của 1 tài khoản (cs.html cũng dùng 'u-' + username) */
+function csStockKey_(u) { return 'u-' + String(u.username || '').toLowerCase(); }
+/** Bản tồn kho mới nhất (còn hạn 36 giờ) của tài khoản; không có → '' (fill batch báo cần import) */
+function csMyStockId_(u) {
+  const key = csStockKey_(u), now = Date.now();
+  const mine = t4_readStockIndex(cs_ss_()).filter(en => en.clientKey === key && now - en.time <= T4_STK_TTL_MS)
+    .sort((a, b) => b.time - a.time);
+  return mine.length ? mine[0].id : '';
+}
 function csRun(token, name, args) {
   const u = requireUser_(token);
   const need = CS_FUNCS[name];
@@ -4426,7 +4435,10 @@ function csRun(token, name, args) {
   if (!need.some(f => hasFeature_(u, f))) throw new Error('Bạn không có quyền dùng chức năng này.');
   CS_USER_ = u;
   args = Array.isArray(args) ? args : [];
-  if (name === 'tab4_importStock') args[1] = Object.assign({}, args[1] || {}, { name: u.name || u.username });
+  if (name === 'tab4_importStock') args[1] = Object.assign({}, args[1] || {}, { name: u.name || u.username, clientKey: csStockKey_(u) });
+  // Fill batch luôn dùng bản tồn kho mới nhất do chính người đang đăng nhập import (theo anh John 06/12/2026), không chọn nguồn
+  if (name === 'tab4_fillBatch') args[1] = Object.assign({}, args[1] || {}, { stockId: csMyStockId_(u) });
+  if (name === 'tab4_listStocks') args[0] = csStockKey_(u);
   const fn = globalThis[name];
   return fn.apply(null, args);
 }
@@ -4464,8 +4476,9 @@ function cs_readHeaders(sheet) {
 }
 
 /** Đọc riêng các cột cần dùng (gom các cột liền nhau thành 1 lần đọc). Trả về { n: số dòng dữ liệu, cols: {chỉ số cột: [giá trị theo dòng]} } */
-function cs_readColumns(sheet, wanted, display) {
-  const out = { n: Math.max(sheet.getLastRow() - 1, 0), cols: {} };
+function cs_readColumns(sheet, wanted, display, startRow) {
+  startRow = startRow || 2;    // App Ân Nam: đọc từ dòng startRow (mặc định 2 = cả sheet)
+  const out = { n: Math.max(sheet.getLastRow() - startRow + 1, 0), cols: {} };
   if (out.n === 0) return out;
   const list = Array.from(new Set(wanted.filter(i => i >= 0))).sort((a, b) => a - b);
   let i = 0;
@@ -4473,7 +4486,7 @@ function cs_readColumns(sheet, wanted, display) {
     let j = i;
     while (j + 1 < list.length && list[j + 1] === list[j] + 1) j++;
     const start = list[i], width = list[j] - start + 1;
-    const rng = sheet.getRange(2, start + 1, out.n, width);
+    const rng = sheet.getRange(startRow, start + 1, out.n, width);
     const vals = display ? rng.getDisplayValues() : rng.getValues();
     for (let c = 0; c < width; c++) {
       const arr = new Array(out.n);
@@ -4618,7 +4631,7 @@ function cs_sheetCacheDrop(sh, keys, prefix) {
 function clearDataCache() {
   try {
     const cache = CacheService.getScriptCache();
-    ['cs_sales_v3_' + cs_lookback().key, 'cs_aff_v2', 'cs_fc_v1', 'pgh_items_v1', 'cs_cust_v1'].forEach(key => {
+    ['cs_sales_v3_' + cs_lookback().key, 'cs_aff_v2', 'cs_fc_v1', 'pgh_items_v1', 'cs_cust_v1', cs_sbKey_() + '_dir'].forEach(key => {
       const meta = cache.get(key + ':meta');
       const keys = [key + ':meta'];
       if (meta) for (let i = 0; i < parseInt(meta, 10); i++) keys.push(key + ':' + i);
@@ -4748,11 +4761,26 @@ function cs_buildSalesRows() {
       netAmt: g('net amount')
     };
     const dateIdx = g('date');
-    const data = cs_readColumns(sheet, Object.keys(idx).map(k => idx[k]), false);
-    const dateRaw = cs_readColumns(sheet, [dateIdx], false);
+    // App Ân Nam (06/12/2026, tăng tốc): đọc trước riêng cột ngày (chữ đang hiển thị), tìm dòng ĐẦU TIÊN nằm trong
+    // CS_LOOKBACK_DAYS ngày gần nhất, rồi chỉ đọc các cột khác từ dòng đó trở xuống. Mọi dòng phía trên đều cũ hơn mốc nên
+    // kết quả y như đọc cả sheet (dòng cũ xen lẫn bên dưới vẫn bị lọc ở vòng lặp sau). Sheet AFF ~106.000 dòng → chỉ đọc phần cuối.
     const dateDisp = cs_readColumns(sheet, [dateIdx], true);
+    const dispAll = dateIdx !== -1 && dateDisp.cols[dateIdx] ? dateDisp.cols[dateIdx] : [];
+    let startRow = 2;
+    const cut0 = cs_lookback().ts;
+    if (cut0 && dispAll.length && CS_DATE_ORDER !== 'AUTO') {
+      const df = CS_DATE_ORDER === 'DMY', memo0 = new Map();
+      let k = -1;
+      for (let i = 0; i < dispAll.length; i++) {
+        const t = cs_dateInfo(dispAll[i], dispAll[i], df, tz, memo0).ts;
+        if (t && t >= cut0) { k = i; break; }
+      }
+      startRow = k === -1 ? dispAll.length + 2 : k + 2;
+    }
+    const data = cs_readColumns(sheet, Object.keys(idx).map(k => idx[k]), false, startRow);
+    const dateRaw = cs_readColumns(sheet, [dateIdx], false, startRow);
     const rawCol = dateIdx !== -1 && dateRaw.cols[dateIdx] ? dateRaw.cols[dateIdx] : [];
-    const dispCol = dateIdx !== -1 && dateDisp.cols[dateIdx] ? dateDisp.cols[dateIdx] : [];
+    const dispCol = dispAll.slice(startRow - 2);
 
     // Bỏ phiếu: file dùng ngày/tháng hay tháng/ngày (dựa trên các ngày không mơ hồ, toàn bộ dòng)
     for (let i = 0; i < dispCol.length; i++) {
@@ -4798,8 +4826,63 @@ function cs_getSalesRows() {
   if (!rows) {
     rows = cs_buildSalesRows();
     cs_cachePut(ck, rows);
+    cs_salesIndexPut_(rows);
   }
   return rows;
+}
+
+/* ---- App Ân Nam (06/12/2026): lưu sẵn dữ liệu bán 90 ngày THEO KHÁCH HÀNG để Hỗ trợ tạo đơn tìm nhanh ----
+ * Khách chia vào CS_SB_N ngăn theo mã KH; danh bạ [mã, tên, ngăn] lưu riêng. Tìm 1 khách chỉ giải nén danh bạ + ngăn của khách đó,
+ * không giải nén cả bảng 90 ngày. Hết hạn 6 giờ; csWarm (trigger cài bằng csWarmSetup) làm mới sẵn ở nền. */
+const CS_SB_N = 64;
+function cs_sbKey_() { return 'cs_sb1_' + cs_lookback().key; }
+function cs_sbOf_(code, name) {
+  const s = String(code || name || '').trim().toUpperCase();
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return Math.abs(h) % CS_SB_N;
+}
+function cs_salesIndexPut_(rows) {
+  const k = cs_sbKey_(), dir = {}, bk = [];
+  for (let b = 0; b < CS_SB_N; b++) bk.push([]);
+  rows.forEach(r => {
+    const b = cs_sbOf_(r[3], r[2]);
+    bk[b].push(r);
+    const dk = String(r[3]) + '|' + String(r[2]);
+    if (!dir[dk]) dir[dk] = [String(r[3]), String(r[2]), b];
+  });
+  bk.forEach((x, b) => cs_cachePut(k + '_' + b, x, 21600));
+  cs_cachePut(k + '_dir', Object.keys(dir).map(x => dir[x]), 21600);   // ghi danh bạ sau cùng: có danh bạ = các ngăn đã sẵn
+}
+/** Các dòng bán có thể khớp từ khóa (đã gập dấu): chỉ lấy ngăn của khách khớp; thiếu cache thì đọc cả bảng như cũ */
+function cs_salesCandidates_(kw) {
+  const k = cs_sbKey_();
+  const dir = cs_cacheGet(k + '_dir', 21600);
+  if (dir) {
+    const want = {};
+    dir.forEach(d => { if (cs_fold(d[0]).indexOf(kw) !== -1 || cs_fold(d[1]).indexOf(kw) !== -1) want[d[2]] = true; });
+    let out = [], ok = true;
+    Object.keys(want).some(b => { const part = cs_cacheGet(k + '_' + b, 21600); if (!part) { ok = false; return true; } out = out.concat(part); return false; });
+    if (ok) return out;
+  }
+  const rows = cs_getSalesRows();
+  if (!cs_cacheGet(k + '_dir', 21600)) cs_salesIndexPut_(rows);
+  return rows;
+}
+/** Chạy theo lịch (trigger): đọc lại dữ liệu bán và lưu sẵn, người dùng mở Hỗ trợ tạo đơn không phải chờ */
+function csWarm() {
+  const rows = cs_buildSalesRows();
+  cs_cachePut('cs_sales_v3_' + cs_lookback().key, rows);
+  cs_salesIndexPut_(rows);
+  return rows.length;
+}
+/** Chạy 1 lần trong trình soạn Apps Script: cài lịch csWarm mỗi 3 giờ + 6 giờ sáng mỗi ngày */
+function csWarmSetup() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'csWarm').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('csWarm').timeBased().everyHours(3).create();
+  ScriptApp.newTrigger('csWarm').timeBased().everyDays(1).atHour(6).create();
+  const n = csWarm();
+  console.log('Đã cài lịch làm mới dữ liệu Hỗ trợ tạo đơn. Dữ liệu 90 ngày: ' + n + ' dòng.');
 }
 
 /**
@@ -4871,7 +4954,7 @@ function searchCustomerLines(keyword) {
   try {
     const kw = cs_fold(keyword);
     if (!kw) return JSON.stringify({ error: "Nhập mã khách hàng hoặc tên khách hàng." });
-    const all = cs_getSalesRows();
+    const all = cs_salesCandidates_(kw);    // App Ân Nam: chỉ lấy dữ liệu của khách khớp (nhanh hơn)
     const cache = new Map();
     const fold = v => { let f = cache.get(v); if (f === undefined) { f = cs_fold(v); cache.set(v, f); } return f; };
     const matched = [];
@@ -6064,7 +6147,7 @@ function t4_resolveStockSheet(ss, stockId) {
     if (!sh) throw new Error("Không tìm thấy sheet 'Stock'.");
     return { sheet: sh, name: 'Stock' };
   }
-  if (!stockId) throw new Error("Bạn chưa import file tồn kho của mình. Hãy import ở Bước 1 (hoặc chọn nguồn tồn kho khác) rồi Fill batch lại.");
+  if (!stockId) throw new Error("Bạn chưa import file tồn kho (hoặc bản đã import quá 36 giờ). Hãy import ở Bước 1 rồi Fill batch lại.");
   const en = t4_readStockIndex(ss).filter(x => x.id === stockId)[0];
   const sh = en && ss.getSheetByName(en.sheet);
   if (!sh) throw new Error("Bản tồn kho đã chọn không còn (quá 36 giờ hoặc đã bị thay). Hãy import lại file tồn kho.");

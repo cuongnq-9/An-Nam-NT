@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 05/12/2026 · Phiên bản hiện tại: **giao diện 05/12/2026-i · máy chủ 2026-12-05d**
+> Cập nhật: 06/12/2026 · Phiên bản hiện tại: **giao diện 06/12/2026-a · máy chủ 2026-12-06a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -37,6 +37,14 @@ CLAUDE.md              ← tài liệu này
 - Hàm mới gọi từ giao diện phải được thêm vào `API_FUNCS` trong `Code.gs`.
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
+
+**Thay đổi ngày 06/12/2026**
+
+- **Trợ lý CS: fill batch theo tồn kho của chính mình, Hỗ trợ tạo đơn nhanh hơn** (giao diện `06/12/2026-a`, máy chủ `2026-12-06a`, không có sheet/cột mới, không cần `setup()`; nên chạy `csWarmSetup()` 1 lần):
+  - Xử lý đơn hàng / Hỗ trợ tạo đơn: bỏ ô "Tên bạn" và "Fill từ" (cả lựa chọn "Sheet Stock chung (cũ)"). `csRun` tự đặt `stockId` = bản tồn kho mới nhất (còn hạn 36 giờ) do chính tài khoản đang đăng nhập import (`csMyStockId_`, khóa `u-<username>`), và ép `clientKey` khi import/xem danh sách. Màn hình chỉ báo "Tồn kho của bạn: import lúc … · N dòng" hoặc nhắc import.
+  - Hỗ trợ tạo đơn: `cs_buildSalesRows` đọc riêng cột Date, tìm dòng đầu tiên trong 90 ngày rồi chỉ đọc các cột khác từ dòng đó (sheet AFF xếp theo ngày tăng dần, ~106.000 dòng). Kết quả giống đọc cả sheet.
+  - Dữ liệu 90 ngày lưu sẵn **theo khách hàng** (`cs_salesIndexPut_`: danh bạ `cs_sb1_<ngày>_dir` + 64 ngăn theo mã KH, cache 6 giờ). `searchCustomerLines` chỉ giải nén ngăn của khách khớp (`cs_salesCandidates_`), thiếu cache thì đọc như cũ.
+  - `csWarm()` làm mới sẵn ở nền; `csWarmSetup()` (chạy tay 1 lần trong trình soạn) cài trigger mỗi 3 giờ + 6 giờ sáng hằng ngày.
 
 **Thay đổi ngày 05/12/2026**
 
