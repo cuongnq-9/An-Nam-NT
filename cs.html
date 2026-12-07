@@ -148,6 +148,9 @@
     #appTitle { display:inline-flex; align-items:center; gap:8px; color:#312e81; }
 
     /* Tab con (segmented) */
+    #cfSheet td[contenteditable]{cursor:text;}
+    #cfSheet td[contenteditable]:hover{outline:1px dashed #7c3aed;outline-offset:-2px;}
+    #cfSheet td[contenteditable]:focus{outline:2px solid #7c3aed;outline-offset:-2px;}
     .seg-nav { display:inline-flex; flex-wrap:wrap; gap:4px; padding:5px; background:#e5e7eb; border-radius:14px; margin-bottom:16px; }
     .seg-nav button { border:0; background:transparent; padding:9px 20px; border-radius:10px; font-weight:700; color:#4b5563; display:inline-flex; align-items:center; gap:8px; transition:all .15s; }
     .seg-nav button:hover { color:#111827; }
@@ -2317,6 +2320,7 @@ function renderHtmlTable(matrix) {
         pricechk.push({ bc: ws.getCell(v, 1).value || '', it: col('Item number'), nm: pn.split(' /')[0], up: col('Unit price'), g: g, k: k, q: Number(q), req: cfReqn(col('Customer requisition')), row: v,
           so: cfStr(so), batch: ws.getCell(v, 4).value, se: col('Shelf-life %'), qtyTxt: ws.getCell(v, 6).value, hq: col('Deliver remainder'), av: col('Available physical'), L: L });
         var vat = CF_VAT[col('Item sales tax group')] || 0, n = Number(col('Net amount')) || 0;
+        pricechk[pricechk.length - 1].vat = vat;
         tong1 += n; tax1 += n * vat; tong2 += j; tax2 += j * vat; v++;
       });
       if (!pos.length) {   // dòng 1 (mapping): xóa nội dung, không ẩn
@@ -2330,7 +2334,15 @@ function renderHtmlTable(matrix) {
 
       if (pos.length) cfPriceCheck(ws, pricechk, pos, info);
       var shift = pos.length ? (info.bad.length || 1) + 2 : 0;
-      info.html = cfSheetHtml(ws, v - 1 + shift, 12);
+      info.wb = wb; info.ws = ws; info.shift = shift; info.lastRow = v - 1 + shift;
+      // dòng hàng (sau khi chèn bảng đối chiếu): giữ style + Comment gốc để sửa/ghi chú trên màn hình
+      info.edit = {};
+      pricechk.forEach(function (x) {
+        var r = x.row + shift, st = [];
+        for (var c = 1; c <= 12; c++) st.push(cfClone(ws.getCell(r, c).style));
+        info.edit[r] = { item: x, st: st, note0: String(ws.getCell(r, 12).value || '') };
+      });
+      info.html = cfSheetHtml(ws, info.lastRow, 12);
       info.buf = await wb.xlsx.writeBuffer();
       return info;
     }
@@ -2475,7 +2487,7 @@ function renderHtmlTable(matrix) {
       }
       return String(v);
     }
-    function cfSheetHtml(ws, lastRow, lastCol) {
+    function cfSheetHtml(ws, lastRow, lastCol, editRows) {
       var span = {}, skip = {};
       (ws.model.merges || []).forEach(function (m) {
         var a = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(m); if (!a) return;
@@ -2513,7 +2525,7 @@ function renderHtmlTable(matrix) {
           });
           var sp = span[r + ':' + c], attr = '';
           // chữ dài không xuống dòng: tràn sang các ô trống bên phải như Excel
-          if (!sp && !al.wrapText && typeof v === 'string' && v.length) {
+          if (!sp && !(editRows && editRows[r]) && !al.wrapText && typeof v === 'string' && v.length) {
             var k = 0;
             while (c + k + 1 <= lastCol && !skip[r + ':' + (c + k + 1)] && !span[r + ':' + (c + k + 1)]) {
               var nv = row.getCell(c + k + 1).value;
@@ -2526,6 +2538,7 @@ function renderHtmlTable(matrix) {
           }
           if (sp) { if (sp[0] > 1) attr += ' rowspan="' + sp[0] + '"'; if (sp[1] > 1) attr += ' colspan="' + sp[1] + '"'; }
           var txt = cfFmt(v, st.numFmt);
+          if (editRows && editRows[r] && c <= 12) attr += ' data-r="' + r + '" data-c="' + c + '" contenteditable="true"';
           h += '<td' + attr + ' style="' + css.join(';') + '">' + (txt === '' ? '&nbsp;' : String(txt).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>')) + '</td>';
         }
         h += '</tr>';
@@ -2641,8 +2654,9 @@ function renderHtmlTable(matrix) {
       var n = 'Confirm_' + (sos[0] || '') + (sos.length > 1 ? '_+' + (sos.length - 1) + 'SO' : '') + (reqs.length ? '_PO' + reqs[0] + (reqs.length > 1 ? '_+' + (reqs.length - 1) : '') : '');
       return n.replace(/[\\\/:*?"<>|\s]+/g, '_') + '.xlsx';
     }
-    function cfDownload() {
+    async function cfDownload() {
       if (!cfLast) return;
+      if (!cfLast.buf) cfLast.buf = await cfLast.wb.xlsx.writeBuffer();
       var blob = new Blob([cfLast.buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
       var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = cfFileName(cfLast);
       document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
@@ -2656,11 +2670,66 @@ function renderHtmlTable(matrix) {
         }).join('') + '</div>';
         info.notes.forEach(function (n) { h += '<div class="small text-primary mb-1"><i class="bi bi-info-circle"></i> ' + cfEsc(n) + '</div>'; });
       }
+      h += '<div class="small text-muted mb-2"><i class="bi bi-pencil-square"></i> Bấm vào ô bất kỳ của dòng hàng để sửa (Enter để lưu). Ghi chú gõ vào cột <b>Comment</b>: dòng có ghi chú mới tự tô chữ đỏ. Sửa Đơn giá / SL giao thì tự tính lại Thành tiền và Giá trị giao hàng.</div>';
       document.getElementById('cfResult').innerHTML = h;
-      document.getElementById('cfSheet').innerHTML = info.html;
+      cfShowSheet();
       document.getElementById('cfCopyMsg').textContent = '';
       document.getElementById('cfResultCard').style.display = 'block';
     }
+    /* ---------- sửa / ghi chú ngay trên bảng (theo anh John 07/12/2026) ---------- */
+    function cfShowSheet() {
+      var el = document.getElementById('cfSheet');
+      el.innerHTML = cfSheetHtml(cfLast.ws, cfLast.lastRow, 12, cfLast.edit);
+    }
+    function cfCellText(cell) { return cfFmt(cell.value, (cell.style || {}).numFmt); }
+    function cfParseNum(t) { var x = String(t).replace(/[\s,]/g, ''); return /^-?\d+(\.\d+)?$/.test(x) ? Number(x) : null; }
+    function cfEdited(td, next) {
+      if (!cfLast || !td || !td.hasAttribute('data-r')) return;
+      var r = +td.getAttribute('data-r'), c = +td.getAttribute('data-c'), ws = cfLast.ws, cell = ws.getCell(r, c);
+      var txt = td.innerText.replace(/\u00a0/g, ' ').replace(/\n+$/, '').trim();
+      if (txt === cfCellText(cell).trim()) return;
+      var old = cell.value, isNum = typeof old === 'number' || c === 4 || (c >= 7 && c <= 10);
+      var n = cfParseNum(txt);
+      cell.value = txt === '' ? null : (isNum && n !== null ? n : txt);
+      var E = cfLast.edit[r];
+      if (c === 7 || c === 8) {   // sửa đơn giá / SL giao → tính lại thành tiền và giá trị giao hàng
+        var g = Number(ws.getCell(r, 7).value) || 0, hq = Number(ws.getCell(r, 8).value) || 0;
+        ws.getCell(r, 10).value = g * hq;
+        var t2 = 0, x2 = 0;
+        Object.keys(cfLast.edit).forEach(function (k) { var j = Number(ws.getCell(+k, 10).value) || 0; t2 += j; x2 += j * (cfLast.edit[k].item.vat || 0); });
+        ws.getCell(4 + cfLast.shift, 8).value = t2 + x2; ws.getCell(5 + cfLast.shift, 8).value = x2;
+      }
+      if (c === 12) {   // ghi chú: khác Comment gốc và không trống → cả dòng chữ đỏ như quy tắc Comment2; xóa ghi chú → trả lại màu cũ
+        var note = String(cell.value || '').trim();
+        for (var cc = 1; cc <= 12; cc++) {
+          var ce = ws.getCell(r, cc), base = E.st[cc - 1];
+          if (note && note !== E.note0.trim()) {
+            var f = (base && base.font) || {}, st = cfClone(base);
+            st.font = cfFontNew(f, { bold: f.bold, italic: f.italic, color: CF_RED });
+            ce.style = st;
+          } else ce.style = cfClone(base);
+        }
+      }
+      cfLast.buf = null;
+      cfLast.html = cfSheetHtml(ws, cfLast.lastRow, 12);
+      var sc = document.getElementById('cfSheet'), left = sc.scrollLeft;
+      cfShowSheet(); sc.scrollLeft = left;
+      if (next && next.hasAttribute && next.hasAttribute('data-r')) {
+        var nt = sc.querySelector('td[data-r="' + next.getAttribute('data-r') + '"][data-c="' + next.getAttribute('data-c') + '"]');
+        if (nt) nt.focus();
+      }
+      document.getElementById('cfCopyMsg').className = 'small fw-bold text-primary mb-1';
+      document.getElementById('cfCopyMsg').textContent = '✏️ Đã cập nhật bảng. Copy và file Excel sẽ lấy theo nội dung đã sửa.';
+    }
+    (function () {
+      var sc = document.getElementById('cfSheet'); if (!sc) return;
+      sc.addEventListener('focusout', function (e) { if (e.target && e.target.hasAttribute && e.target.hasAttribute('contenteditable')) cfEdited(e.target, e.relatedTarget); });
+      sc.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && e.target.hasAttribute('contenteditable')) { e.preventDefault(); e.target.blur(); } });
+      sc.addEventListener('paste', function (e) {   // dán chữ thường, không dán định dạng
+        if (!e.target.hasAttribute || !e.target.hasAttribute('contenteditable')) return;
+        e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain'));
+      });
+    })();
     // Copy bảng giữ nguyên định dạng (màu, chữ đậm, khung) để dán vào Outlook/Gmail
     function cfCopy() {
       if (!cfLast) return;
