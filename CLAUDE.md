@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 07/12/2026 · Phiên bản hiện tại: **giao diện 07/12/2026-a · máy chủ 2026-12-06c**
+> Cập nhật: 07/12/2026 · Phiên bản hiện tại: **giao diện 07/12/2026-b · máy chủ 2026-12-06c**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -48,6 +48,7 @@ CLAUDE.md              ← tài liệu này
   - Nhận dạng PO: `P.O. Confirmation Report` → **Co.op** (JDA, ghép theo thứ tự dòng), `PURCHASE NOTE` + `Order No` → **GO!/Big C**, còn lại **WinMart** (ghép theo barcode, dòng chưa khớp ghép theo số lượng + giá gần nhất). Nhiều PO thì chia dòng theo Customer requisition.
   - Đánh dấu giống Python: hàng tặng (Unit price = 0), SL < ngưỡng (ô D2 mẫu, mặc định 50%), thiếu hàng, lý do hủy (dịch tiếng Việt), Comment2, **Sai giá**. File kết quả `.xlsx` (anh John bỏ macro): bảng đối chiếu giá trên cùng + sheet Confirm như FORM. Đã so từng ô với kết quả Python trên file thật anh gửi (PO GO!).
   - Mẫu FORM là `cs-confirm-form.xlsx` (làm từ file confirm mẫu anh gửi, đã xóa dữ liệu), tải từ GitHub Pages. Muốn đổi mẫu thì thay file này.
+  - Từ giao diện `07/12/2026-b` (theo anh John): **1 ô chọn file chung** (bấm hoặc kéo thả, `cfPicked`), app tự phân loại theo đuôi: `.xlsx/.xls/.xlsm` = order line, `.pdf` = PO; chọn thêm nhiều lần được, bấm ✕ bỏ từng file. Kết quả **hiện trên màn hình** đúng như sheet Confirm (bảng đối chiếu giá + bảng confirm, `cfSheetHtml` dựng từ chính file Excel, style nội tuyến), nút **Copy bảng (dán email)** chép HTML giữ màu/chữ đậm/khung (`cfCopy`, ClipboardItem, dự phòng bôi đen + execCommand), nút **Tải file Excel** riêng (không còn tự tải).
 
 **Thay đổi ngày 06/12/2026**
 
