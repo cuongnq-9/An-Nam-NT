@@ -605,26 +605,16 @@
       <!-- ===== TAB CON: KIỂM TRA & CONFIRM ĐH (theo confirm_don_hang.py của anh John, chạy trên trình duyệt) ===== -->
       <div id="subConfirm" style="display:none;">
         <div class="card shadow-sm border-0 mb-3 card-accent" style="--accent:#7c3aed;">
-          <div class="card-header section-head"><i class="bi bi-file-earmark-arrow-up-fill"></i> BƯỚC 1: CHỌN FILE ORDER LINE &amp; PO GỐC CỦA KHÁCH</div>
+          <div class="card-header section-head"><i class="bi bi-file-earmark-arrow-up-fill"></i> BƯỚC 1: THÊM FILE ORDER LINE &amp; PO GỐC CỦA KHÁCH</div>
           <div class="card-body bg-white">
-            <div class="row g-3">
-              <div class="col-lg-6">
-                <div class="group-box h-100">
-                  <div class="group-title"><i class="bi bi-file-earmark-excel"></i> File order line (D365)</div>
-                  <input class="form-control" type="file" id="cfDetail" accept=".xlsx,.xls,.xlsm" multiple onchange="cfFilesChanged()">
-                  <div class="small text-muted mt-1">Xuất từ D365 (Order lines), chọn được nhiều file, mỗi file 1 hoặc nhiều SO.</div>
-                  <div id="cfDetailList" class="small fw-bold mt-1"></div>
-                </div>
-              </div>
-              <div class="col-lg-6">
-                <div class="group-box h-100">
-                  <div class="group-title"><i class="bi bi-file-earmark-pdf"></i> PO gốc của khách (PDF, không bắt buộc)</div>
-                  <input class="form-control" type="file" id="cfPo" accept=".pdf" multiple onchange="cfFilesChanged()">
-                  <div class="small text-muted mt-1">Tự nhận dạng <b>WinMart</b>, <b>Co.op</b> (JDA), <b>GO! / Big C</b>. Nhiều PO thì ghép theo số PO (Customer requisition). Không chọn PO thì chỉ tạo file confirm, không đối chiếu giá.</div>
-                  <div id="cfPoList" class="small fw-bold mt-1"></div>
-                </div>
-              </div>
+            <div class="group-box" id="cfDrop" style="border-style:dashed;border-width:2px;text-align:center;cursor:pointer;" onclick="document.getElementById('cfFiles').click()">
+              <i class="bi bi-cloud-arrow-up-fill" style="font-size:32px;color:#7c3aed;"></i>
+              <div class="fw-bold">Bấm để chọn hoặc kéo thả file vào đây</div>
+              <div class="small text-muted">Chọn chung một lần: file <b>order line</b> D365 (.xlsx) và <b>PO gốc</b> của khách (.pdf), nhiều file cũng được. App tự phân loại.</div>
+              <div class="small text-muted">PO tự nhận dạng <b>WinMart</b>, <b>Co.op</b> (JDA), <b>GO! / Big C</b>. Không có PO thì chỉ tạo bảng confirm, không đối chiếu giá.</div>
+              <input type="file" id="cfFiles" accept=".xlsx,.xls,.xlsm,.pdf" multiple style="display:none" onchange="cfAddFiles(this.files); this.value='';">
             </div>
+            <div id="cfFileList" class="mt-2"></div>
             <div class="row g-3 mt-1">
               <div class="col-lg-6 offset-lg-6">
                 <button class="btn-fill-big" id="cfBtnRun" style="--g1:#7c3aed; --g2:#a855f7;" onclick="cfStart()"><i class="bi bi-clipboard2-check"></i> KIỂM TRA &amp; TẠO FILE CONFIRM</button>
@@ -636,10 +626,13 @@
 
         <div class="card shadow-sm border-0 mb-3 card-accent" id="cfResultCard" style="--accent:#f59e0b; display:none;">
           <div class="card-header section-head d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <span><i class="bi bi-eye-fill"></i> KẾT QUẢ KIỂM TRA</span>
-            <button class="btn btn-sm btn-success fw-bold" onclick="cfDownload()"><i class="bi bi-download"></i> TẢI FILE CONFIRM</button>
+            <span><i class="bi bi-eye-fill"></i> KẾT QUẢ ĐỐI CHIẾU &amp; CONFIRM</span>
+            <span class="d-flex flex-wrap gap-2">
+              <button class="btn btn-sm btn-primary fw-bold" onclick="cfCopy()"><i class="bi bi-clipboard-check"></i> COPY BẢNG (DÁN EMAIL)</button>
+              <button class="btn btn-sm btn-success fw-bold" onclick="cfDownload()"><i class="bi bi-file-earmark-excel"></i> TẢI FILE EXCEL</button>
+            </span>
           </div>
-          <div class="card-body bg-white" id="cfResult"></div>
+          <div class="card-body bg-white"><div id="cfResult"></div><div id="cfCopyMsg" class="small fw-bold text-success mb-1"></div><div id="cfSheet" style="overflow:auto;border:1px solid #e5e7eb;border-radius:8px;padding:8px;background:#fff;"></div></div>
         </div>
       </div>
 
@@ -2336,6 +2329,8 @@ function renderHtmlTable(matrix) {
       info.tong1 = tong1; info.tax1 = tax1; info.tong2 = tong2; info.tax2 = tax2;
 
       if (pos.length) cfPriceCheck(ws, pricechk, pos, info);
+      var shift = pos.length ? (info.bad.length || 1) + 2 : 0;
+      info.html = cfSheetHtml(ws, v - 1 + shift, 12);
       info.buf = await wb.xlsx.writeBuffer();
       return info;
     }
@@ -2454,6 +2449,90 @@ function renderHtmlTable(matrix) {
       }
     }
 
+    /* ---------- dựng bảng HTML (style nội tuyến) giống sheet Confirm, để xem trên màn hình và copy dán email ---------- */
+    var CF_THEME = ['FFFFFF', '000000', 'E7E6E6', '44546A', '4472C4', 'ED7D31', 'A5A5A5', 'FFC000', '5B9BD5', '70AD47'];
+    function cfColor(c) {
+      if (!c) return null;
+      var hex = null;
+      if (c.argb) hex = String(c.argb).slice(-6);
+      else if (c.theme !== undefined && CF_THEME[c.theme]) hex = CF_THEME[c.theme];
+      else if (c.indexed === 64) return null;
+      if (!hex) return null;
+      var t = Number(c.tint || 0);
+      if (t) {
+        var rgb = [0, 2, 4].map(function (i) { var v = parseInt(hex.substr(i, 2), 16); return Math.round(t < 0 ? v * (1 + t) : v + (255 - v) * t); });
+        hex = rgb.map(function (v) { return ('0' + Math.max(0, Math.min(255, v)).toString(16)).slice(-2); }).join('');
+      }
+      return '#' + hex.toUpperCase();
+    }
+    function cfFmt(v, numFmt) {
+      if (v === null || v === undefined) return '';
+      if (typeof v === 'object' && 'result' in v) v = v.result;
+      if (typeof v === 'object' && v.richText) return v.richText.map(function (r) { return r.text; }).join('');
+      if (typeof v === 'number' && numFmt && /#,##0/.test(numFmt)) {
+        var s = Math.abs(Math.round(v)).toLocaleString('en-US');
+        return v < 0 ? (/\(/.test(numFmt) ? '(' + s + ')' : '-' + s) : (v === 0 && /"-"/.test(numFmt) ? '-' : s);
+      }
+      return String(v);
+    }
+    function cfSheetHtml(ws, lastRow, lastCol) {
+      var span = {}, skip = {};
+      (ws.model.merges || []).forEach(function (m) {
+        var a = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(m); if (!a) return;
+        var c1 = ws.getColumn(a[1]).number, r1 = +a[2], c2 = ws.getColumn(a[3]).number, r2 = +a[4];
+        span[r1 + ':' + c1] = [r2 - r1 + 1, c2 - c1 + 1];
+        for (var r = r1; r <= r2; r++) for (var c = c1; c <= c2; c++) if (r !== r1 || c !== c1) skip[r + ':' + c] = 1;
+      });
+      var cols = '', tw = 0;
+      for (var c = 1; c <= lastCol; c++) { var w = Math.round((ws.getColumn(c).width || 8.43) * 7 + 5); tw += w; cols += '<col style="width:' + w + 'px">'; }
+      var h = '<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;table-layout:fixed;width:' + tw + 'px;font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#000;">' + cols;
+      for (var r = 1; r <= lastRow; r++) {
+        var row = ws.getRow(r);
+        if (row.hidden) continue;
+        var ht = row.height ? Math.round(row.height * 4 / 3) : 20;
+        h += '<tr style="height:' + ht + 'px">';
+        for (c = 1; c <= lastCol; c++) {
+          if (skip[r + ':' + c]) continue;
+          var cell = row.getCell(c), st = cell.style || {}, css = ['padding:2px 4px', 'overflow:hidden'];
+          var f = st.font || {}, fl = st.fill, al = st.alignment || {}, b = st.border || {};
+          if (fl && fl.type === 'pattern' && fl.pattern === 'solid') { var bg = cfColor(fl.fgColor); if (bg) css.push('background:' + bg); }
+          var fc = cfColor(f.color); if (fc) css.push('color:' + fc);
+          if (f.bold) css.push('font-weight:bold');
+          if (f.italic) css.push('font-style:italic');
+          if (f.size) css.push('font-size:' + f.size + 'pt');
+          if (f.name) css.push("font-family:'" + f.name + "',Calibri,Arial,sans-serif");
+          var v = cell.value, isNum = typeof (v && typeof v === 'object' && 'result' in v ? v.result : v) === 'number';
+          var ha = al.horizontal || (isNum ? 'right' : 'left'); if (ha === 'centerContinuous' || ha === 'distributed') ha = 'center';
+          css.push('text-align:' + (ha === 'general' ? (isNum ? 'right' : 'left') : ha));
+          css.push('vertical-align:' + (al.vertical === 'top' ? 'top' : al.vertical === 'middle' || al.vertical === 'center' ? 'middle' : 'bottom'));
+          css.push(al.wrapText ? 'white-space:pre-wrap;word-wrap:break-word' : 'white-space:nowrap');
+          ['top', 'right', 'bottom', 'left'].forEach(function (k) {
+            var s = b[k]; if (!s || !s.style) return;
+            var bw = /medium|thick|double/.test(s.style) ? '2px' : '1px';
+            css.push('border-' + k + ':' + bw + ' solid ' + (cfColor(s.color) || '#000'));
+          });
+          var sp = span[r + ':' + c], attr = '';
+          // chữ dài không xuống dòng: tràn sang các ô trống bên phải như Excel
+          if (!sp && !al.wrapText && typeof v === 'string' && v.length) {
+            var k = 0;
+            while (c + k + 1 <= lastCol && !skip[r + ':' + (c + k + 1)] && !span[r + ':' + (c + k + 1)]) {
+              var nv = row.getCell(c + k + 1).value;
+              if (nv !== null && nv !== undefined && nv !== '') break;
+              k++;
+            }
+            var need = Math.ceil(v.length * 7.5), have = 0;
+            for (var q = 0; q <= k; q++) { have += Math.round((ws.getColumn(c + q).width || 8.43) * 7 + 5); if (have >= need) { k = q; break; } }
+            if (k > 0) { sp = [1, k + 1]; for (q = 1; q <= k; q++) skip[r + ':' + (c + q)] = 1; }
+          }
+          if (sp) { if (sp[0] > 1) attr += ' rowspan="' + sp[0] + '"'; if (sp[1] > 1) attr += ' colspan="' + sp[1] + '"'; }
+          var txt = cfFmt(v, st.numFmt);
+          h += '<td' + attr + ' style="' + css.join(';') + '">' + (txt === '' ? '&nbsp;' : String(txt).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>')) + '</td>';
+        }
+        h += '</tr>';
+      }
+      return h + '</table>';
+    }
+
     /* ---------- màn hình Kiểm tra & Confirm ĐH ---------- */
     var CF_FORM_URL = 'https://cuongnq-9.github.io/An-Nam-NT/cs-confirm-form.xlsx';   // mẫu sheet Confirm (làm từ file confirm mẫu của anh John)
     var CF_LIBS = {
@@ -2489,12 +2568,33 @@ function renderHtmlTable(matrix) {
       }).then(function (b) { cfFormBuf = b; return b; });
     }
     function cfOnOpen() { cfLoadLibs().catch(function () {}); cfLoadForm().catch(function () {}); }
-    function cfFilesChanged() {
-      var d = document.getElementById('cfDetail').files, p = document.getElementById('cfPo').files;
-      var names = function (fl, ic) { return Array.prototype.map.call(fl, function (f) { return '<div class="text-truncate"><i class="bi ' + ic + '"></i> ' + cfEsc(f.name) + '</div>'; }).join(''); };
-      document.getElementById('cfDetailList').innerHTML = names(d, 'bi-file-earmark-excel text-success');
-      document.getElementById('cfPoList').innerHTML = names(p, 'bi-file-earmark-pdf text-danger');
+    var cfPicked = [];
+    function cfKind(f) { return /\.pdf$/i.test(f.name) ? 'po' : /\.(xlsx|xls|xlsm)$/i.test(f.name) ? 'ol' : ''; }
+    function cfAddFiles(list) {
+      var bad = [];
+      Array.prototype.forEach.call(list || [], function (f) {
+        if (!cfKind(f)) { bad.push(f.name); return; }
+        if (!cfPicked.some(function (x) { return x.name === f.name && x.size === f.size; })) cfPicked.push(f);
+      });
+      cfFilesChanged();
+      if (bad.length) cfMsg('⚠️ Bỏ qua file không phải Excel/PDF: ' + cfEsc(bad.join(', ')), false);
     }
+    function cfRemove(i) { cfPicked.splice(i, 1); cfFilesChanged(); }
+    function cfFilesChanged() {
+      var el = document.getElementById('cfFileList');
+      if (!cfPicked.length) { el.innerHTML = ''; return; }
+      el.innerHTML = cfPicked.map(function (f, i) {
+        var po = cfKind(f) === 'po';
+        return '<span class="badge rounded-pill me-1 mb-1 p-2" style="background:' + (po ? '#fee2e2;color:#b91c1c' : '#dcfce7;color:#166534') + ';font-size:12px;"><i class="bi ' + (po ? 'bi-file-earmark-pdf' : 'bi-file-earmark-excel') + '"></i> ' + (po ? 'PO' : 'Order line') + ': ' + cfEsc(f.name) +
+          ' <i class="bi bi-x-circle-fill ms-1" style="cursor:pointer" title="Bỏ file này" onclick="cfRemove(' + i + ')"></i></span>';
+      }).join('') + '<button class="btn btn-sm btn-link text-danger p-0 ms-1" onclick="cfPicked=[];cfFilesChanged();">Bỏ hết</button>';
+    }
+    (function () {
+      var dz = document.getElementById('cfDrop'); if (!dz) return;
+      ['dragenter', 'dragover'].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); dz.style.background = '#f3e8ff'; }); });
+      ['dragleave', 'drop'].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); dz.style.background = ''; }); });
+      dz.addEventListener('drop', function (e) { cfAddFiles(e.dataTransfer.files); });
+    })();
     function cfReadBuf(f) { return new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.onerror = function () { rej(new Error('Không đọc được file ' + f.name)); }; fr.readAsArrayBuffer(f); }); }
     function cfReadDetail(f) {
       return cfReadBuf(f).then(function (buf) {
@@ -2505,9 +2605,9 @@ function renderHtmlTable(matrix) {
       });
     }
     async function cfStart() {
-      var dF = Array.prototype.slice.call(document.getElementById('cfDetail').files);
-      var pF = Array.prototype.slice.call(document.getElementById('cfPo').files);
-      if (!dF.length) { cfMsg('⚠️ Vui lòng chọn ít nhất 1 file order line.', false); return; }
+      var dF = cfPicked.filter(function (f) { return cfKind(f) === 'ol'; });
+      var pF = cfPicked.filter(function (f) { return cfKind(f) === 'po'; });
+      if (!dF.length) { cfMsg('⚠️ Vui lòng thêm ít nhất 1 file order line (.xlsx).', false); return; }
       var btn = document.getElementById('cfBtnRun'); btn.disabled = true;
       document.getElementById('cfResultCard').style.display = 'none';
       try {
@@ -2528,8 +2628,8 @@ function renderHtmlTable(matrix) {
         var info = await cfRun(cfFormBuf.slice(0), details, pos);
         cfLast = info;
         cfRender(info);
-        cfMsg('✅ Đã kiểm tra xong ' + info.lines + ' dòng' + (pos.length ? ', đối chiếu ' + pos.length + ' PO' : '') + '. Bấm "Tải file confirm".', true);
-        cfDownload();
+        cfMsg('✅ Đã kiểm tra xong ' + info.lines + ' dòng' + (pos.length ? ', đối chiếu ' + pos.length + ' PO' : '') + '. Kết quả ở bên dưới: bấm "Copy bảng" để dán vào email, hoặc "Tải file Excel".', true);
+        setTimeout(function () { document.getElementById('cfResultCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
       } catch (e) {
         console.error(e);
         cfMsg('❌ ' + cfEsc(e.message || e), false);
@@ -2549,30 +2649,36 @@ function renderHtmlTable(matrix) {
     }
     function cfRender(info) {
       var h = '';
-      h += '<div class="row g-2 mb-3">' +
-        '<div class="col-md-4"><div class="group-box"><div class="small text-muted fw-bold">Đơn hàng</div><div class="fw-bold">' + info.orders.map(cfEsc).join('<br>') + '</div></div></div>' +
-        '<div class="col-md-4"><div class="group-box"><div class="small text-muted fw-bold">Tổng giá trị đơn hàng (gồm VAT)</div><div class="fw-bold fs-5 text-danger">' + cfMoney(info.tong1 + info.tax1) + '</div><div class="small text-muted">VAT ' + cfMoney(info.tax1) + '</div></div></div>' +
-        '<div class="col-md-4"><div class="group-box"><div class="small text-muted fw-bold">Giá trị giao hàng (gồm VAT)</div><div class="fw-bold fs-5 text-danger">' + cfMoney(info.tong2 + info.tax2) + '</div><div class="small text-muted">VAT ' + cfMoney(info.tax2) + '</div></div></div>' +
-        '</div>';
       if (info.pos.length) {
-        h += '<div class="group-title"><i class="bi bi-receipt"></i> PO đã nhận dạng</div><div class="table-responsive mb-3"><table class="table table-sm table-bordered mb-0" style="font-size:13px;"><thead class="table-light"><tr><th>File</th><th>Khách</th><th>Số PO</th><th class="text-end">Dòng PO</th><th class="text-end">Dòng hệ thống</th></tr></thead><tbody>' +
-          info.pos.map(function (p) { return '<tr><td>' + cfEsc(p.file) + '</td><td class="fw-bold">' + cfEsc(p.kind) + '</td><td>' + (p.no ? cfEsc(p.no) : '<span class="text-danger">không đọc được</span>') + '</td><td class="text-end' + (p.lines ? '' : ' text-danger fw-bold') + '">' + p.lines + '</td><td class="text-end">' + p.sys + '</td></tr>'; }).join('') +
-          '</tbody></table></div>';
+        h += '<div class="small mb-2">' + info.pos.map(function (p) {
+          return '<span class="badge bg-light text-dark border me-1 mb-1 p-2" style="font-size:12px;"><b>' + cfEsc(p.kind) + '</b> · PO ' + (p.no ? cfEsc(p.no) : '<span class="text-danger">không đọc được số</span>') +
+            ' · ' + (p.lines ? p.lines + ' dòng PO' : '<span class="text-danger">0 dòng PO</span>') + ' / ' + p.sys + ' dòng hệ thống <span class="text-muted">(' + cfEsc(p.file) + ')</span></span>';
+        }).join('') + '</div>';
         info.notes.forEach(function (n) { h += '<div class="small text-primary mb-1"><i class="bi bi-info-circle"></i> ' + cfEsc(n) + '</div>'; });
-        h += '<div class="group-title mt-2"><i class="bi bi-cash-coin"></i> Đối chiếu giá hệ thống vs PO ' + cfEsc(info.poNo) + '</div>';
-        if (!info.bad.length) h += '<div class="alert alert-success py-2 fw-bold">Không có mã sai giá – đơn hệ thống khớp 100% giá PO</div>';
-        else h += '<div class="table-responsive mb-3"><table class="table table-sm table-bordered mb-0" style="font-size:13px;"><thead><tr style="background:#4472C4;color:#fff;"><th>Bar code</th><th>Item number</th><th>Product name</th><th class="text-end">Unit Price</th><th>CTKM</th><th class="text-end">Giá hệ thống (sau KM)</th><th class="text-end">Giá PO</th></tr></thead><tbody>' +
-          info.bad.map(function (b) { return '<tr><td>' + cfEsc(b[0]) + '</td><td>' + cfEsc(b[1]) + '</td><td>' + cfEsc(b[2]) + '</td><td class="text-end">' + cfMoney(b[3]) + '</td><td>' + cfEsc(b[4]) + '</td><td class="text-end">' + cfMoney(b[5]) + '</td><td class="text-end fw-bold">' + (b[6] === null ? '<span class="text-danger">không có trên PO</span>' : cfMoney(b[6])) + '</td></tr>'; }).join('') +
-          '</tbody></table></div>';
       }
-      var flag = info.items.filter(function (x) { return x.L || x.k; });
-      h += '<div class="group-title mt-2"><i class="bi bi-flag-fill"></i> Dòng cần lưu ý (' + flag.length + '/' + info.items.length + ')</div>';
-      if (!flag.length) h += '<div class="small text-success fw-bold">Không có dòng nào thiếu hàng, SL thấp, hàng tặng hay sai giá.</div>';
-      else h += '<div class="table-responsive"><table class="table table-sm table-bordered mb-0" style="font-size:13px;"><thead class="table-light"><tr><th>SO</th><th>Bar code</th><th>Item</th><th>Product name</th><th>Batch</th><th class="text-end">Shelf-life</th><th class="text-end">SL đặt</th><th class="text-end">SL giao</th><th class="text-end">Tồn</th><th>CTKM</th><th>Comment</th></tr></thead><tbody>' +
-        flag.map(function (x) { return '<tr><td class="small">' + cfEsc(x.so) + '</td><td>' + cfEsc(x.bc) + '</td><td>' + cfEsc(x.it) + '</td><td>' + cfEsc(x.nm) + '</td><td>' + cfEsc(x.batch) + '</td><td class="text-end">' + cfEsc(x.se) + '</td><td class="text-end">' + cfEsc(x.qtyTxt) + '</td><td class="text-end">' + cfEsc(x.hq) + '</td><td class="text-end">' + cfEsc(x.av) + '</td><td>' + cfEsc(x.k) + '</td><td class="text-danger fw-bold">' + cfEsc(x.L) + '</td></tr>'; }).join('') +
-        '</tbody></table></div>';
       document.getElementById('cfResult').innerHTML = h;
+      document.getElementById('cfSheet').innerHTML = info.html;
+      document.getElementById('cfCopyMsg').textContent = '';
       document.getElementById('cfResultCard').style.display = 'block';
+    }
+    // Copy bảng giữ nguyên định dạng (màu, chữ đậm, khung) để dán vào Outlook/Gmail
+    function cfCopy() {
+      if (!cfLast) return;
+      var el = document.getElementById('cfSheet'), msg = document.getElementById('cfCopyMsg');
+      var html = '<html><body>' + cfLast.html + '</body></html>';
+      var text = Array.prototype.map.call(el.querySelectorAll('tr'), function (tr) { return Array.prototype.map.call(tr.cells, function (td) { return td.innerText.replace(/\s+/g, ' ').trim(); }).join('\t'); }).join('\n');
+      var ok = function () { msg.className = 'small fw-bold text-success mb-1'; msg.innerHTML = '✅ Đã copy bảng. Mở email và bấm Ctrl+V để dán.'; };
+      var fallback = function () {
+        try {
+          var sel = window.getSelection(), rg = document.createRange();
+          rg.selectNodeContents(el); sel.removeAllRanges(); sel.addRange(rg);
+          var done = document.execCommand('copy'); sel.removeAllRanges();
+          if (done) ok(); else throw new Error();
+        } catch (e) { msg.className = 'small fw-bold text-danger mb-1'; msg.textContent = 'Không copy được tự động. Hãy bôi đen bảng bên dưới rồi bấm Ctrl+C.'; }
+      };
+      if (navigator.clipboard && window.ClipboardItem) {
+        navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]).then(ok, fallback);
+      } else fallback();
     }
 
     // ---------- đọc file ----------
