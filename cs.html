@@ -148,7 +148,7 @@
     #appTitle { display:inline-flex; align-items:center; gap:8px; color:#312e81; }
 
     /* Tab con (segmented) */
-    .seg-nav { display:inline-flex; gap:4px; padding:5px; background:#e5e7eb; border-radius:14px; margin-bottom:16px; }
+    .seg-nav { display:inline-flex; flex-wrap:wrap; gap:4px; padding:5px; background:#e5e7eb; border-radius:14px; margin-bottom:16px; }
     .seg-nav button { border:0; background:transparent; padding:9px 20px; border-radius:10px; font-weight:700; color:#4b5563; display:inline-flex; align-items:center; gap:8px; transition:all .15s; }
     .seg-nav button:hover { color:#111827; }
     .seg-nav button.active { background:#fff; color:#4f46e5; box-shadow:0 2px 8px rgba(17,24,39,.15); }
@@ -365,6 +365,7 @@
       <div class="tab-pane fade" id="createOrderContent">
         <div class="seg-nav">
           <button id="subBtnProcess" class="active" onclick="showSub('process')"><i class="bi bi-lightning-charge-fill"></i> Xử lý đơn hàng</button>
+          <button id="subBtnConfirm" onclick="showSub('confirm')"><i class="bi bi-clipboard2-pulse-fill"></i> Kiểm tra &amp; Confirm ĐH</button>
           <button id="subBtnPick" onclick="showSub('pick')"><i class="bi bi-clipboard2-check-fill"></i> In manual picking list</button>
         </div>
         <div id="subProcess">
@@ -599,6 +600,47 @@
         </div>
         </div></div>
 
+      </div>
+
+      <!-- ===== TAB CON: KIỂM TRA & CONFIRM ĐH (theo confirm_don_hang.py của anh John, chạy trên trình duyệt) ===== -->
+      <div id="subConfirm" style="display:none;">
+        <div class="card shadow-sm border-0 mb-3 card-accent" style="--accent:#7c3aed;">
+          <div class="card-header section-head"><i class="bi bi-file-earmark-arrow-up-fill"></i> BƯỚC 1: CHỌN FILE ORDER LINE &amp; PO GỐC CỦA KHÁCH</div>
+          <div class="card-body bg-white">
+            <div class="row g-3">
+              <div class="col-lg-6">
+                <div class="group-box h-100">
+                  <div class="group-title"><i class="bi bi-file-earmark-excel"></i> File order line (D365)</div>
+                  <input class="form-control" type="file" id="cfDetail" accept=".xlsx,.xls,.xlsm" multiple onchange="cfFilesChanged()">
+                  <div class="small text-muted mt-1">Xuất từ D365 (Order lines), chọn được nhiều file, mỗi file 1 hoặc nhiều SO.</div>
+                  <div id="cfDetailList" class="small fw-bold mt-1"></div>
+                </div>
+              </div>
+              <div class="col-lg-6">
+                <div class="group-box h-100">
+                  <div class="group-title"><i class="bi bi-file-earmark-pdf"></i> PO gốc của khách (PDF, không bắt buộc)</div>
+                  <input class="form-control" type="file" id="cfPo" accept=".pdf" multiple onchange="cfFilesChanged()">
+                  <div class="small text-muted mt-1">Tự nhận dạng <b>WinMart</b>, <b>Co.op</b> (JDA), <b>GO! / Big C</b>. Nhiều PO thì ghép theo số PO (Customer requisition). Không chọn PO thì chỉ tạo file confirm, không đối chiếu giá.</div>
+                  <div id="cfPoList" class="small fw-bold mt-1"></div>
+                </div>
+              </div>
+            </div>
+            <div class="row g-3 mt-1">
+              <div class="col-lg-6 offset-lg-6">
+                <button class="btn-fill-big" id="cfBtnRun" style="--g1:#7c3aed; --g2:#a855f7;" onclick="cfStart()"><i class="bi bi-clipboard2-check"></i> KIỂM TRA &amp; TẠO FILE CONFIRM</button>
+                <div id="cfStatus" class="small fw-bold mt-2"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card shadow-sm border-0 mb-3 card-accent" id="cfResultCard" style="--accent:#f59e0b; display:none;">
+          <div class="card-header section-head d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span><i class="bi bi-eye-fill"></i> KẾT QUẢ KIỂM TRA</span>
+            <button class="btn btn-sm btn-success fw-bold" onclick="cfDownload()"><i class="bi bi-download"></i> TẢI FILE CONFIRM</button>
+          </div>
+          <div class="card-body bg-white" id="cfResult"></div>
+        </div>
       </div>
 
       <!-- ===== TAB CON: IN MANUAL PICKING LIST ===== -->
@@ -2068,6 +2110,9 @@ function renderHtmlTable(matrix) {
     function showSub(which) {
       plId('subProcess').style.display = which === 'process' ? 'block' : 'none';
       plId('subPick').style.display = which === 'pick' ? 'block' : 'none';
+      plId('subConfirm').style.display = which === 'confirm' ? 'block' : 'none';
+      plId('subBtnConfirm').classList.toggle('active', which === 'confirm');
+      if (which === 'confirm') cfOnOpen();
       plId('subBtnProcess').classList.toggle('active', which === 'process');
       plId('subBtnPick').classList.toggle('active', which === 'pick');
       if (which === 'pick') plOnOpen();
@@ -2078,6 +2123,456 @@ function renderHtmlTable(matrix) {
       if (plInited) return;
       plInited = true;
       plLocInfo();
+    }
+
+    /* ===== KIỂM TRA & CONFIRM ĐH: logic chuyển từ confirm_don_hang.py (anh John) – chạy hoàn toàn trên trình duyệt ===== */
+    var CF_VAT = { VATIT8: 0.08, VATIT10: 0.10, VATITKKT: 0 };
+    var CF_GIFT = 'Hàng tặng', CF_SHORT = 'Thiếu hàng';
+    var CF_REASON = { 'Out of stock': 'Hết hàng', 'Mistake from admin/ CS team': 'CS/Admin thao tác nhầm', 'Mistake from customer': 'Khách hàng nhầm/thay đổi', 'Damage product': 'Hàng hỏng', 'Priority - keep for Key account': 'Hàng cần keep theo YC', 'Mistake & revise by Sales team': 'Điều chỉnh theo yêu cầu Sale', 'Wrong price on PO of customer': 'Khách hàng sai giá', 'Wrong price on AX system': 'Chưa cài giá hệ thống', 'Not enough long shelf-life': 'SL thấp' };
+    var CF_COLS = ['Sales order', 'Customer requisition', 'Bar code', 'Item number', 'Product name', 'Batch number', 'Shelf-life %', 'Quantity', 'Unit', 'Unit price', 'Discount', 'Discount percent', 'Deliver remainder', 'Available physical', 'Reason Cancel/Return', 'Item sales tax group', 'Net amount'];
+
+    // Giống Python: str(), f"{x:g}", truthy
+    function cfStr(v) { return v === null || v === undefined ? 'None' : String(v); }
+    function cfTruthy(v) { return !(v === null || v === undefined || v === '' || v === 0 || v === false); }
+    function cfG(x) {
+      x = Number(x);
+      if (!isFinite(x)) return String(x);
+      if (x === 0) return '0';
+      var e = Math.floor(Math.log10(Math.abs(Number(x.toPrecision(6)))));
+      if (e < -4 || e >= 6) {
+        var s = x.toExponential(5).replace(/\.?0+e/, 'e');
+        return s.replace(/e([+-])(\d)$/, 'e$10$2');
+      }
+      var t = x.toPrecision(6);
+      if (t.indexOf('.') >= 0) t = t.replace(/0+$/, '').replace(/\.$/, '');
+      return t;
+    }
+    function cfReqn(x) { return String(x === null || x === undefined ? '' : x).trim().replace(/\.+$/, ''); }
+    function cfNorm(b) { return String(b).replace(/^0+/, ''); }
+
+    /* Đọc 1 file order line (matrix từ SheetJS, dòng đầu = tiêu đề) → mảng dòng {tên cột: giá trị} */
+    function cfRowsFromMatrix(m, fname) {
+      if (!m || !m.length) throw new Error('File ' + fname + ' không có dữ liệu.');
+      var H = m[0].map(function (h) { return h === null || h === undefined ? '' : String(h); });
+      var miss = CF_COLS.filter(function (c) { return H.indexOf(c) < 0 && H.map(function (h) { return h.trim(); }).indexOf(c) < 0; });
+      if (miss.length) throw new Error('File ' + fname + ' thiếu cột: ' + miss.join(', '));
+      var idx = {};
+      H.forEach(function (h, i) { if (idx[h] === undefined) idx[h] = i; var t = h.trim(); if (idx[t] === undefined) idx[t] = i; });
+      var out = [];
+      for (var i = 1; i < m.length; i++) {
+        var r = m[i] || [];
+        var any = r.some(function (v) { return v !== null && v !== undefined && v !== ''; });
+        if (!any) continue;
+        var o = { __has2: idx['Comment2'] !== undefined };
+        Object.keys(idx).forEach(function (k) { var v = r[idx[k]]; o[k] = (v === '' || v === undefined) ? null : v; });
+        out.push(o);
+      }
+      return out;
+    }
+
+    /* ---------- đọc PDF: dựng lại dòng chữ giống pdfplumber.extract_text() ---------- */
+    async function cfPdfText(buf) {
+      var doc = await pdfjsLib.getDocument({ data: buf }).promise;
+      var txt = '';
+      for (var p = 1; p <= doc.numPages; p++) {
+        var page = await doc.getPage(p);
+        var tc = await page.getTextContent();
+        var items = tc.items.filter(function (it) { return it.str !== undefined && it.str !== ''; }).map(function (it) {
+          return { s: it.str, x: it.transform[4], y: it.transform[5], w: it.width, h: Math.abs(it.transform[3]) || it.height || 0 };
+        });
+        items.sort(function (a, b) { return (b.y - a.y) || (a.x - b.x); });
+        var lines = [];
+        items.forEach(function (it) {
+          var L = lines.length ? lines[lines.length - 1] : null;
+          if (L && Math.abs(L.y - it.y) <= 3) L.items.push(it); else lines.push({ y: it.y, items: [it] });
+        });
+        var out = [];
+        lines.forEach(function (L) {
+          L.items.sort(function (a, b) { return a.x - b.x; });
+          var s = '', end = null;
+          L.items.forEach(function (it) {
+            if (end !== null && it.x - end > 3 && !/\s$/.test(s) && !/^\s/.test(it.s)) s += ' ';
+            s += it.s; end = it.x + it.w;
+          });
+          s = s.replace(/\s+/g, ' ').trim();
+          if (s) out.push(s);
+        });
+        txt += out.join('\n') + '\n';
+      }
+      return txt;
+    }
+
+    /* Nhận dạng PO theo khách: trả {kind, no, lines:[{bc, nm, q, price}]} – price = đơn giá trước VAT / 1 đơn vị lẻ */
+    function cfParsePo(txt) {
+      var lines = [], no = '', kind, m, re, mm;
+      if (txt.indexOf('P.O. Confirmation Report') >= 0) {           // Co.op (JDA) – không có barcode
+        kind = 'Co.op';
+        mm = /P\/O Number-\s*([\d-]+)/.exec(txt); no = mm ? mm[1] : '';
+        re = /^\s*(\d{7}-\d)\s+(.*?)\s+(?:\d{10,}\s+)?EA\s+[A-Z]\d+\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d,.]+)\s+([\d,.]+)\s*$/gm;
+        while ((m = re.exec(txt))) {
+          var q = parseFloat(m[7]), ext = parseFloat(m[10].replace(/,/g, ''));
+          lines.push({ bc: null, sku: m[1], nm: m[2].trim(), q: q, price: q ? Math.round(ext / q * 100) / 100 : 0 });
+        }
+      } else if (txt.indexOf('PURCHASE NOTE') >= 0 && txt.indexOf('Order No') >= 0) {   // GO! / Big C (Central Retail)
+        kind = 'GO!/Big C';
+        mm = /Order No.*\n\s*(\d{10,})/.exec(txt); no = mm ? mm[1] : '';
+        re = /^(\d{6,14})\s+(.*?)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+(\S+)\s+([\d.]+)\s*$/gm;
+        while ((m = re.exec(txt))) {
+          var skuOu = parseInt(m[4], 10), ou = parseInt(m[5], 10), free = parseInt(m[6], 10);
+          var nm = m[2].trim().replace(/\s+Pack$/, '').replace(/^TH\d+\s+/, '');
+          lines.push({ bc: m[1], nm: nm, q: skuOu * ou, free: free * skuOu, price: parseFloat(m[7].replace(/\./g, '')) });
+        }
+      } else {                                                       // WinMart
+        kind = 'WinMart';
+        mm = /PO No\.\)\s*(\d+)/.exec(txt); no = mm ? mm[1] : '';
+        re = /^\d+ (\d+) (\d+) ([\d,.]+) (\S+) ([\d,]+) ([\d,]+)\n(.*)$/gm;
+        while ((m = re.exec(txt))) {
+          lines.push({ bc: m[2], nm: m[7].trim(), q: parseFloat(m[3].replace(/,/g, '')), price: parseFloat(m[5].replace(/,/g, '')) });
+        }
+      }
+      return { kind: kind, no: no, lines: lines };
+    }
+
+    /* ---------- ghi file Excel (ExcelJS) ---------- */
+    function cfClone(o) { return o === undefined ? {} : JSON.parse(JSON.stringify(o)); }
+    function cfSet(cell, prop, val) { var st = cfClone(cell.style); st[prop] = val; cell.style = st; }
+    function cfFill(hex) { return { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + hex } }; }
+    function cfFont(cell) { return (cell.style && cell.style.font) || {}; }
+    function cfFontNew(base, extra) {   // giống Font(name=..., size=..., ...) của openpyxl: chỉ giữ tên + cỡ
+      var f = {};
+      if (base.name !== undefined) f.name = base.name;
+      if (base.size !== undefined) f.size = base.size;
+      Object.keys(extra).forEach(function (k) { if (extra[k] !== undefined && extra[k] !== null) f[k] = extra[k]; });
+      return f;
+    }
+    var CF_RED = { argb: 'FFFF0000' };
+    function cfCellVal(c) { var v = c.value; if (v && typeof v === 'object' && 'result' in v) return v.result; return v; }
+
+    /**
+     * Chạy confirm. tplBuf = file FORM (ArrayBuffer), details = [[dòng]...], pos = [{name, txt}]
+     * Trả về { buf, info } với info dùng hiển thị trên màn hình.
+     */
+    async function cfRun(tplBuf, details, pos) {
+      var wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(tplBuf);
+      var ws = wb.getWorksheet('Confirm');
+      if (!ws) throw new Error('File mẫu không có sheet "Confirm".');
+      var rows = [];
+      details.forEach(function (d) { rows = rows.concat(d); });
+      var info = { notes: [], pos: [], bad: [], orders: [] };
+
+      var tpl = [];
+      for (var c = 1; c <= 13; c++) tpl.push(cfClone(ws.getCell(8, c).style));
+      for (var r = 7; r <= 1000; r++) {
+        for (c = 1; c <= 13; c++) {
+          var cell = ws.getCell(r, c); cell.value = null;
+          if (r > 7) cell.style = cfClone(tpl[c - 1]);
+        }
+      }
+      var THRESH = cfCellVal(ws.getCell('D2')) || 50;
+      info.thresh = THRESH;
+      var pricechk = [];
+      var v = 7, prev, tong1 = 0, tax1 = 0, tong2 = 0, tax2 = 0;
+      rows.forEach(function (R) {
+        var col = function (n) { return R[n] === undefined ? null : R[n]; };
+        var so = col('Sales order');
+        if (so !== prev) {
+          var a = ws.getCell(v, 1);
+          a.value = cfTruthy(col('Customer requisition')) ? cfStr(so) + ' / PO ' + cfStr(col('Customer requisition')) : cfStr(so);
+          cfSet(a, 'fill', cfFill('00FFFF')); cfSet(a, 'font', cfFontNew(cfFont(a), { bold: true, color: CF_RED }));
+          info.orders.push(a.value);
+          v++; prev = so;
+        }
+        var bc = col('Bar code'); ws.getCell(v, 1).value = bc === null ? '' : String(bc);
+        ws.getCell(v, 2).value = col('Item number');
+        var pn = cfStr(col('Product name')); ws.getCell(v, 3).value = pn.split(' /')[0];
+        var bn = col('Batch number');
+        ws.getCell(v, 4).value = /^\d+$/.test(cfStr(bn)) ? parseInt(cfStr(bn), 10) : bn;
+        ws.getCell(v, 5).value = col('Shelf-life %');
+        var q = col('Quantity'); ws.getCell(v, 6).value = cfG(q) + ' ' + cfStr(col('Unit'));
+        var g = Number(col('Unit price')) || 0, k = '', L = '';
+        if (cfTruthy(col('Discount'))) { k += 'Discount ' + cfG(col('Discount')) + ','; g -= Number(col('Discount')); }
+        if (cfTruthy(col('Discount percent'))) { k += 'Discount ' + cfG(col('Discount percent')) + '%,'; g = g - g * Number(col('Discount percent')) / 100; }
+        var hq = Number(col('Deliver remainder')) || 0, av = Number(col('Available physical')) || 0, j = g * hq;
+        ws.getCell(v, 7).value = g; ws.getCell(v, 8).value = col('Deliver remainder'); ws.getCell(v, 9).value = col('Available physical'); ws.getCell(v, 10).value = j;
+        var rng = []; for (c = 2; c <= 12; c++) rng.push(ws.getCell(v, c));
+        if ((Number(col('Unit price')) || 0) === 0) {   // hàng tặng: Unit price = 0 (kể cả dòng cancel)
+          k = CF_GIFT + ', ';
+          rng.forEach(function (x) { cfSet(x, 'font', cfFontNew(cfFont(x), { italic: true })); });
+        }
+        if (k) cfSet(ws.getCell(v, 11), 'fill', cfFill('CCFFFF'));
+        var se = Number(col('Shelf-life %'));
+        if (THRESH && col('Shelf-life %') !== null && 0 < se && se < THRESH) {
+          L += 'SL < ' + THRESH + '%, ';
+          rng.forEach(function (x) { cfSet(x, 'fill', cfFill('CCFFCC')); });
+          var e = ws.getCell(v, 5); cfSet(e, 'font', cfFontNew(cfFont(e), { bold: true, color: CF_RED }));
+        }
+        if (hq !== 0 && (av < hq || !cfTruthy(bn))) {
+          L += CF_SHORT + ', ';
+          rng.forEach(function (x) { cfSet(x, 'fill', cfFill('FFFF00')); });
+        }
+        var rs = col('Reason Cancel/Return');
+        if (cfTruthy(rs)) L += CF_REASON[rs] || rs;
+        var c2 = R.__has2 ? col('Comment2') : null;
+        c2 = (c2 === null || c2 === '') ? '' : String(c2).trim();
+        if (c2) L = (L ? L.replace(/[, ]+$/, '') + ', ' : '') + c2;
+        ws.getCell(v, 11).value = k || null; ws.getCell(v, 12).value = L || null;
+        if (L) { var lc = ws.getCell(v, 12); cfSet(lc, 'font', cfFontNew(cfFont(lc), { italic: cfFont(lc).italic, color: CF_RED })); }
+        if (c2) {
+          for (var cc = 1; cc <= 12; cc++) { var ce = ws.getCell(v, cc), f = cfFont(ce); cfSet(ce, 'font', cfFontNew(f, { bold: f.bold, italic: f.italic, color: CF_RED })); }
+        }
+        pricechk.push({ bc: ws.getCell(v, 1).value || '', it: col('Item number'), nm: pn.split(' /')[0], up: col('Unit price'), g: g, k: k, q: Number(q), req: cfReqn(col('Customer requisition')), row: v,
+          so: cfStr(so), batch: ws.getCell(v, 4).value, se: col('Shelf-life %'), qtyTxt: ws.getCell(v, 6).value, hq: col('Deliver remainder'), av: col('Available physical'), L: L });
+        var vat = CF_VAT[col('Item sales tax group')] || 0, n = Number(col('Net amount')) || 0;
+        tong1 += n; tax1 += n * vat; tong2 += j; tax2 += j * vat; v++;
+      });
+      if (!pos.length) {   // dòng 1 (mapping): xóa nội dung, không ẩn
+        for (c = 1; c <= 56; c++) ws.getCell(1, c).value = null;
+        ws.getRow(1).hidden = false;
+      }
+      ws.getCell('C4').value = tong1 + tax1; ws.getCell('C5').value = tax1; ws.getCell('H4').value = tong2 + tax2; ws.getCell('H5').value = tax2;
+      info.rows = v - 1; info.lines = rows.length;
+      info.items = pricechk;
+      info.tong1 = tong1; info.tax1 = tax1; info.tong2 = tong2; info.tax2 = tax2;
+
+      if (pos.length) cfPriceCheck(ws, pricechk, pos, info);
+      info.buf = await wb.xlsx.writeBuffer();
+      return info;
+    }
+
+    /* Đối chiếu giá hệ thống với PO gốc, chèn bảng lên đầu sheet Confirm (giống Python) */
+    function cfPriceCheck(ws, pricechk, pos, info) {
+      var pairs = [], poNos = [], fallback = [];
+      var allsys = pricechk.filter(function (x) { return !(x.g === 0 && (x.k || '').indexOf(CF_GIFT) >= 0) && x.bc; });
+      var parsed = pos.map(function (p) { var r = cfParsePo(p.txt); r.file = p.name; return r; });
+      parsed.forEach(function (P) {
+        poNos.push(P.no);
+        var sysl = allsys.filter(function (x) { return parsed.length === 1 || cfReqn(x.req) === cfReqn(P.no); });
+        info.pos.push({ file: P.file, kind: P.kind, no: P.no, lines: P.lines.length, sys: sysl.length });
+        if (P.lines.every(function (p) { return p.bc; })) {   // ghép theo barcode
+          var pm = new Map(), used = new Set();
+          P.lines.forEach(function (p) { pm.set(cfNorm(p.bc), p); });
+          sysl.forEach(function (x) {
+            var p = pm.get(cfNorm(x.bc)) || null; pairs.push([x, p]);
+            if (p) used.add(cfNorm(p.bc));
+          });
+          var leftPo = []; pm.forEach(function (p, key) { if (!used.has(key)) leftPo.push(p); });
+          // dòng HT chưa ghép + dòng PO chưa ghép (PO dùng mã nội bộ thay barcode) → ghép theo SL, giá gần nhất
+          pairs.forEach(function (pr, i) {
+            var x = pr[0], p = pr[1];
+            if (x && p === null && sysl.indexOf(x) >= 0) {
+              var cand = leftPo.filter(function (pp) { return Math.abs(pp.q - x.q) < 0.01; });
+              if (cand.length) {
+                cand.sort(function (a, b) { return Math.abs(a.price - x.g) - Math.abs(b.price - x.g); });
+                var pp = cand[0]; leftPo.splice(leftPo.indexOf(pp), 1); pairs[i] = [x, pp]; fallback.push([x, pp]);
+              }
+            }
+          });
+          leftPo.forEach(function (p) { pairs.push([null, p]); });
+        } else {   // PO không có barcode (Co.op): ghép theo thứ tự dòng
+          for (var i = 0; i < Math.max(sysl.length, P.lines.length); i++) pairs.push([i < sysl.length ? sysl[i] : null, i < P.lines.length ? P.lines[i] : null]);
+        }
+      });
+      var poNo = poNos.join(' + ');
+      info.poNo = poNo;
+      fallback.forEach(function (f) { info.notes.push('Ghép theo số lượng: ' + f[0].it + ' (' + f[0].bc + ') ↔ ' + f[1].bc + ' ' + f[1].nm); });
+      var bad = [];
+      pairs.forEach(function (pr) {
+        var x = pr[0], p = pr[1];
+        if (x && p && Math.abs(x.g - p.price) < 1) return;
+        if (x && p) {   // sai giá → thêm "Sai giá" vào Comment dòng confirm
+          var lc = ws.getCell(x.row, 12), cur = String(lc.value || '').trim();
+          lc.value = (cur ? cur.replace(/,+$/, '').trim() + ', ' : '') + 'Sai giá';
+          x.L = lc.value;
+          var f = cfFont(lc); cfSet(lc, 'font', cfFontNew(f, { bold: f.bold, italic: f.italic, color: CF_RED }));
+        }
+        if (x) bad.push([x.bc, x.it, x.nm, x.up, x.k || null, x.g, p ? p.price : null]);
+        else bad.push([p.bc, null, p.nm, null, null, null, p.price]);
+      });
+      info.bad = bad;
+      var SPAN = [[1, 1], [2, 2], [3, 3], [4, 4], [5, 6], [7, 7], [8, 9]];
+      var head = ['Bar code', 'Item number', 'Product name', 'Unit Price', 'CTKM', 'Giá hệ thống\n(sau KM)', 'Giá PO'];
+      var body = bad.length ? bad : [['Không có mã sai giá – đơn hệ thống khớp 100% giá PO']];
+      var n = body.length + 2;
+      // chèn n dòng trên cùng: bỏ gộp ô, dời ô xuống n dòng, gộp lại (giống openpyxl insert_rows)
+      var merges = (ws.model.merges || []).slice();
+      merges.forEach(function (m) { ws.unMergeCells(m); });
+      var heights = {};
+      for (var r = 1; r < 40; r++) { var rw = ws.getRow(r); heights[r] = [rw.height, rw.hidden]; }
+      var last = ws.rowCount;
+      for (r = last; r >= 1; r--) {
+        var src = ws.getRow(r), dst = ws.getRow(r + n);
+        var maxC = Math.max(src.cellCount, dst.cellCount);
+        for (var c = 1; c <= maxC; c++) {
+          var s = src.getCell(c), d = dst.getCell(c);
+          d.value = s.value; d.style = cfClone(s.style);
+        }
+      }
+      for (r = 1; r <= n; r++) {
+        var rr = ws.getRow(r), mc = rr.cellCount;
+        for (c = 1; c <= mc; c++) { var x0 = rr.getCell(c); x0.value = null; x0.style = {}; }
+      }
+      for (r = 1; r < 40 + n; r++) { ws.getRow(r).height = undefined; ws.getRow(r).hidden = false; }
+      Object.keys(heights).forEach(function (k) { var row = ws.getRow(Number(k) + n); row.height = heights[k][0]; row.hidden = !!heights[k][1]; });
+      merges.forEach(function (m) {
+        var mm = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(m);
+        if (mm) ws.mergeCells(mm[1] + (Number(mm[2]) + n) + ':' + mm[3] + (Number(mm[4]) + n));
+      });
+      var blank = cfClone(ws.getCell(2000, 1).style);
+      for (c = 1; c <= 56; c++) { var bcl = ws.getCell(n + 1, c); bcl.value = null; bcl.style = cfClone(blank); }
+      ws.getRow(n + 1).hidden = false; ws.getRow(n + 1).height = undefined;
+      var t = ws.getCell(1, 1); t.value = 'ĐỐI CHIẾU GIÁ HỆ THỐNG vs PO ' + poNo; t.font = { name: 'Calibri', size: 12, bold: true, color: { argb: 'FFC00000' } };
+      ws.getColumn('F').width = ws.getColumn('E').width;
+      var thin = { style: 'thin', color: { argb: 'FF999999' } }, BD = { top: thin, bottom: thin, left: thin, right: thin };
+      function put(rr, vals, hdr) {
+        SPAN.forEach(function (sp, i) {
+          for (var cc = sp[0]; cc <= sp[1]; cc++) {
+            var st = cfClone(blank); st.border = BD;
+            if (hdr) st.fill = cfFill('4472C4');
+            ws.getCell(rr, cc).style = st;
+          }
+          var ce = ws.getCell(rr, sp[0]), val = vals[i] === undefined ? null : vals[i];
+          ce.value = val;
+          var st2 = cfClone(ce.style);
+          if (hdr) {
+            st2.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+            st2.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+          } else {
+            st2.font = { name: 'Calibri', size: 11, bold: !bad.length };
+            st2.alignment = { vertical: 'middle', wrapText: sp[0] === 3 };
+            if (sp[0] === 4 || sp[0] === 7 || sp[0] === 8) st2.numFmt = '#,##0';
+          }
+          ce.style = st2;
+          if (sp[1] > sp[0]) ws.mergeCells(rr, sp[0], rr, sp[1]);
+        });
+      }
+      put(2, head, true); ws.getRow(2).height = 45;
+      if (bad.length) bad.forEach(function (row, i) { put(3 + i, row); });
+      else {
+        put(3, body[0].concat([null, null, null, null, null, null]));
+        ws.unMergeCells('E3:F3'); ws.unMergeCells('H3:I3'); ws.mergeCells('A3:I3');
+      }
+    }
+
+    /* ---------- màn hình Kiểm tra & Confirm ĐH ---------- */
+    var CF_FORM_URL = 'https://cuongnq-9.github.io/An-Nam-NT/cs-confirm-form.xlsx';   // mẫu sheet Confirm (làm từ file confirm mẫu của anh John)
+    var CF_LIBS = {
+      exceljs: 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js',
+      pdf: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js',
+      pdfWorker: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'
+    };
+    var cfLast = null, cfFormBuf = null, cfLibsP = null;
+    function cfEsc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function cfMoney(n) { return n === null || n === undefined || n === '' ? '' : Math.round(Number(n)).toLocaleString('vi-VN'); }
+    function cfMsg(t, ok) { var el = document.getElementById('cfStatus'); el.className = 'small fw-bold mt-2 ' + (ok === true ? 'text-success' : ok === false ? 'text-danger' : 'text-muted'); el.innerHTML = t; }
+    function cfScript(src) {
+      return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = function () { rej(new Error('Không tải được thư viện ' + src.split('/').pop())); }; document.head.appendChild(s); });
+    }
+    function cfLoadLibs() {
+      if (cfLibsP) return cfLibsP;
+      cfLibsP = Promise.all([
+        window.ExcelJS ? null : cfScript(CF_LIBS.exceljs),
+        window.pdfjsLib ? null : cfScript(CF_LIBS.pdf).then(function () {
+          // worker chạy từ blob cùng nguồn (khung srcdoc không tạo được worker từ CDN khác nguồn)
+          return fetch(CF_LIBS.pdfWorker).then(function (r) { return r.text(); }).then(function (t) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([t], { type: 'text/javascript' }));
+          });
+        })
+      ]).catch(function (e) { cfLibsP = null; throw e; });
+      return cfLibsP;
+    }
+    function cfLoadForm() {
+      if (cfFormBuf) return Promise.resolve(cfFormBuf);
+      return fetch(CF_FORM_URL + '?v=1', { cache: 'no-cache' }).then(function (r) {
+        if (!r.ok) throw new Error('Không tải được file mẫu Confirm (HTTP ' + r.status + ').');
+        return r.arrayBuffer();
+      }).then(function (b) { cfFormBuf = b; return b; });
+    }
+    function cfOnOpen() { cfLoadLibs().catch(function () {}); cfLoadForm().catch(function () {}); }
+    function cfFilesChanged() {
+      var d = document.getElementById('cfDetail').files, p = document.getElementById('cfPo').files;
+      var names = function (fl, ic) { return Array.prototype.map.call(fl, function (f) { return '<div class="text-truncate"><i class="bi ' + ic + '"></i> ' + cfEsc(f.name) + '</div>'; }).join(''); };
+      document.getElementById('cfDetailList').innerHTML = names(d, 'bi-file-earmark-excel text-success');
+      document.getElementById('cfPoList').innerHTML = names(p, 'bi-file-earmark-pdf text-danger');
+    }
+    function cfReadBuf(f) { return new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.onerror = function () { rej(new Error('Không đọc được file ' + f.name)); }; fr.readAsArrayBuffer(f); }); }
+    function cfReadDetail(f) {
+      return cfReadBuf(f).then(function (buf) {
+        var wb = XLSX.read(new Uint8Array(buf), { type: 'array', cellDates: false });
+        var v = wb.Workbook && wb.Workbook.Views && wb.Workbook.Views[0];
+        var sn = wb.SheetNames[(v && v.activeTab) || 0] || wb.SheetNames[0];   // giống Python: sheet đang mở (active)
+        return cfRowsFromMatrix(XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: null }), f.name);
+      });
+    }
+    async function cfStart() {
+      var dF = Array.prototype.slice.call(document.getElementById('cfDetail').files);
+      var pF = Array.prototype.slice.call(document.getElementById('cfPo').files);
+      if (!dF.length) { cfMsg('⚠️ Vui lòng chọn ít nhất 1 file order line.', false); return; }
+      var btn = document.getElementById('cfBtnRun'); btn.disabled = true;
+      document.getElementById('cfResultCard').style.display = 'none';
+      try {
+        cfMsg('⏳ Đang tải thư viện và file mẫu...');
+        await Promise.all([cfLoadLibs(), cfLoadForm()]);
+        cfMsg('⏳ Đang đọc file order line...');
+        var details = [];
+        for (var i = 0; i < dF.length; i++) details.push(await cfReadDetail(dF[i]));
+        if (!details.some(function (d) { return d.length; })) throw new Error('File order line không có dòng nào.');
+        var pos = [];
+        for (i = 0; i < pF.length; i++) {
+          cfMsg('⏳ Đang đọc PO ' + cfEsc(pF[i].name) + '...');
+          var txt = await cfPdfText(await cfReadBuf(pF[i]));
+          if (!txt.replace(/\s/g, '')) throw new Error('PO ' + pF[i].name + ' không có chữ (PDF dạng ảnh scan), chưa đọc được.');
+          pos.push({ name: pF[i].name, txt: txt });
+        }
+        cfMsg('⏳ Đang đối chiếu và tạo file confirm...');
+        var info = await cfRun(cfFormBuf.slice(0), details, pos);
+        cfLast = info;
+        cfRender(info);
+        cfMsg('✅ Đã kiểm tra xong ' + info.lines + ' dòng' + (pos.length ? ', đối chiếu ' + pos.length + ' PO' : '') + '. Bấm "Tải file confirm".', true);
+        cfDownload();
+      } catch (e) {
+        console.error(e);
+        cfMsg('❌ ' + cfEsc(e.message || e), false);
+      } finally { btn.disabled = false; }
+    }
+    function cfFileName(info) {
+      var sos = [], reqs = [];
+      info.items.forEach(function (x) { if (sos.indexOf(x.so) < 0) sos.push(x.so); if (x.req && reqs.indexOf(x.req) < 0) reqs.push(x.req); });
+      var n = 'Confirm_' + (sos[0] || '') + (sos.length > 1 ? '_+' + (sos.length - 1) + 'SO' : '') + (reqs.length ? '_PO' + reqs[0] + (reqs.length > 1 ? '_+' + (reqs.length - 1) : '') : '');
+      return n.replace(/[\\\/:*?"<>|\s]+/g, '_') + '.xlsx';
+    }
+    function cfDownload() {
+      if (!cfLast) return;
+      var blob = new Blob([cfLast.buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = cfFileName(cfLast);
+      document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    }
+    function cfRender(info) {
+      var h = '';
+      h += '<div class="row g-2 mb-3">' +
+        '<div class="col-md-4"><div class="group-box"><div class="small text-muted fw-bold">Đơn hàng</div><div class="fw-bold">' + info.orders.map(cfEsc).join('<br>') + '</div></div></div>' +
+        '<div class="col-md-4"><div class="group-box"><div class="small text-muted fw-bold">Tổng giá trị đơn hàng (gồm VAT)</div><div class="fw-bold fs-5 text-danger">' + cfMoney(info.tong1 + info.tax1) + '</div><div class="small text-muted">VAT ' + cfMoney(info.tax1) + '</div></div></div>' +
+        '<div class="col-md-4"><div class="group-box"><div class="small text-muted fw-bold">Giá trị giao hàng (gồm VAT)</div><div class="fw-bold fs-5 text-danger">' + cfMoney(info.tong2 + info.tax2) + '</div><div class="small text-muted">VAT ' + cfMoney(info.tax2) + '</div></div></div>' +
+        '</div>';
+      if (info.pos.length) {
+        h += '<div class="group-title"><i class="bi bi-receipt"></i> PO đã nhận dạng</div><div class="table-responsive mb-3"><table class="table table-sm table-bordered mb-0" style="font-size:13px;"><thead class="table-light"><tr><th>File</th><th>Khách</th><th>Số PO</th><th class="text-end">Dòng PO</th><th class="text-end">Dòng hệ thống</th></tr></thead><tbody>' +
+          info.pos.map(function (p) { return '<tr><td>' + cfEsc(p.file) + '</td><td class="fw-bold">' + cfEsc(p.kind) + '</td><td>' + (p.no ? cfEsc(p.no) : '<span class="text-danger">không đọc được</span>') + '</td><td class="text-end' + (p.lines ? '' : ' text-danger fw-bold') + '">' + p.lines + '</td><td class="text-end">' + p.sys + '</td></tr>'; }).join('') +
+          '</tbody></table></div>';
+        info.notes.forEach(function (n) { h += '<div class="small text-primary mb-1"><i class="bi bi-info-circle"></i> ' + cfEsc(n) + '</div>'; });
+        h += '<div class="group-title mt-2"><i class="bi bi-cash-coin"></i> Đối chiếu giá hệ thống vs PO ' + cfEsc(info.poNo) + '</div>';
+        if (!info.bad.length) h += '<div class="alert alert-success py-2 fw-bold">Không có mã sai giá – đơn hệ thống khớp 100% giá PO</div>';
+        else h += '<div class="table-responsive mb-3"><table class="table table-sm table-bordered mb-0" style="font-size:13px;"><thead><tr style="background:#4472C4;color:#fff;"><th>Bar code</th><th>Item number</th><th>Product name</th><th class="text-end">Unit Price</th><th>CTKM</th><th class="text-end">Giá hệ thống (sau KM)</th><th class="text-end">Giá PO</th></tr></thead><tbody>' +
+          info.bad.map(function (b) { return '<tr><td>' + cfEsc(b[0]) + '</td><td>' + cfEsc(b[1]) + '</td><td>' + cfEsc(b[2]) + '</td><td class="text-end">' + cfMoney(b[3]) + '</td><td>' + cfEsc(b[4]) + '</td><td class="text-end">' + cfMoney(b[5]) + '</td><td class="text-end fw-bold">' + (b[6] === null ? '<span class="text-danger">không có trên PO</span>' : cfMoney(b[6])) + '</td></tr>'; }).join('') +
+          '</tbody></table></div>';
+      }
+      var flag = info.items.filter(function (x) { return x.L || x.k; });
+      h += '<div class="group-title mt-2"><i class="bi bi-flag-fill"></i> Dòng cần lưu ý (' + flag.length + '/' + info.items.length + ')</div>';
+      if (!flag.length) h += '<div class="small text-success fw-bold">Không có dòng nào thiếu hàng, SL thấp, hàng tặng hay sai giá.</div>';
+      else h += '<div class="table-responsive"><table class="table table-sm table-bordered mb-0" style="font-size:13px;"><thead class="table-light"><tr><th>SO</th><th>Bar code</th><th>Item</th><th>Product name</th><th>Batch</th><th class="text-end">Shelf-life</th><th class="text-end">SL đặt</th><th class="text-end">SL giao</th><th class="text-end">Tồn</th><th>CTKM</th><th>Comment</th></tr></thead><tbody>' +
+        flag.map(function (x) { return '<tr><td class="small">' + cfEsc(x.so) + '</td><td>' + cfEsc(x.bc) + '</td><td>' + cfEsc(x.it) + '</td><td>' + cfEsc(x.nm) + '</td><td>' + cfEsc(x.batch) + '</td><td class="text-end">' + cfEsc(x.se) + '</td><td class="text-end">' + cfEsc(x.qtyTxt) + '</td><td class="text-end">' + cfEsc(x.hq) + '</td><td class="text-end">' + cfEsc(x.av) + '</td><td>' + cfEsc(x.k) + '</td><td class="text-danger fw-bold">' + cfEsc(x.L) + '</td></tr>'; }).join('') +
+        '</tbody></table></div>';
+      document.getElementById('cfResult').innerHTML = h;
+      document.getElementById('cfResultCard').style.display = 'block';
     }
 
     // ---------- đọc file ----------
