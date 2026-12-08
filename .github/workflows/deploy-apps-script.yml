@@ -95,17 +95,29 @@ jobs:
           clasp pull
           echo "Các file đang có trên Apps Script:"
           ls -1 | grep -v '^\.clasp.json$'
-          if [ ! -f Code.gs ]; then
-            echo "::error::Trên Apps Script không có file tên 'Code'. Dừng lại để tránh tạo file trùng hàm."
+          # File code chính có thể tên "Code" hoặc "Mã" (Apps Script tiếng Việt).
+          # Chọn file .gs có CODE_VERSION; nếu chỉ có đúng 1 file .gs thì dùng file đó.
+          shopt -s nullglob
+          TARGET=$(grep -l "CODE_VERSION" *.gs | head -1 || true)
+          if [ -z "$TARGET" ]; then
+            GS=( *.gs )
+            [ ${#GS[@]} -eq 1 ] && TARGET="${GS[0]}"
+          fi
+          if [ -z "$TARGET" ]; then
+            echo "::error::Không xác định được file code chính trên Apps Script (Code.gs / Mã.gs). Dừng lại để tránh tạo file trùng hàm."
             exit 1
           fi
+          echo "Sẽ thay nội dung file: $TARGET"
+          echo "GAS_CODE_FILE=$TARGET" >> "$GITHUB_ENV"
 
       - name: Thay code mới từ GitHub
         if: steps.check.outputs.ready == 'true'
         run: |
           cd apps-script/src
+          cp -v Code.gs "$RUNNER_TEMP/gas/$GAS_CODE_FILE"
           shopt -s nullglob
           for f in *.gs *.html *.js appsscript.json; do
+            [ "$f" = "Code.gs" ] && continue
             cp -v "$f" "$RUNNER_TEMP/gas/$f"
           done
 
@@ -119,7 +131,7 @@ jobs:
         if: steps.check.outputs.ready == 'true'
         run: |
           cd "$RUNNER_TEMP/gas"
-          VER=$(grep -oE "CODE_VERSION *= *'[^']+'" Code.gs | grep -oE "'[^']+'" | tr -d "'")
+          VER=$(grep -oE "CODE_VERSION *= *'[^']+'" "$GAS_CODE_FILE" | grep -oE "'[^']+'" | tr -d "'")
           echo "CODE_VERSION=$VER" >> "$GITHUB_ENV"
           clasp deploy --deploymentId "$GAS_DEPLOY_ID" --description "GitHub ${GITHUB_SHA::7} · máy chủ $VER"
 
