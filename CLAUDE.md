@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 07/12/2026 · Phiên bản hiện tại: **giao diện 07/12/2026-c · máy chủ 2026-12-06c**
+> Cập nhật: 08/12/2026 · Phiên bản hiện tại: **giao diện 08/12/2026-a · máy chủ 2026-12-06c**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -38,6 +38,10 @@ CLAUDE.md              ← tài liệu này
 - Hàm mới gọi từ giao diện phải được thêm vào `API_FUNCS` trong `Code.gs`.
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
+
+**Thay đổi ngày 08/12/2026**
+
+- **Tem rã đông in 2 hàng mỗi trang** (giao diện `08/12/2026-a`, chỉ sửa giao diện, máy chủ giữ nguyên), theo anh John: trước đây mỗi trang in 1 hàng (108 × 22 mm) nhưng driver máy trạm đặt khổ cao hơn nên Chrome canh giữa, chữ rơi vào khe giữa 2 hàng tem. Nay `PT_TYPES.thaw.rows = 2`: mỗi trang = 2 hàng × 3 tem, cao `tsPageH` = 22 + khe + 22 mm. Trạm in có ô **Khe giữa 2 hàng (mm)** (`annt_ts_cfg['35'].vg`, mặc định 3) và hiện khổ giấy cần đặt trong driver (mặc định 108 × 47 mm). Số tem rã đông làm tròn lên bội số 6 (mặc định 6, tối đa 198). Tem 50×50 giữ 1 hàng/trang.
 
 **Thay đổi ngày 07/12/2026**
 
@@ -275,7 +279,7 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 | `msg` | **Lời nhắn** | Hộp thư / Đã gửi / Soạn lời nhắn nhiều người nhận, thông báo toàn bộ (Admin) |
 | `bday` | **Sinh nhật** | Bài đăng sinh nhật, dòng thời gian lời chúc kèm ảnh, bảng tin 60 ngày |
 | `admin` | **Quản trị** | Người dùng (vai trò, tính năng riêng, phạm vi dữ liệu, ngày sinh, đặt lại mật khẩu), đợt kiểm kê, nhập tồn kho, CCTV |
-| `intem` | **In tem** | 3 loại tem: Rã đông 35×22 (3 tem/hàng), Tem pallet 50×50 (mã ngẫu nhiên → QR), Tùy chỉnh 50×50 (3 phần 50/20/30%). Xem trước, Lệnh in của tôi (đếm ngược 5 phút, Hủy) |
+| `intem` | **In tem** | 3 loại tem: Rã đông 35×22 (3 tem/hàng, 2 hàng/trang), Tem pallet 50×50 (mã ngẫu nhiên → QR), Tùy chỉnh 50×50 (3 phần 50/20/30%). Xem trước, Lệnh in của tôi (đếm ngược 5 phút, Hủy) |
 | `tramin` | **Trạm in tem** | **Không có ô trên trang chủ** (từ giao diện `25/11/2026-c`), chỉ mở bằng link `<link app>#tramin` trên máy tính cạnh máy in: hỏi lệnh mỗi 5 giây, in thẳng (Chrome `--kiosk-printing`), căn khổ giấy, **Xoay trang in** 0/90/270/180° cho từng cuộn (lưu trong `annt_ts_cfg.rot`, từ `25/11/2026-d`), In thử |
 | `pallet` | **Quản lý pallet** | Sơ đồ **Tổng hợp** theo bố trí kho thật, kệ R1–R4 (8 cột × 4 tầng) và khu sàn F1–F5 (5 cột × 4 tầng, xem **3D** hoặc lưới), tô màu theo mặt hàng (pallet nhiều mã kẻ sọc), lọc bằng `*`. 1 pallet chứa được nhiều mã hàng. Cất hàng, Chuyển vị trí, Lấy ra theo FEFO. Tra mã tem xem lịch sử. Tab **Lịch sử** xem mọi biến động theo thời gian, lọc theo mã hàng |
 | `csassist` / `csorder` / `csslip` | **Hỗ trợ tạo đơn / Xử lý đơn hàng / Phiếu giao hàng** (Trợ lý CS, từ 05/12/2026) | Giao diện bản cũ trong `cs.html`: bán đơn theo lịch sử khách (thường/Tết), import đơn Vinpearl/Marriott/Excel, dò mã, fill batch theo tồn kho import, xuất CSV WMS/Excel, **Kiểm tra & Confirm ĐH** (đối chiếu PO gốc, xuất file confirm, từ 07/12/2026), in manual picking list, tạo/sửa/in phiếu giao hàng và biên bản bàn giao vận chuyển |

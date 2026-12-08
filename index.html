@@ -953,7 +953,7 @@ table.grid tr.bad td{background:#fdecea}
       <div id="pt-st"></div>
       <div class="card">
         <div class="pt-types" id="pt-type">
-          <button data-pt="thaw">🧊 Tem rã đông<small>35×22 mm · 3 tem/hàng</small></button>
+          <button data-pt="thaw">🧊 Tem rã đông<small>35×22 mm · 2 hàng × 3 tem</small></button>
           <button data-pt="pal" class="on">📦 Tem pallet<small>50×50 mm · 2 tem/hàng</small></button>
           <button data-pt="cus">✏️ Tùy chỉnh<small>50×50 mm · 2 tem/hàng</small></button>
         </div>
@@ -985,14 +985,14 @@ table.grid tr.bad td{background:#fdecea}
       <div class="card"><h4>Lệnh đã xử lý</h4><div id="ts-log" class="muted" style="font-size:13.5px">Chưa có lệnh nào.</div></div>
       <div class="card">
         <h4>Căn khổ giấy</h4>
-        <div class="muted" style="font-size:12.5px;margin-bottom:10px">Mỗi hàng tem được in thành 1 trang. Chỉnh rồi bấm In thử cho tới khi tem nằm đúng ô.</div>
+        <div class="muted" style="font-size:12.5px;margin-bottom:10px">Mỗi trang in 1 hàng tem (tem rã đông: 2 hàng/trang). Chỉnh rồi bấm In thử cho tới khi tem nằm đúng ô.</div>
         <div id="ts-cfg"></div>
       </div>
       <div class="card">
         <h4>Cài đặt máy trạm (làm một lần)</h4>
         <ol style="padding-left:20px;line-height:1.75;margin:6px 0 0;font-size:14px">
           <li>Cài driver Xprinter XP-TT426B, đặt làm <b>máy in mặc định</b>.</li>
-          <li>Trong driver tạo 2 khổ giấy: <b>104 × 50 mm</b> (cuộn 50×50, 2 tem) và <b>108 × 22 mm</b> (cuộn 35×22, 3 tem).</li>
+          <li>Trong driver tạo 2 khổ giấy: <b>104 × 50 mm</b> (cuộn 50×50, 2 tem) và <b>108 × (22 + khe giữa 2 hàng + 22) mm</b> (cuộn 35×22, 2 hàng × 3 tem, VD 108 × 47 mm nếu khe 3 mm; số đúng hiện ở mục Căn khổ giấy).</li>
           <li>Tạo shortcut Chrome: <code>chrome.exe --kiosk-printing &lt;link app&gt;#tramin</code> để in thẳng, không hiện hộp thoại.</li>
           <li>Đăng nhập bằng tài khoản có tính năng <b>Trạm in tem</b>, bấm Bắt đầu. Lần sau mở máy, trạm tự chạy lại.</li>
           <li>Tắt chế độ ngủ của máy tính. Người in tự kiểm tra máy đang lắp đúng cuộn giấy trước khi in.</li>
@@ -1491,7 +1491,7 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '07/12/2026-c';
+const APP_VER = '08/12/2026-a';
 const NEED_SERVER = '2026-12-06b';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
@@ -5163,7 +5163,7 @@ $('se-save').addEventListener('click', async () => {
  * Người dùng gửi lệnh → máy chủ (sheet "Lenh in") → máy trạm in (#tramin) tự nhận lệnh và in ra máy tem.
  * Lệnh chờ quá 5 phút tự hủy. Cùng 1 hàm vẽ tem cho phần xem trước và trang in. */
 const PT_TYPES = {
-  thaw: { name: 'Rã đông',   w: 35, h: 22, cols: 3, size: '35×22', cfg: '35' },
+  thaw: { name: 'Rã đông',   w: 35, h: 22, cols: 3, rows: 2, size: '35×22', cfg: '35' }, // 2 hàng tem / trang in (theo anh John 08/12/2026)
   pal:  { name: 'Pallet',    w: 50, h: 50, cols: 2, size: '50×50', cfg: '50' },
   cus:  { name: 'Tùy chỉnh', w: 50, h: 50, cols: 2, size: '50×50', cfg: '50' }
 };
@@ -5182,7 +5182,7 @@ const PT_LABEL_CSS = `.lb{box-sizing:border-box;overflow:hidden;background:#fff;
 .lb-cus .p2{white-space:pre-line;border-top:.2mm solid #000;border-bottom:.2mm solid #000}
 .lb-cus .p3{font-weight:900;white-space:nowrap}`;
 (function(){ const s = document.createElement('style'); s.textContent = PT_LABEL_CSS; document.head.appendChild(s); })();
-const PT = { type: 'pal', n: { thaw: 3, pal: 20, cus: 2 }, d1: '', d2: '', c1: '', c2: '', c3: '', data: null, skew: 0, list: null, tick: null, sending: false };
+const PT = { type: 'pal', n: { thaw: 6, pal: 20, cus: 2 }, d1: '', d2: '', c1: '', c2: '', c3: '', data: null, skew: 0, list: null, tick: null, sending: false };
 const ptIso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const ptVn = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[3] + '/' + m[2] + '/' + m[1] : String(s || ''); };
 
@@ -5247,8 +5247,8 @@ async function ptPreview(){
   const z = t === 'thaw' ? 1.6 : 1;
   box.innerHTML = `<div class="pt-zoom" style="transform:scale(${z});height:${T.h * z}mm">${ptLabel(t, d)}</div>`;
   ptFit(box);
-  const n = Math.max(1, Math.floor(+$('pt-n').value || 0)), r = Math.ceil(n / T.cols) * T.cols;
-  $('pt-nnote').textContent = (r !== n ? `Sẽ in ${r} tem cho đủ hàng. ` : '') + `${r / T.cols} hàng × ${T.cols} tem · khổ ${T.size} mm · tối đa 200 tem/lệnh`;
+  const n = Math.max(1, Math.floor(+$('pt-n').value || 0)), per = T.cols * (T.rows || 1), r = Math.ceil(n / per) * per;
+  $('pt-nnote').textContent = (r !== n ? `Sẽ in ${r} tem cho đủ ${T.rows > 1 ? 'trang' : 'hàng'}. ` : '') + `${r / T.cols} hàng × ${T.cols} tem · khổ ${T.size} mm · tối đa 200 tem/lệnh`;
 }
 async function ptLoad(){
   try {
@@ -5294,6 +5294,7 @@ async function ptSend(){
   if (PT.sending) return;
   const t = PT.type, req = { type: t, qty: Math.floor(+$('pt-n').value || 0), reqId: 'pt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7) };
   if (req.qty < 1) { toast('Nhập số tem cần in.'); return; }
+  { const per = PT_TYPES[t].cols * (PT_TYPES[t].rows || 1); req.qty = Math.min(200 - 200 % per, Math.ceil(req.qty / per) * per); } // đủ trang (tem rã đông: 6 tem/trang)
   if (t === 'thaw') { if (!PT.d1 || !PT.d2) { toast('Nhập đủ Ngày rã đông và HSD sau rã đông.'); return; } req.d1 = PT.d1; req.d2 = PT.d2; }
   if (t === 'cus') { if (!(PT.c1 + PT.c2 + PT.c3).trim()) { toast('Nhập nội dung tem.'); return; } req.c1 = PT.c1; req.c2 = PT.c2; req.c3 = PT.c3; }
   PT.sending = true; $('pt-send').disabled = true;
@@ -5326,7 +5327,9 @@ document.addEventListener('input', e => {
 /* ========= TRẠM IN TEM (máy tính cạnh máy in) =========
  * Chrome mở với cờ --kiosk-printing → window.print() in thẳng ra máy in mặc định, không hiện hộp thoại.
  * Mỗi hàng tem = 1 trang: khổ trang (pw × chiều cao tem), lề trái ml, khoảng cách gap, lề trên mt (mm). */
-const TS_DEF = { '50': { pw: 104, gap: 2, ml: 1, mt: 0, rot: 0 }, '35': { pw: 108, gap: 1.5, ml: 0, mt: 0, rot: 0 } };
+const TS_DEF = { '50': { pw: 104, gap: 2, ml: 1, mt: 0, rot: 0 }, '35': { pw: 108, gap: 1.5, ml: 0, mt: 0, rot: 0, vg: 3 } };
+/** Chiều cao 1 trang in (mm): số hàng tem × cao tem + khe giữa các hàng (vg) */
+const tsPageH = (T, c) => (T.rows || 1) * T.h + ((T.rows || 1) - 1) * (+c.vg || 0);
 const TS = { run: false, busy: false, timer: null, wake: null, last: 0, err: '', log: [], cfg: null, name: '' };
 function tsCfg(){
   if (!TS.cfg) { const c = store.get('annt_ts_cfg') || {}; TS.cfg = { '50': Object.assign({}, TS_DEF['50'], c['50']), '35': Object.assign({}, TS_DEF['35'], c['35']) }; }
@@ -5341,9 +5344,10 @@ function initTramin(){
 function tsCfgRender(){
   const c = tsCfg(), f = (k, key, lb) => `<div><label for="ts-${k}-${key}">${lb}</label><input class="inp" type="number" step="0.5" id="ts-${k}-${key}" data-tsk="${k}" data-tsf="${key}" value="${c[k][key]}"></div>`;
   $('ts-cfg').innerHTML = ['50', '35'].map(k => `<div style="margin-bottom:14px"><b>${k === '50' ? 'Cuộn 50×50 mm · 2 tem (Pallet, Tùy chỉnh)' : 'Cuộn 35×22 mm · 3 tem (Rã đông)'}</b>
-    <div class="ts-cfg" style="margin-top:6px">${f(k, 'pw', 'Rộng trang (mm)')}${f(k, 'gap', 'Cách giữa tem (mm)')}${f(k, 'ml', 'Lề trái (mm)')}${f(k, 'mt', 'Lề trên (mm)')}
+    <div class="ts-cfg" style="margin-top:6px">${f(k, 'pw', 'Rộng trang (mm)')}${f(k, 'gap', 'Cách giữa tem (mm)')}${f(k, 'ml', 'Lề trái (mm)')}${f(k, 'mt', 'Lề trên (mm)')}${k === '35' ? f(k, 'vg', 'Khe giữa 2 hàng (mm)') : ''}
       <div><label for="ts-${k}-rot">Xoay trang in</label><select class="inp" id="ts-${k}-rot" data-tsk="${k}" data-tsf="rot">${[[0, 'Không xoay'], [90, 'Lật ngang ↻ 90°'], [270, 'Lật ngang ↺ 90°'], [180, 'Ngược đầu 180°']].map(([v, t]) => `<option value="${v}"${+c[k].rot === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div></div>
-    <button class="btn light" data-tstest="${k}" style="margin-top:8px;padding:8px 12px">In thử 1 hàng</button></div>`).join('');
+    ${k === '35' ? `<div class="muted" id="ts-35-size" style="font-size:12.5px;margin-top:6px">Khổ giấy trong driver: <b>${c[k].pw} × ${tsPageH(PT_TYPES.thaw, c[k])} mm</b> (2 hàng tem mỗi trang).</div>` : ''}
+    <button class="btn light" data-tstest="${k}" style="margin-top:8px;padding:8px 12px">${k === '35' ? 'In thử 1 trang (6 tem)' : 'In thử 1 hàng'}</button></div>`).join('');
 }
 function tsRender(){
   const st = $('ts-stat'); if (!st) return;
@@ -5398,23 +5402,28 @@ async function tsPrintJob(job){
   }
   TS.log = TS.log.slice(0, 30);
 }
-/** In danh sách tem qua iframe ẩn: mỗi hàng (2 hoặc 3 tem) là 1 trang */
+/** In danh sách tem qua iframe ẩn: mỗi trang = T.rows hàng (tem rã đông 2 hàng × 3 tem, tem 50×50 1 hàng × 2 tem) */
 async function tsPrint(kind, items){
-  const T = PT_TYPES[kind], c = tsCfg()[T.cfg];
+  const T = PT_TYPES[kind], c = tsCfg()[T.cfg], nr = T.rows || 1, PH = tsPageH(T, c);
   if (kind === 'pal') await loadQrLib();
-  const rows = [];
-  for (let i = 0; i < items.length; i += T.cols) rows.push(items.slice(i, i + T.cols));
+  const pages = [];
+  for (let i = 0; i < items.length; i += T.cols * nr) {
+    const pg = [];
+    for (let j = i; j < Math.min(items.length, i + T.cols * nr); j += T.cols) pg.push(items.slice(j, j + T.cols));
+    pages.push(pg);
+  }
   // Xoay trang in ngay trong app (không phải cài hướng giấy trên máy tính): trang 90°/270° đổi chiều rộng ↔ cao, nội dung xoay theo
-  const rot = +c.rot || 0, side = rot === 90 || rot === 270, W = side ? T.h : c.pw, H = side ? c.pw : T.h;
-  const tf = rot === 90 ? `translate(${T.h}mm,0) rotate(90deg)` : rot === 270 ? `translate(0,${c.pw}mm) rotate(-90deg)` : rot === 180 ? `translate(${c.pw}mm,${T.h}mm) rotate(180deg)` : 'none';
+  const rot = +c.rot || 0, side = rot === 90 || rot === 270, W = side ? PH : c.pw, H = side ? c.pw : PH;
+  const tf = rot === 90 ? `translate(${PH}mm,0) rotate(90deg)` : rot === 270 ? `translate(0,${c.pw}mm) rotate(-90deg)` : rot === 180 ? `translate(${c.pw}mm,${PH}mm) rotate(180deg)` : 'none';
   // Tiêu đề trang để trống: nếu Chrome còn bật "Đầu trang và chân trang" thì không in chữ "Ân Nam Nha Trang" (tên trang) lên tem
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>&nbsp;</title><style>
 @page{size:${W}mm ${H}mm;margin:0}
 html,body{margin:0;padding:0;background:#fff}
 .pw{width:${W}mm;height:${H}mm;position:relative;overflow:hidden;break-after:page;page-break-after:always}
 .pw:last-child{break-after:auto;page-break-after:auto}
-.pg{position:absolute;left:0;top:0;transform-origin:0 0;transform:${tf};width:${c.pw}mm;height:${T.h}mm;box-sizing:border-box;padding:${c.mt}mm 0 0 ${c.ml}mm;display:flex;gap:${c.gap}mm;overflow:hidden}
-${PT_LABEL_CSS}</style></head><body>${rows.map(r => `<div class="pw"><div class="pg">${r.map(d => ptLabel(kind, d)).join('')}</div></div>`).join('')}</body></html>`;
+.pg{position:absolute;left:0;top:0;transform-origin:0 0;transform:${tf};width:${c.pw}mm;height:${PH}mm;box-sizing:border-box;padding:${c.mt}mm 0 0 ${c.ml}mm;display:flex;flex-direction:column;gap:${+c.vg || 0}mm;overflow:hidden}
+.rw{display:flex;gap:${c.gap}mm;height:${T.h}mm;flex:none}
+${PT_LABEL_CSS}</style></head><body>${pages.map(p => `<div class="pw"><div class="pg">${p.map(r => `<div class="rw">${r.map(d => ptLabel(kind, d)).join('')}</div>`).join('')}</div></div>`).join('')}</body></html>`;
   const fr = document.createElement('iframe');
   fr.style.cssText = `position:fixed;left:-10000px;top:0;width:${W + 10}mm;height:${H + 10}mm;border:0`;
   document.body.appendChild(fr);
@@ -5435,13 +5444,14 @@ document.addEventListener('click', async e => {
   const k = b.dataset.tstest, today = new Date().toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
   try {
     if (k === '50') await tsPrint('cus', [{ c1: 'IN THỬ\nCuộn 50×50', c2: TS.name, c3: 'TEST-50' }, { c1: 'IN THỬ\nCuộn 50×50', c2: TS.name, c3: 'TEST-50' }]);
-    else await tsPrint('thaw', [1, 2, 3].map(() => ({ d1: today, d2: today })));
+    else await tsPrint('thaw', [1, 2, 3, 4, 5, 6].map(() => ({ d1: today, d2: today })));
   } catch (err) { toast(err.message, 5000); }
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'ts-name') { TS.name = e.target.value.trim() || 'Trạm in kho'; store.set('annt_ts_name', TS.name); return; }
   const k = e.target.dataset && e.target.dataset.tsk; if (!k) return;
   tsCfg()[k][e.target.dataset.tsf] = parseFloat(e.target.value) || 0; store.set('annt_ts_cfg', TS.cfg);
+  const sz = $('ts-35-size'); if (sz && k === '35') sz.innerHTML = `Khổ giấy trong driver: <b>${TS.cfg['35'].pw} × ${tsPageH(PT_TYPES.thaw, TS.cfg['35'])} mm</b> (2 hàng tem mỗi trang).`;
 });
 
 /* ========= QUẢN LÝ PALLET =========
