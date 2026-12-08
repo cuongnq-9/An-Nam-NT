@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 08/12/2026 · Phiên bản hiện tại: **giao diện 08/12/2026-b · máy chủ 2026-12-06c**
+> Cập nhật: 08/12/2026 · Phiên bản hiện tại: **giao diện 08/12/2026-c · máy chủ 2026-12-06c**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -43,6 +43,7 @@ CLAUDE.md              ← tài liệu này
 
 - **Tem rã đông in 2 hàng mỗi trang** (giao diện `08/12/2026-a`, chỉ sửa giao diện, máy chủ giữ nguyên), theo anh John: trước đây mỗi trang in 1 hàng (108 × 22 mm) nhưng driver máy trạm đặt khổ cao hơn nên Chrome canh giữa, chữ rơi vào khe giữa 2 hàng tem. Nay `PT_TYPES.thaw.rows = 2`: mỗi trang = 2 hàng × 3 tem, cao `tsPageH` = 22 + khe + 22 mm. Trạm in có ô **Khe giữa 2 hàng (mm)** (`annt_ts_cfg['35'].vg`, mặc định 3) và hiện khổ giấy cần đặt trong driver (mặc định 108 × 47 mm). Số tem rã đông làm tròn lên bội số 6 (mặc định 6, tối đa 198). Tem 50×50 giữ 1 hàng/trang.
 - **Tem rã đông: ngày in to hơn** (giao diện `08/12/2026-b`), theo anh John (xin gấp đôi): ngày đặt tối đa 7,8 mm, `ptFit` tự co cho vừa bề ngang tem nên thực tế khoảng 6,7 mm (gần 1,7 lần bản cũ 3,9 mm, to nhất mà vẫn vừa 35 mm). Chữ nhãn 2,5 mm, lề ngang 0,8 mm, khoảng cách dòng thu lại cho vừa cao 22 mm.
+- **Tem rã đông: ngày 1,4 lần** (giao diện `08/12/2026-c`), anh John chốt: ngày 5,5 mm (1,4 × 3,9), chữ nhãn trở lại 2,8 mm, lề ngang 1,5 mm, chữ cách ngày 0,8 mm, 2 cụm cách 2 mm.
 
 **Thay đổi ngày 07/12/2026**
 
