@@ -614,7 +614,7 @@
               <i class="bi bi-cloud-arrow-up-fill" style="font-size:32px;color:#7c3aed;"></i>
               <div class="fw-bold">Bấm để chọn hoặc kéo thả file vào đây</div>
               <div class="small text-muted">Chọn chung một lần: file <b>order line</b> D365 (.xlsx) và <b>PO gốc</b> của khách (.pdf), nhiều file cũng được. App tự phân loại.</div>
-              <div class="small text-muted">PO tự nhận dạng <b>WinMart</b>, <b>Co.op</b> (JDA), <b>GO! / Big C</b>. Không có PO thì chỉ tạo bảng confirm, không đối chiếu giá.</div>
+              <div class="small text-muted">PO tự nhận dạng <b>WinMart</b>, <b>Co.op</b> (JDA: P.O. Confirmation Report và Purchase Order), <b>GO! / Big C</b>. Không có PO thì chỉ tạo bảng confirm, không đối chiếu giá.</div>
               <input type="file" id="cfFiles" accept=".xlsx,.xls,.xlsm,.pdf" multiple style="display:none" onchange="cfAddFiles(this.files); this.value='';">
             </div>
             <div id="cfFileList" class="mt-2"></div>
@@ -2201,12 +2201,17 @@ function renderHtmlTable(matrix) {
     /* Nhận dạng PO theo khách: trả {kind, no, lines:[{bc, nm, q, price}]} – price = đơn giá trước VAT / 1 đơn vị lẻ */
     function cfParsePo(txt) {
       var lines = [], no = '', kind, m, re, mm;
-      if (txt.indexOf('P.O. Confirmation Report') >= 0) {           // Co.op (JDA) – không có barcode
+      if (txt.indexOf('JDA Software') >= 0 && /P\/O Number\s*[-:]/.test(txt)) {   // Co.op (JDA) – không có barcode
+        // 2 mẫu: POM346 "P.O. Confirmation Report" (có cột Retail, Extended Retail) và POM343 "Purchase Order" (chỉ có Cost)
         kind = 'Co.op';
-        mm = /P\/O Number-\s*([\d-]+)/.exec(txt); no = mm ? mm[1] : '';
-        re = /^\s*(\d{7}-\d)\s+(.*?)\s+(?:\d{10,}\s+)?EA\s+[A-Z]\d+\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d,.]+)\s+([\d,.]+)\s*$/gm;
+        mm = /P\/O Number\s*[-:]\s*([\d-]+)/.exec(txt); no = mm ? mm[1] : '';
+        var retail = txt.indexOf('P.O. Confirmation Report') >= 0;
+        re = /^\s*(\d{7}-\d)\s+(.*?)\s+(?:\d{10,}\s+)?EA\s+[A-Z]\d+((?:\s+[\d,]*\.\d+)+)\s*$/gm;
         while ((m = re.exec(txt))) {
-          var q = parseFloat(m[7]), ext = parseFloat(m[10].replace(/,/g, ''));
+          var nums = m[3].trim().split(/\s+/).map(function (x) { return parseFloat(x.replace(/,/g, '')); });
+          // Confirmation: Retail, Cost, Net, CS, Pcs, Rec, Ext.Retail, Ext.Cost (8 số); Purchase Order: Cost, Net, CS, Pcs, Rec, Ext.Cost (6 số)
+          if (nums.length !== (retail ? 8 : 6)) continue;
+          var q = nums[retail ? 4 : 3], ext = nums[nums.length - 1];
           lines.push({ bc: null, sku: m[1], nm: m[2].trim(), q: q, price: q ? Math.round(ext / q * 100) / 100 : 0 });
         }
       } else if (txt.indexOf('PURCHASE NOTE') >= 0 && txt.indexOf('Order No') >= 0) {   // GO! / Big C (Central Retail)
