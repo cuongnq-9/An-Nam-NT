@@ -117,8 +117,8 @@ jobs:
           cp -v Code.gs "$RUNNER_TEMP/gas/$GAS_CODE_FILE"
           shopt -s nullglob
           for f in *.gs *.html *.js appsscript.json; do
-            [ "$f" = "Code.gs" ] && continue
-            cp -v "$f" "$RUNNER_TEMP/gas/$f"
+            [ -f "$f" ] || continue
+            [ "$f" = "Code.gs" ] || cp -v "$f" "$RUNNER_TEMP/gas/$f"
           done
 
       - name: Đẩy code lên Apps Script
