@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 08/12/2026 · Phiên bản hiện tại: **giao diện 08/12/2026-d · máy chủ 2026-12-06c**
+> Cập nhật: 08/12/2026 · Phiên bản hiện tại: **giao diện 08/12/2026-e · máy chủ 2026-12-06c**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -41,6 +41,11 @@ CLAUDE.md              ← tài liệu này
 
 **Thay đổi ngày 08/12/2026**
 
+- **Confirm ĐH: PO Lotte Mart, đối chiếu thêm thuế** (giao diện `08/12/2026-e`, chỉ sửa `cs.html`, máy chủ giữ nguyên), theo anh John:
+  - Nhận dạng `LOTTE` + `Ord slip no` → **Lotte** (mẫu "Ord sheet", trang PDF xoay ngang). Mỗi mặt hàng 3 dòng: Prod cd + BarCode / Seq, Spec, Uom, Ord unit, Ord qty, Sply qty, Sply prc, Sply amt, Tax rt / tên hàng. Số PO = Ord slip no (`261207-01013-00025`); chia nhiều PO so cả dạng chỉ có số (`cfReqMatch`).
+  - Ghép theo barcode. Đơn giá = **Sply prc** (giá 1 đơn vị lẻ). **Thuế**: Tax rt 8 = 8%, so với `Item sales tax group` của order line (VATIT8 = 8%, VATIT10 = 10%, VATITKKT = 0%, nhóm khác lấy số trong tên). Lệch thì Comment ghi `Sai thuế (HT 10%, PO 8%)`. Bảng đối chiếu thêm 2 cột **Thuế hệ thống / Thuế PO** (chỉ khi PO có cột thuế), tiêu đề "ĐỐI CHIẾU GIÁ, THUẾ".
+  - Số lượng PO = Ord qty × Uom (quy cách), chỉ đọc để hiểu, **không đối chiếu** (anh John); dùng khi ghép dự phòng theo số lượng.
+  - `cfPdfText` đổi tọa độ chữ theo trang đã xoay (`page.getViewport().transform`), PDF không xoay ra chữ y như cũ.
 - **Confirm ĐH: đọc thêm PO Co.op mẫu "Purchase Order"** (giao diện `08/12/2026-d`, chỉ sửa `cs.html`, máy chủ giữ nguyên), theo anh John: ngoài mẫu JDA POM346 `P.O. Confirmation Report` (có cột Retail), Co.op còn gửi mẫu POM343 `Purchase Order` (chỉ có Cost, `P/O Number:` có dấu hai chấm). `cfParsePo` nhận cả 2 mẫu khi có `JDA Software` + `P/O Number`; số lượng = Qty Ord Pcs, đơn giá = Extended Cost / số lượng. Đã thử trên file thật anh gửi (PO 105761104-00).
 - **Tem rã đông in 2 hàng mỗi trang** (giao diện `08/12/2026-a`, chỉ sửa giao diện, máy chủ giữ nguyên), theo anh John: trước đây mỗi trang in 1 hàng (108 × 22 mm) nhưng driver máy trạm đặt khổ cao hơn nên Chrome canh giữa, chữ rơi vào khe giữa 2 hàng tem. Nay `PT_TYPES.thaw.rows = 2`: mỗi trang = 2 hàng × 3 tem, cao `tsPageH` = 22 + khe + 22 mm. Trạm in có ô **Khe giữa 2 hàng (mm)** (`annt_ts_cfg['35'].vg`, mặc định 3) và hiện khổ giấy cần đặt trong driver (mặc định 108 × 47 mm). Số tem rã đông làm tròn lên bội số 6 (mặc định 6, tối đa 198). Tem 50×50 giữ 1 hàng/trang.
 - **Tem rã đông: ngày in to hơn** (giao diện `08/12/2026-b`), theo anh John (xin gấp đôi): ngày đặt tối đa 7,8 mm, `ptFit` tự co cho vừa bề ngang tem nên thực tế khoảng 6,7 mm (gần 1,7 lần bản cũ 3,9 mm, to nhất mà vẫn vừa 35 mm). Chữ nhãn 2,5 mm, lề ngang 0,8 mm, khoảng cách dòng thu lại cho vừa cao 22 mm.
@@ -52,7 +57,7 @@ CLAUDE.md              ← tài liệu này
   - Tab con thứ 2 trong màn hình Xử lý đơn hàng (`csorder`), giữa "Xử lý đơn hàng" và "In manual picking list" (`showSub('confirm')`, khung `#subConfirm`).
   - CS chọn 1 hoặc nhiều file **order line** D365 (cần các cột Sales order, Customer requisition, Bar code, Item number, Product name, Batch number, Shelf-life %, Quantity, Unit, Unit price, Discount, Discount percent, Deliver remainder, Available physical, Reason Cancel/Return, Item sales tax group, Net amount; Comment2 nếu có) và PO gốc PDF (không bắt buộc).
   - Chạy **hoàn toàn trên trình duyệt** (hàm `cf*` trong `cs.html`): SheetJS đọc order line, pdf.js 3.11.174 đọc chữ PDF (dựng lại dòng giống pdfplumber), ExcelJS 4.4.0 ghi file. Thư viện tải khi mở tab (jsDelivr). PDF dạng ảnh scan chưa đọc được.
-  - Nhận dạng PO: `JDA Software` + `P/O Number` (mẫu `P.O. Confirmation Report` hoặc `Purchase Order`, từ `08/12/2026-d`) → **Co.op** (JDA, ghép theo thứ tự dòng), `PURCHASE NOTE` + `Order No` → **GO!/Big C**, còn lại **WinMart** (ghép theo barcode, dòng chưa khớp ghép theo số lượng + giá gần nhất). Nhiều PO thì chia dòng theo Customer requisition.
+  - Nhận dạng PO: `JDA Software` + `P/O Number` (mẫu `P.O. Confirmation Report` hoặc `Purchase Order`, từ `08/12/2026-d`) → **Co.op** (JDA, ghép theo thứ tự dòng), `PURCHASE NOTE` + `Order No` → **GO!/Big C**, `LOTTE` + `Ord slip no` → **Lotte** (đối chiếu cả thuế, từ `08/12/2026-e`), còn lại **WinMart** (ghép theo barcode, dòng chưa khớp ghép theo số lượng + giá gần nhất). Nhiều PO thì chia dòng theo Customer requisition.
   - Đánh dấu giống Python: hàng tặng (Unit price = 0), SL < ngưỡng (ô D2 mẫu, mặc định 50%), thiếu hàng, lý do hủy (dịch tiếng Việt), Comment2, **Sai giá**. File kết quả `.xlsx` (anh John bỏ macro): bảng đối chiếu giá trên cùng + sheet Confirm như FORM. Đã so từng ô với kết quả Python trên file thật anh gửi (PO GO!).
   - Mẫu FORM là `cs-confirm-form.xlsx` (làm từ file confirm mẫu anh gửi, đã xóa dữ liệu), tải từ GitHub Pages. Muốn đổi mẫu thì thay file này.
   - Từ giao diện `07/12/2026-b` (theo anh John): **1 ô chọn file chung** (bấm hoặc kéo thả, `cfPicked`), app tự phân loại theo đuôi: `.xlsx/.xls/.xlsm` = order line, `.pdf` = PO; chọn thêm nhiều lần được, bấm ✕ bỏ từng file. Kết quả **hiện trên màn hình** đúng như sheet Confirm (bảng đối chiếu giá + bảng confirm, `cfSheetHtml` dựng từ chính file Excel, style nội tuyến), nút **Copy bảng (dán email)** chép HTML giữ màu/chữ đậm/khung (`cfCopy`, ClipboardItem, dự phòng bôi đen + execCommand), nút **Tải file Excel** riêng (không còn tự tải).

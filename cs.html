@@ -614,7 +614,7 @@
               <i class="bi bi-cloud-arrow-up-fill" style="font-size:32px;color:#7c3aed;"></i>
               <div class="fw-bold">Bấm để chọn hoặc kéo thả file vào đây</div>
               <div class="small text-muted">Chọn chung một lần: file <b>order line</b> D365 (.xlsx) và <b>PO gốc</b> của khách (.pdf), nhiều file cũng được. App tự phân loại.</div>
-              <div class="small text-muted">PO tự nhận dạng <b>WinMart</b>, <b>Co.op</b> (JDA: P.O. Confirmation Report và Purchase Order), <b>GO! / Big C</b>. Không có PO thì chỉ tạo bảng confirm, không đối chiếu giá.</div>
+              <div class="small text-muted">PO tự nhận dạng <b>WinMart</b>, <b>Co.op</b> (JDA: P.O. Confirmation Report và Purchase Order), <b>Lotte</b> (đối chiếu cả thuế), <b>GO! / Big C</b>. Không có PO thì chỉ tạo bảng confirm, không đối chiếu giá.</div>
               <input type="file" id="cfFiles" accept=".xlsx,.xls,.xlsm,.pdf" multiple style="display:none" onchange="cfAddFiles(this.files); this.value='';">
             </div>
             <div id="cfFileList" class="mt-2"></div>
@@ -2143,6 +2143,12 @@ function renderHtmlTable(matrix) {
       if (t.indexOf('.') >= 0) t = t.replace(/0+$/, '').replace(/\.$/, '');
       return t;
     }
+    function cfReqMatch(a, b) {
+      a = cfReqn(a); b = cfReqn(b);
+      if (a === b) return true;
+      var da = a.replace(/\D/g, ''), db = b.replace(/\D/g, '');
+      return da.length >= 6 && da === db;
+    }
     function cfReqn(x) { return String(x === null || x === undefined ? '' : x).trim().replace(/\.+$/, ''); }
     function cfNorm(b) { return String(b).replace(/^0+/, ''); }
 
@@ -2173,8 +2179,11 @@ function renderHtmlTable(matrix) {
       for (var p = 1; p <= doc.numPages; p++) {
         var page = await doc.getPage(p);
         var tc = await page.getTextContent();
+        // đổi sang tọa độ trang đã xoay (PDF xoay ngang như PO Lotte): x sang phải, y xuống dưới
+        var vt = page.getViewport({ scale: 1 }).transform;
         var items = tc.items.filter(function (it) { return it.str !== undefined && it.str !== ''; }).map(function (it) {
-          return { s: it.str, x: it.transform[4], y: it.transform[5], w: it.width, h: Math.abs(it.transform[3]) || it.height || 0 };
+          var t = pdfjsLib.Util.transform(vt, it.transform);
+          return { s: it.str, x: t[4], y: -t[5], w: it.width, h: Math.abs(it.transform[3]) || it.height || 0 };
         });
         items.sort(function (a, b) { return (b.y - a.y) || (a.x - b.x); });
         var lines = [];
@@ -2222,6 +2231,23 @@ function renderHtmlTable(matrix) {
           var skuOu = parseInt(m[4], 10), ou = parseInt(m[5], 10), free = parseInt(m[6], 10);
           var nm = m[2].trim().replace(/\s+Pack$/, '').replace(/^TH\d+\s+/, '');
           lines.push({ bc: m[1], nm: nm, q: skuOu * ou, free: free * skuOu, price: parseFloat(m[7].replace(/\./g, '')) });
+        }
+      } else if (/LOTTE/i.test(txt) && txt.indexOf('Ord slip no') >= 0) {   // Lotte Mart (Ord sheet) – có barcode, giá + thuế từng dòng
+        kind = 'Lotte';
+        mm = /Ord slip no\s*([\d-]+)/.exec(txt); no = mm ? mm[1] : '';
+        var L3 = txt.split('\n');
+        for (var li = 0; li < L3.length; li++) {
+          var a = /^\s*(\d-\d{6}-\d{3})\s+(\d{6,14})\b/.exec(L3[li]);
+          if (!a) continue;
+          // dòng số: Seq, Spec, Uom (quy cách), Ord unit, Ord qty, Sply qty, Sply prc, Sply amt, Tax rt
+          var b = /^\s*(\d+)\s+(?:(.*?)\s+)?(\d+)\s+([A-Za-z]+)\s+([\d,.]+)\s+([\d,.]+)\s+([\d,.]+)\s+([\d,.]+)\s+(\d+(?:\.\d+)?)\s*$/.exec(L3[li + 1] || '');
+          if (!b) continue;
+          var nmL = L3[li + 2] || '';
+          if (/^\s*\d-\d{6}-\d{3}\s/.test(nmL)) nmL = '';
+          var uom = parseFloat(b[3]) || 1, oq = parseFloat(b[5].replace(/,/g, ''));
+          lines.push({ bc: a[2], sku: a[1], nm: nmL.trim(), q: oq * uom, ordq: oq, uom: uom, unit: b[4],
+            price: parseFloat(b[7].replace(/,/g, '')), tax: parseFloat(b[9]) });
+          li += 2;
         }
       } else {                                                       // WinMart
         kind = 'WinMart';
@@ -2324,8 +2350,11 @@ function renderHtmlTable(matrix) {
         }
         pricechk.push({ bc: ws.getCell(v, 1).value || '', it: col('Item number'), nm: pn.split(' /')[0], up: col('Unit price'), g: g, k: k, q: Number(q), req: cfReqn(col('Customer requisition')), row: v,
           so: cfStr(so), batch: ws.getCell(v, 4).value, se: col('Shelf-life %'), qtyTxt: ws.getCell(v, 6).value, hq: col('Deliver remainder'), av: col('Available physical'), L: L });
-        var vat = CF_VAT[col('Item sales tax group')] || 0, n = Number(col('Net amount')) || 0;
+        var tg = cfStr(col('Item sales tax group')), vat = CF_VAT[tg] || 0, n = Number(col('Net amount')) || 0;
+        var vp = CF_VAT[tg] !== undefined ? Math.round(CF_VAT[tg] * 100) : (/(\d+(?:\.\d+)?)/.exec(tg) ? parseFloat(/(\d+(?:\.\d+)?)/.exec(tg)[1]) : null);
         pricechk[pricechk.length - 1].vat = vat;
+        pricechk[pricechk.length - 1].vatPct = vp;   // % thuế theo order line (null = không rõ nhóm thuế)
+        pricechk[pricechk.length - 1].vatTxt = tg;
         tong1 += n; tax1 += n * vat; tong2 += j; tax2 += j * vat; v++;
       });
       if (!pos.length) {   // dòng 1 (mapping): xóa nội dung, không ẩn
@@ -2359,7 +2388,7 @@ function renderHtmlTable(matrix) {
       var parsed = pos.map(function (p) { var r = cfParsePo(p.txt); r.file = p.name; return r; });
       parsed.forEach(function (P) {
         poNos.push(P.no);
-        var sysl = allsys.filter(function (x) { return parsed.length === 1 || cfReqn(x.req) === cfReqn(P.no); });
+        var sysl = allsys.filter(function (x) { return parsed.length === 1 || cfReqMatch(x.req, P.no); });
         info.pos.push({ file: P.file, kind: P.kind, no: P.no, lines: P.lines.length, sys: sysl.length });
         if (P.lines.every(function (p) { return p.bc; })) {   // ghép theo barcode
           var pm = new Map(), used = new Set();
@@ -2388,23 +2417,33 @@ function renderHtmlTable(matrix) {
       var poNo = poNos.join(' + ');
       info.poNo = poNo;
       fallback.forEach(function (f) { info.notes.push('Ghép theo số lượng: ' + f[0].it + ' (' + f[0].bc + ') ↔ ' + f[1].bc + ' ' + f[1].nm); });
+      // PO có cột thuế (Lotte): đối chiếu thêm % thuế với Item sales tax group của order line
+      var hasTax = parsed.some(function (P) { return P.lines.some(function (l) { return l.tax !== undefined; }); });
+      function pct(v) { return v === null || v === undefined ? null : (Math.round(v * 100) / 100) + '%'; }
       var bad = [];
       pairs.forEach(function (pr) {
         var x = pr[0], p = pr[1];
-        if (x && p && Math.abs(x.g - p.price) < 1) return;
-        if (x && p) {   // sai giá → thêm "Sai giá" vào Comment dòng confirm
+        var priceOk = x && p && Math.abs(x.g - p.price) < 1;
+        var taxOk = !(x && p && p.tax !== undefined) || (x.vatPct !== null && Math.abs(x.vatPct - p.tax) < 0.01);
+        if (priceOk && taxOk) return;
+        if (x && p) {   // sai giá / sai thuế → thêm vào Comment dòng confirm
+          var msg = [];
+          if (!priceOk) msg.push('Sai giá');
+          if (!taxOk) msg.push('Sai thuế (HT ' + (x.vatPct === null ? (x.vatTxt || '?') : pct(x.vatPct)) + ', PO ' + pct(p.tax) + ')');
           var lc = ws.getCell(x.row, 12), cur = String(lc.value || '').trim();
-          lc.value = (cur ? cur.replace(/,+$/, '').trim() + ', ' : '') + 'Sai giá';
+          lc.value = (cur ? cur.replace(/,+$/, '').trim() + ', ' : '') + msg.join(', ');
           x.L = lc.value;
           var f = cfFont(lc); cfSet(lc, 'font', cfFontNew(f, { bold: f.bold, italic: f.italic, color: CF_RED }));
         }
-        if (x) bad.push([x.bc, x.it, x.nm, x.up, x.k || null, x.g, p ? p.price : null]);
-        else bad.push([p.bc, null, p.nm, null, null, null, p.price]);
+        var row = x ? [x.bc, x.it, x.nm, x.up, x.k || null, x.g, p ? p.price : null] : [p.bc, null, p.nm, null, null, null, p.price];
+        if (hasTax) row.push(x ? (x.vatPct === null ? (x.vatTxt || null) : pct(x.vatPct)) : null, p && p.tax !== undefined ? pct(p.tax) : null);
+        bad.push(row);
       });
-      info.bad = bad;
+      info.bad = bad; info.hasTax = hasTax;
       var SPAN = [[1, 1], [2, 2], [3, 3], [4, 4], [5, 6], [7, 7], [8, 9]];
       var head = ['Bar code', 'Item number', 'Product name', 'Unit Price', 'CTKM', 'Giá hệ thống\n(sau KM)', 'Giá PO'];
-      var body = bad.length ? bad : [['Không có mã sai giá – đơn hệ thống khớp 100% giá PO']];
+      if (hasTax) { SPAN.push([10, 10], [11, 11]); head.push('Thuế hệ thống', 'Thuế PO'); }
+      var body = bad.length ? bad : [[hasTax ? 'Không có mã sai giá, sai thuế – đơn hệ thống khớp 100% giá và thuế PO' : 'Không có mã sai giá – đơn hệ thống khớp 100% giá PO']];
       var n = body.length + 2;
       // chèn n dòng trên cùng: bỏ gộp ô, dời ô xuống n dòng, gộp lại (giống openpyxl insert_rows)
       var merges = (ws.model.merges || []).slice();
@@ -2433,7 +2472,7 @@ function renderHtmlTable(matrix) {
       var blank = cfClone(ws.getCell(2000, 1).style);
       for (c = 1; c <= 56; c++) { var bcl = ws.getCell(n + 1, c); bcl.value = null; bcl.style = cfClone(blank); }
       ws.getRow(n + 1).hidden = false; ws.getRow(n + 1).height = undefined;
-      var t = ws.getCell(1, 1); t.value = 'ĐỐI CHIẾU GIÁ HỆ THỐNG vs PO ' + poNo; t.font = { name: 'Calibri', size: 12, bold: true, color: { argb: 'FFC00000' } };
+      var t = ws.getCell(1, 1); t.value = (hasTax ? 'ĐỐI CHIẾU GIÁ, THUẾ HỆ THỐNG vs PO ' : 'ĐỐI CHIẾU GIÁ HỆ THỐNG vs PO ') + poNo; t.font = { name: 'Calibri', size: 12, bold: true, color: { argb: 'FFC00000' } };
       ws.getColumn('F').width = ws.getColumn('E').width;
       var thin = { style: 'thin', color: { argb: 'FF999999' } }, BD = { top: thin, bottom: thin, left: thin, right: thin };
       function put(rr, vals, hdr) {
@@ -2451,7 +2490,7 @@ function renderHtmlTable(matrix) {
             st2.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
           } else {
             st2.font = { name: 'Calibri', size: 11, bold: !bad.length };
-            st2.alignment = { vertical: 'middle', wrapText: sp[0] === 3 };
+            st2.alignment = { vertical: 'middle', wrapText: sp[0] === 3, horizontal: sp[0] >= 10 ? 'center' : undefined };
             if (sp[0] === 4 || sp[0] === 7 || sp[0] === 8) st2.numFmt = '#,##0';
           }
           ce.style = st2;
@@ -2461,8 +2500,8 @@ function renderHtmlTable(matrix) {
       put(2, head, true); ws.getRow(2).height = 45;
       if (bad.length) bad.forEach(function (row, i) { put(3 + i, row); });
       else {
-        put(3, body[0].concat([null, null, null, null, null, null]));
-        ws.unMergeCells('E3:F3'); ws.unMergeCells('H3:I3'); ws.mergeCells('A3:I3');
+        put(3, body[0].concat([null, null, null, null, null, null, null, null]));
+        ws.unMergeCells('E3:F3'); ws.unMergeCells('H3:I3'); ws.mergeCells(hasTax ? 'A3:K3' : 'A3:I3');
       }
     }
 
