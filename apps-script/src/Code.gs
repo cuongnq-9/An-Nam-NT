@@ -95,7 +95,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-06c';
+const CODE_VERSION = '2026-12-10a';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -2466,7 +2466,18 @@ const DEBT_HEADERS = ['Mã đơn', 'Mã KH', 'Tên KH', 'Sale phụ trách', 'Pa
 // Đơn đã có Sale phụ trách thì luôn theo sale đó (không đổi được). Cột D vẫn do đồng bộ BC ghi lại như cũ.
 let DEBT_SALES_MEMO_ = null;
 const debtSaleUsers_ = () => DEBT_SALES_MEMO_ || (DEBT_SALES_MEMO_ = activeUsers_().filter(x => x.role === 'sale').map(x => x.name));
-const debtOwnerOk_ = r => { const d = String(r[3] || '').trim(); return !!d && debtSaleUsers_().some(n => normName_(n) === normName_(d) || sameMan_(n, d)); };
+// Tài khoản sale khớp cột D: trùng đủ họ tên; hoặc cột D chỉ là tên gọi 1 chữ (VD "Duy") và đúng 1 tài khoản sale có tên gọi đó.
+// Không còn so ngược "tên tài khoản 1 chữ khớp tên cuối cột D" (theo anh John 10/12/2026): tài khoản sale tên ngắn "Hùng"
+// từng làm mọi đơn có cột D "... Hùng" bị coi là có sale, kế toán không thấy ô chọn người thu nợ.
+const debtOwnerOf_ = r => {
+  const d = normName_(r[3]); if (!d) return '';
+  const users = debtSaleUsers_();
+  const exact = users.find(n => normName_(n) === d); if (exact) return exact;
+  if (d.indexOf(' ') !== -1) return '';
+  const m = users.filter(n => normName_(n).split(' ').pop() === d);
+  return m.length === 1 ? m[0] : '';
+};
+const debtOwnerOk_ = r => !!debtOwnerOf_(r);
 const debtColl_ = r => debtOwnerOk_(r) ? '' : String(r[15] || '').trim();                  // sale thu nợ (chỉ khi chưa có sale)
 const debtSale_ = r => debtColl_(r) || String(r[3] || '').trim();                            // người thu: sale phụ trách / sale thu nợ
 const debtMine_ = (u, r) => { const c = debtColl_(r), d = String(r[3] || '').trim(); return c ? isMine_(u, c) : !!d && isMine_(u, d); };
@@ -3034,7 +3045,7 @@ function debtView_(u, r, cust, open, today, all) {
   const du = dd ? dueOf_(term, dd) : { due: '', remind: '' };
   if (!all && du.remind && dayNo_(du.remind) > today) return null;         // chưa tới ngày nhắc (chế độ "Nợ đến hạn")
   const f = d => d ? Utilities.formatDate(d, 'GMT+7', 'dd/MM/yyyy') : '';
-  return { so: String(r[0]), acc: String(r[1]), name: String(r[2]), sale: debtSale_(r), collector: debtColl_(r), nosale: !debtOwnerOk_(r), orig: String(r[3] || '').trim(), term: term, dno: dd ? dayNo_(dd) : 1e9, row: r.__i || 0,
+  return { so: String(r[0]), acc: String(r[1]), name: String(r[2]), sale: debtSale_(r), collector: debtColl_(r), nosale: !debtOwnerOk_(r), owner: debtOwnerOf_(r), orig: String(r[3] || '').trim(), term: term, dno: dd ? dayNo_(dd) : 1e9, row: r.__i || 0,
            date: f(dd), due: f(du.due), amount: num_(r[6]), src: String(r[7] || ''), status: st,
            by: String(r[11] || ''), at: r[12] instanceof Date ? Utilities.formatDate(r[12], 'GMT+7', 'dd/MM HH:mm') : String(r[12] || ''),
            overdue: du.due ? today - dayNo_(du.due) : 0, note: String(r[13] || ''),
