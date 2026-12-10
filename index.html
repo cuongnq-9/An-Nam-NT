@@ -1491,8 +1491,8 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '08/12/2026-e';
-const NEED_SERVER = '2026-12-06b';      // phiên bản Code.gs tương ứng
+const APP_VER = '10/12/2026-a';
+const NEED_SERVER = '2026-12-10a';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
   try {
@@ -3569,6 +3569,8 @@ async function dbAction(action){
     const all = DB.data.groups.reduce((a, g) => a.concat(g.items), []);
     const nos = all.filter(x => DB.sel[x.so] && (x.nosale !== undefined ? x.nosale : (!x.sale || x.collector)));
     if (nos.length) { dbAskPick(sos, nos); return; }
+    dbAskList(sos.map(so => all.find(x => x.so === so)).filter(x => x));
+    return;
   }
   const T = { done: ['Hoàn thành công nợ?', 'Hoàn thành – đã thu 100% số tiền nợ (không nhắc nữa)'], ask: ['Yêu cầu thu nợ?', 'Yêu cầu thu nợ (hiện cho Manager, Sale)'],
               remove: ['Xóa khỏi danh sách?', 'Đã xóa khỏi danh sách (không hiện trong báo cáo công nợ nữa)'] }[action];
@@ -3581,6 +3583,21 @@ async function dbAction(action){
     finally { loading(false); }
   };
 }
+/* Gửi YC thu nợ: hiện rõ mỗi đơn gửi cho ai (đơn có sale phụ trách = cột D khớp tài khoản sale, không đổi được) */
+const dbAskWho = x => x.nosale ? (x.collector ? esc(x.collector) + ' <span class="muted">(người thu nợ)</span>' : '<span class="tag-od">Chưa có sale</span>')
+  : esc(x.orig || x.sale) + (x.owner && x.owner !== x.orig ? ' <span class="muted">(tài khoản sale ' + esc(x.owner) + ')</span>' : '') + ' <span class="muted">· sale phụ trách</span>';
+const dbAskRows = xs => `<div style="max-height:40vh;overflow:auto;font-size:13.5px;margin:6px 0">${xs.slice(0, 40).map(x => `<div style="padding:3px 0;border-bottom:1px solid #eee"><b>${esc(x.so)}</b> · ${esc(x.name)}<br>→ ${dbAskWho(x)}</div>`).join('')}${xs.length > 40 ? `<div class="muted">… và ${xs.length - 40} đơn khác</div>` : ''}</div>`;
+function dbAskList(xs){
+  modal(`<h3>Yêu cầu thu nợ?</h3><p>Gửi yêu cầu thu nợ <b>${xs.length}</b> đơn cho đúng sale phụ trách:</p>${dbAskRows(xs)}
+    <p class="muted" style="font-size:12.5px">Các đơn này đã có sale phụ trách (tên cột D khớp 1 tài khoản sale đang hoạt động) nên không chọn người thu khác được.</p>
+    <div class="modal-actions"><button class="btn light" onclick="closeModal()">Hủy</button><button class="btn" id="db-ok">Gửi yêu cầu</button></div>`);
+  $('db-ok').onclick = async () => {
+    closeModal(); loading(true);
+    try { const r = await api('debtSetStatus', xs.map(x => x.so), 'ask'); toast(`Đã gửi yêu cầu thu nợ ${r.updated} đơn`); await loadDebt(); }
+    catch (e) { toast(e.message, 5000); }
+    finally { loading(false); }
+  };
+}
 /* Gửi YC thu nợ có đơn không có sale phụ trách: kế toán chọn sale thu nợ (chỉ áp cho các đơn đó, đơn có sale giữ nguyên) */
 function dbAskPick(sos, nos){
   const list = DB.data.collectors || [];
@@ -3590,7 +3607,7 @@ function dbAskPick(sos, nos){
   modal(`<h3>Yêu cầu thu nợ</h3>
     <p><b>${nos.length}</b> đơn chưa có sale phụ trách: <b>${esc(nos.slice(0, 8).map(x => x.so).join(', '))}${nos.length > 8 ? '…' : ''}</b>. Chọn người sẽ thu nợ các đơn này:</p>
     <select class="inp" id="db-coll"><option value="">– Chọn người thu nợ –</option>${list.map(n => `<option ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
-    ${other ? `<p class="muted" style="font-size:13px">${other} đơn còn lại đã có sale phụ trách, gửi yêu cầu cho đúng sale đó.</p>` : ''}
+    ${other ? `<p class="muted" style="font-size:13px">${other} đơn còn lại đã có sale phụ trách, gửi yêu cầu cho đúng sale đó:</p>${dbAskRows(DB.data.groups.reduce((a, g) => a.concat(g.items), []).filter(x => sos.indexOf(x.so) !== -1 && nos.indexOf(x) === -1))}` : ''}
     <div class="modal-actions"><button class="btn light" onclick="closeModal()">Hủy</button><button class="btn" id="db-ok">Gửi yêu cầu</button></div>`);
   $('db-ok').onclick = async () => {
     const c = $('db-coll').value;

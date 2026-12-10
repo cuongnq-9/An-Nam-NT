@@ -95,7 +95,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-06c';
+const CODE_VERSION = '2026-12-10a';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -2466,7 +2466,18 @@ const DEBT_HEADERS = ['Mã đơn', 'Mã KH', 'Tên KH', 'Sale phụ trách', 'Pa
 // Đơn đã có Sale phụ trách thì luôn theo sale đó (không đổi được). Cột D vẫn do đồng bộ BC ghi lại như cũ.
 let DEBT_SALES_MEMO_ = null;
 const debtSaleUsers_ = () => DEBT_SALES_MEMO_ || (DEBT_SALES_MEMO_ = activeUsers_().filter(x => x.role === 'sale').map(x => x.name));
-const debtOwnerOk_ = r => { const d = String(r[3] || '').trim(); return !!d && debtSaleUsers_().some(n => normName_(n) === normName_(d) || sameMan_(n, d)); };
+// Tài khoản sale khớp cột D: trùng đủ họ tên; hoặc cột D chỉ là tên gọi 1 chữ (VD "Duy") và đúng 1 tài khoản sale có tên gọi đó.
+// Không còn so ngược "tên tài khoản 1 chữ khớp tên cuối cột D" (theo anh John 10/12/2026): tài khoản sale tên ngắn "Hùng"
+// từng làm mọi đơn có cột D "... Hùng" bị coi là có sale, kế toán không thấy ô chọn người thu nợ.
+const debtOwnerOf_ = r => {
+  const d = normName_(r[3]); if (!d) return '';
+  const users = debtSaleUsers_();
+  const exact = users.find(n => normName_(n) === d); if (exact) return exact;
+  if (d.indexOf(' ') !== -1) return '';
+  const m = users.filter(n => normName_(n).split(' ').pop() === d);
+  return m.length === 1 ? m[0] : '';
+};
+const debtOwnerOk_ = r => !!debtOwnerOf_(r);
 const debtColl_ = r => debtOwnerOk_(r) ? '' : String(r[15] || '').trim();                  // sale thu nợ (chỉ khi chưa có sale)
 const debtSale_ = r => debtColl_(r) || String(r[3] || '').trim();                            // người thu: sale phụ trách / sale thu nợ
 const debtMine_ = (u, r) => { const c = debtColl_(r), d = String(r[3] || '').trim(); return c ? isMine_(u, c) : !!d && isMine_(u, d); };
@@ -2792,6 +2803,8 @@ const OPEN_HEADERS2 = ['Mã đơn', 'Mã KH', 'Tên KH', 'Sale phụ trách', 'N
 const AMT_HEADERS = ['Mã đơn', 'Số tiền thực tế', 'Cập nhật bởi', 'Cập nhật lúc'];
 
 const debtCanEdit_ = u => DEBT_EDIT_ROLES.indexOf(u.role) !== -1;
+// Kế toán / admin luôn xem mọi đơn công nợ, kể cả khi Phạm vi dữ liệu đặt "chỉ của mình" (10/12/2026).
+const debtOwn_ = u => scopeOf_(u) === 'own' && !debtCanEdit_(u);
 function requireDebtEdit_(token) {
   const u = requireFeature_(token, 'congno');
   if (!debtCanEdit_(u)) throw new Error('Chỉ kế toán hoặc admin được thực hiện thao tác này.');
@@ -2855,7 +2868,7 @@ function debtWriteBalances_(ledger) {
 /** Danh sách khách hàng (kèm dư nợ tự tính). Sale: chỉ khách của mình. */
 function debtCustList(token) {
   const u = requireFeature_(token, 'congno');
-  const own = scopeOf_(u) === 'own';
+  const own = debtOwn_(u);
   const cust = debtCustomers_(), led = debtLedger_(), b = debtBalances_(led);
   let rows = Object.keys(cust).map(k => cust[k]).filter(c => !own || isMine_(u, c.sale))
     .map(c => ({ acc: c.acc, name: c.name, inv: c.inv, sale: c.sale, term: c.term, bal: b[key_(c.acc)] ? b[key_(c.acc)].bal : 0,
@@ -3025,7 +3038,7 @@ function debtView_(u, r, cust, open, today, all) {
   const st = String(r[10] || DEBT_ST.WAIT);
   if (!debtOpenSt_(st)) return null;
   if (!debtCanEdit_(u) && st !== DEBT_ST.ASK) return null;
-  if (scopeOf_(u) === 'own' && !debtMine_(u, r)) return null;
+  if (debtOwn_(u) && !debtMine_(u, r)) return null;
   if (debtDayOk_(r[5]) === false && !open[key_(r[0])]) return null;     // chỉ đơn từ 01/11/2026 hoặc trong DS nợ phải thu
   const ci = cust[key_(r[1])];
   const term = (ci && ci.term) || normTerm_(r[4]);
@@ -3034,7 +3047,7 @@ function debtView_(u, r, cust, open, today, all) {
   const du = dd ? dueOf_(term, dd) : { due: '', remind: '' };
   if (!all && du.remind && dayNo_(du.remind) > today) return null;         // chưa tới ngày nhắc (chế độ "Nợ đến hạn")
   const f = d => d ? Utilities.formatDate(d, 'GMT+7', 'dd/MM/yyyy') : '';
-  return { so: String(r[0]), acc: String(r[1]), name: String(r[2]), sale: debtSale_(r), collector: debtColl_(r), nosale: !debtOwnerOk_(r), orig: String(r[3] || '').trim(), term: term, dno: dd ? dayNo_(dd) : 1e9, row: r.__i || 0,
+  return { so: String(r[0]), acc: String(r[1]), name: String(r[2]), sale: debtSale_(r), collector: debtColl_(r), nosale: !debtOwnerOk_(r), owner: debtOwnerOf_(r), orig: String(r[3] || '').trim(), term: term, dno: dd ? dayNo_(dd) : 1e9, row: r.__i || 0,
            date: f(dd), due: f(du.due), amount: num_(r[6]), src: String(r[7] || ''), status: st,
            by: String(r[11] || ''), at: r[12] instanceof Date ? Utilities.formatDate(r[12], 'GMT+7', 'dd/MM HH:mm') : String(r[12] || ''),
            overdue: du.due ? today - dayNo_(du.due) : 0, note: String(r[13] || ''),
@@ -3047,7 +3060,7 @@ function debtReport(token, opt) {
   const fresh = props.getProperty('DEBT_CODE_VER') !== CODE_VERSION;
   debtSync_(!!opt.force || fresh);
   if (fresh) props.setProperty('DEBT_CODE_VER', CODE_VERSION);
-  const canEdit = debtCanEdit_(u), own = scopeOf_(u) === 'own';
+  const canEdit = debtCanEdit_(u), own = debtOwn_(u);
   const cust = debtCustomers_(), open = debtOpenList_(), today = dayNo_(new Date());
   const led = debtLedger_(), bal = debtBalances_(led);
   const talk = canEdit || !opt.countOnly ? debtTalkStats_(u) : {};
@@ -3100,7 +3113,7 @@ function debtExport(token, p) {
   const u = requireFeature_(token, 'congno');
   p = p || {};
   debtSync_(false);
-  const canEdit = debtCanEdit_(u), own = scopeOf_(u) === 'own';
+  const canEdit = debtCanEdit_(u), own = debtOwn_(u);
   const cust = debtCustomers_(), open = debtOpenList_(), today = dayNo_(new Date());
   const from = p.from ? dayNo_(new Date(p.from + 'T12:00:00+07:00')) : null, to = p.to ? dayNo_(new Date(p.to + 'T12:00:00+07:00')) : null;
   const q = normName_(p.q || '');
@@ -3245,7 +3258,7 @@ function debtSetStatus(token, sos, action, collector) {
       if (collector && !activeUsers_().some(x => x.role !== 'tramin' && normName_(x.name) === normName_(collector)))   // mọi user đang hoạt động (theo anh John 05/12/2026)
         throw new Error('Không tìm thấy người "' + collector + '" (tài khoản đang hoạt động).');
       const noSale = v.filter(r => want[key_(r[0])] && !debtOwnerOk_(r) && !String(r[15] || '').trim() && !collector).map(r => String(r[0]));
-      if (noSale.length) throw new Error('Đơn chưa có sale phụ trách – hãy chọn sale thu nợ:\n' + noSale.slice(0, 15).join(', ') + (noSale.length > 15 ? '…' : ''));
+      if (noSale.length) throw new Error('Đơn chưa có sale phụ trách – hãy chọn người thu nợ. Nếu không thấy ô chọn, app trên máy đang là bản cũ: tải lại app (Ctrl+F5 hoặc tắt hẳn app rồi mở lại).\n' + noSale.slice(0, 15).join(', ') + (noSale.length > 15 ? '…' : ''));
     }
     if (st === DEBT_ST.DONE) {        // Hoàn thành = đã thu 100% → bắt buộc có số tiền chính xác
       const bad = v.filter(r => want[key_(r[0])] && !debtExact_(r)).map(r => String(r[0]));
