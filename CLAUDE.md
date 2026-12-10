@@ -45,6 +45,7 @@ CLAUDE.md              ← tài liệu này
   - Nguyên nhân nghi nhất: cách so "có sale phụ trách" quá dễ dãi (`sameMan_` cả 2 chiều). Tài khoản sale có tên ngắn 1 chữ (VD "Hùng", hoặc trống Tên nhân viên nên lấy username) làm mọi đơn có cột D kết thúc bằng tên đó bị coi là có sale.
   - Nay `debtOwnerOf_`: có sale khi cột D **trùng đủ họ tên** 1 tài khoản sale đang hoạt động, hoặc cột D chỉ là tên gọi 1 chữ và đúng 1 tài khoản sale có tên gọi đó. `debtOwnerOk_` = có kết quả. `debtReport` trả thêm `owner` (tài khoản sale khớp).
   - Bấm **Gửi YC thu nợ** luôn hiện hộp liệt kê từng đơn → gửi cho ai (`dbAskList`, `dbAskRows`): đơn có sale hiện tên cột D kèm "(tài khoản sale …)" nếu khớp theo tên gọi, đơn chưa có sale vẫn hiện ô chọn người thu như cũ.
+  - Anh John báo thêm: admin thấy ô chọn, kế toán không thấy trên cùng đơn. Ô chọn không phân quyền riêng admin/kế toán (cùng `debtCanEdit_`), nên 2 khả năng: (1) máy kế toán đang chạy **giao diện cũ** (trước `05/12/2026-e`, chỉ hiện ô chọn khi cột D trống), máy chủ báo lỗi "chưa có sale" mà không có ô chọn; (2) tài khoản kế toán bị đặt Phạm vi dữ liệu "chỉ của mình" nên không thấy đơn không có sale. Sửa (2): `debtOwn_` = phạm vi own **và không phải** kế toán/admin, dùng cho `debtReport`, `debtView_`, `debtExport`, `debtCustList`. Với (1): lỗi máy chủ nay nhắc tải lại app (Ctrl+F5); kiểm tra dòng phiên bản trong Cài đặt của máy kế toán.
 
 **Thay đổi ngày 08/12/2026**
 
