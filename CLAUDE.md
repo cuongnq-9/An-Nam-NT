@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 10/12/2026 · Phiên bản hiện tại: **giao diện 11/12/2026-a · máy chủ 2026-12-10a**
+> Cập nhật: 10/12/2026 · Phiên bản hiện tại: **giao diện 11/12/2026-b · máy chủ 2026-12-10a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -87,7 +87,7 @@ CLAUDE.md              ← tài liệu này
 
 **Thay đổi ngày 11/12/2026**
 
-- **Pallet: nút Xuất Excel ở Sơ đồ kệ** (giao diện `11/12/2026-a`, chỉ sửa giao diện, máy chủ giữ nguyên), theo anh John: nút "📥 Xuất Excel" bên phải ô "Tổng đang chứa: N pallet". Xuất mọi hàng đang trên kệ R1–R4 và dãy F1–F5 từ sơ đồ đã tải (`PL.map`), mỗi dòng = 1 mã hàng + batch trên 1 pallet, xếp theo kệ/dãy → cột → tầng. Cột: Khu · Kệ/Dãy · Cột · Tầng · Vị trí · Mã tem · Mã hàng · Tên hàng · Batch · SL còn · SL cất · Cất lúc · Cất bởi. Không theo ô tìm (luôn xuất hết). Dùng `xlsDownload`.
+- **Pallet: nút Xuất Excel ở Sơ đồ kệ** (giao diện `11/12/2026-b`, chỉ sửa giao diện, máy chủ giữ nguyên), theo anh John: nút "📥 Xuất Excel" bên phải ô "Tổng đang chứa: N pallet". Xuất mọi hàng đang trên kệ R1–R4 và dãy F1–F5 từ sơ đồ đã tải (`PL.map`), mỗi dòng = 1 mã hàng + batch trên 1 pallet, xếp theo kệ/dãy → cột → tầng. Cột: Khu · Kệ/Dãy · Cột · Tầng · Vị trí · Mã tem · Mã hàng · Tên hàng · Batch · SL còn · SL cất · Cất lúc · Cất bởi. Không theo ô tìm (luôn xuất hết). Dùng `xlsDownload`.
 
 **Thay đổi ngày 05/12/2026**
 
