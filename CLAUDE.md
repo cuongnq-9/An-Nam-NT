@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 10/12/2026 · Phiên bản hiện tại: **giao diện 10/12/2026-a · máy chủ 2026-12-10a**
+> Cập nhật: 10/12/2026 · Phiên bản hiện tại: **giao diện 11/12/2026-b · máy chủ 2026-12-10a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -84,6 +84,10 @@ CLAUDE.md              ← tài liệu này
   - Hỗ trợ tạo đơn: `cs_buildSalesRows` đọc riêng cột Date, tìm dòng đầu tiên trong 90 ngày rồi chỉ đọc các cột khác từ dòng đó (sheet AFF xếp theo ngày tăng dần, ~106.000 dòng). Kết quả giống đọc cả sheet.
   - Dữ liệu 90 ngày lưu sẵn **theo khách hàng** (`cs_salesIndexPut_`: danh bạ `cs_sb2_dir` + 64 ngăn theo mã KH, CacheService 6 giờ). `searchCustomerLines` chỉ giải nén ngăn của khách khớp (`cs_salesCandidates_`); hết hạn thì dựng lại từ bảng 90 ngày đã lưu.
   - **Làm mới mỗi ngày 1 lần lúc 7:30 sáng** (theo anh John): `csWarm()` đọc lại AFF/AKD; `csWarmSetup()` (chạy tay 1 lần trong trình soạn) cài trigger 7:30 giờ Việt Nam (Google lệch ±15 phút). Bảng 90 ngày lưu khóa cố định `cs_sales_d1` 26 giờ (CacheService + sheet ẩn CS_CACHE), nên trong ngày không đọc lại AFF trừ khi bấm "Làm mới dữ liệu" hoặc cache mất hẳn.
+
+**Thay đổi ngày 11/12/2026**
+
+- **Pallet: nút Xuất Excel ở Sơ đồ kệ** (giao diện `11/12/2026-b`, chỉ sửa giao diện, máy chủ giữ nguyên), theo anh John: nút "📥 Xuất Excel" bên phải ô "Tổng đang chứa: N pallet". Xuất mọi hàng đang trên kệ R1–R4 và dãy F1–F5 từ sơ đồ đã tải (`PL.map`), mỗi dòng = 1 mã hàng + batch trên 1 pallet, xếp theo kệ/dãy → cột → tầng. Cột: Khu · Kệ/Dãy · Cột · Tầng · Vị trí · Mã tem · Mã hàng · Tên hàng · Batch · SL còn · SL cất · Cất lúc · Cất bởi. Không theo ô tìm (luôn xuất hết). Dùng `xlsDownload`.
 
 **Thay đổi ngày 05/12/2026**
 

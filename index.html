@@ -686,7 +686,9 @@ table.grid tr.bad td{background:#fdecea}
 .pl3d.pl-ovsvg{max-width:520px}
 .pl-pill{display:flex;justify-content:space-between;gap:6px;border-radius:8px;padding:5px 8px;margin-top:4px;font-size:12.5px;cursor:pointer;color:#10261a}
 .pl-pill span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pl-stat{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-size:13px}
+.pl-stat{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;font-size:13px}
+.pl-stat .pl-xls{margin-left:auto;display:flex;align-items:center;gap:6px;border:1.5px solid #1d6f42;background:#fff;color:#1d6f42;border-radius:10px;padding:6px 12px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.pl-stat .pl-xls:active{background:#e7f3ec}
 .pl-stat div{background:var(--pri-l);color:var(--pri);border-radius:10px;padding:6px 10px;font-weight:700}
 .pl-fill{display:flex;flex-direction:column;gap:12px;margin-bottom:12px}
 .pl-fbig .hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:5px}
@@ -1491,7 +1493,7 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '10/12/2026-a';
+const APP_VER = '11/12/2026-b';
 const NEED_SERVER = '2026-12-10a';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
@@ -5654,7 +5656,7 @@ function plRenderMap(){
       + `<div class="pl-ftrk"><div style="width:${Math.max(0, Math.min(v, 100))}%;background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.18) 0 7px,transparent 7px 14px),linear-gradient(90deg,${g[0]},${g[1]})">${v}%</div></div></div>`; };
   $('pl-fill').innerHTML = bar('🏗️', `Kệ ${m.racks[0]}–${m.racks[m.racks.length - 1]}`, `tầng 2–${m.levels}`, kOn, kCap)
     + bar('📦', `Sàn ${Z.list[0]}–${Z.list[Z.list.length - 1]}`, 'đủ tầng', inF, fCap);
-  $('pl-stat').innerHTML = `<div>Tổng đang chứa: ${it.length} pallet</div>`;
+  $('pl-stat').innerHTML = `<div>Tổng đang chứa: ${it.length} pallet</div><button class="pl-xls" id="pl-xls" title="Xuất Excel hàng hóa trên kệ R và dãy F">📥 Xuất Excel</button>`;
   if (PL.rack === 'R0' && !old) PL.rack = 'ALL';
   const btn = (r, t, n) => `<button data-r="${r}" class="${PL.rack === r ? 'on' : ''}">${t}<small>${n}</small></button>`;
   $('pl-racks').innerHTML = btn('ALL', 'Tổng hợp', it.length) + m.racks.map(r => btn(r, r, it.filter(p => p.rack === r).length + '/' + m.cols * m.levels)).join('')
@@ -5824,6 +5826,18 @@ $('pl-filter').addEventListener('input', () => {
 });
 $('pl-map').addEventListener('click', e => { const c = e.target.closest('[data-tem]'); if (c) plShowInfo(c.dataset.tem); });
 $('pl-fres').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { PL.rack = b.dataset.r; plRenderMap(); } });
+// Xuất Excel hàng trên kệ R và dãy F (anh John 11/12/2026): mỗi dòng = 1 mã hàng + batch trên 1 pallet, xếp theo vị trí
+$('pl-stat').addEventListener('click', async e => {
+  if (!e.target.closest('#pl-xls') || !PL.map) return;
+  const m = PL.map, Z = plZones(), ord = [...m.racks, ...Z.list];
+  const rows = m.items.filter(p => ord.indexOf(p.rack) !== -1)
+    .sort((a, b) => ord.indexOf(a.rack) - ord.indexOf(b.rack) || a.col - b.col || a.lv - b.lv || String(a.tem).localeCompare(b.tem) || String(a.item).localeCompare(b.item))
+    .map(p => [Z.list.indexOf(p.rack) !== -1 ? 'Sàn F' : 'Kệ R', p.rack, plPad(p.col), 'T' + p.lv, p.loc, p.tem, p.item, p.name, plBatch(p), Number(p.qty) || 0, Number(p.qty0) || 0,
+      p.at ? new Date(p.at).toLocaleString('vi-VN') : '', p.by || '']);
+  if (!rows.length) { toast('Chưa có hàng trên kệ R và dãy F.'); return; }
+  try { await xlsDownload('Pallet_ton_tren_ke', ['Khu', 'Kệ/Dãy', 'Cột', 'Tầng', 'Vị trí', 'Mã tem', 'Mã hàng', 'Tên hàng', 'Batch', 'SL còn', 'SL cất', 'Cất lúc', 'Cất bởi'], rows, [9, 10]); }
+  catch (x) { toast(x.message); }
+});
 $('pl-fx').addEventListener('click', () => { $('pl-filter').value = ''; plRenderMap(); $('pl-filter').focus(); });
 
 /* ---- Tra cứu tem ---- */
