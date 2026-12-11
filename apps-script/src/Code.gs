@@ -95,7 +95,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-10a';
+const CODE_VERSION = '2026-12-11a';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -1979,8 +1979,16 @@ function kkBatches(token, cid) {
   return { cid: c.id, batches: out, at: nowStr_() };
 }
 
+/** Đọc lại tồn kho kiểm kê của đợt từ sheet (bỏ bản dựng sẵn) và lưu bản mới.
+ *  Dùng khi tổng hợp / hoàn tất, để sửa tay sheet Ton kho Kiem ke có hiệu lực ngay (anh John 11/12/2026). */
+function kkStockFresh_(c) {
+  if (c.stockSheet !== SH_KK_STOCK_ALL) return readStock_(c.stockSheet || SH_STOCK_KK);
+  const st = readStock_(SH_KK_STOCK_ALL, c.id);
+  try { cs_cachePut(kkStockKey_(c.id), st, SHR_TTL); } catch (e) {}
+  return st;
+}
 function kkBuildReport_(c) {
-  const st = kkStock_(c);   // tồn kho kiểm kê của đúng đợt (bản dựng sẵn)
+  const st = kkStockFresh_(c);   // tồn kho kiểm kê của đúng đợt, đọc lại sheet mỗi lần tổng hợp
   const items = {};
   Object.keys(st.items).forEach(k => {
     const s = st.items[k];
