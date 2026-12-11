@@ -2383,40 +2383,31 @@ function renderHtmlTable(matrix) {
 
     /* Đối chiếu giá hệ thống với PO gốc, chèn bảng lên đầu sheet Confirm (giống Python) */
     function cfPriceCheck(ws, pricechk, pos, info) {
-      var pairs = [], poNos = [], fallback = [];
+      var pairs = [], poNos = [], skipped = [];
       var allsys = pricechk.filter(function (x) { return !(x.g === 0 && (x.k || '').indexOf(CF_GIFT) >= 0) && x.bc; });
       var parsed = pos.map(function (p) { var r = cfParsePo(p.txt); r.file = p.name; return r; });
       parsed.forEach(function (P) {
         poNos.push(P.no);
         var sysl = allsys.filter(function (x) { return parsed.length === 1 || cfReqMatch(x.req, P.no); });
         info.pos.push({ file: P.file, kind: P.kind, no: P.no, lines: P.lines.length, sys: sysl.length });
-        if (P.lines.every(function (p) { return p.bc; })) {   // ghép theo barcode
-          var pm = new Map(), used = new Set();
-          P.lines.forEach(function (p) { pm.set(cfNorm(p.bc), p); });
-          sysl.forEach(function (x) {
-            var p = pm.get(cfNorm(x.bc)) || null; pairs.push([x, p]);
-            if (p) used.add(cfNorm(p.bc));
-          });
-          var leftPo = []; pm.forEach(function (p, key) { if (!used.has(key)) leftPo.push(p); });
-          // dòng HT chưa ghép + dòng PO chưa ghép (PO dùng mã nội bộ thay barcode) → ghép theo SL, giá gần nhất
-          pairs.forEach(function (pr, i) {
-            var x = pr[0], p = pr[1];
-            if (x && p === null && sysl.indexOf(x) >= 0) {
-              var cand = leftPo.filter(function (pp) { return Math.abs(pp.q - x.q) < 0.01; });
-              if (cand.length) {
-                cand.sort(function (a, b) { return Math.abs(a.price - x.g) - Math.abs(b.price - x.g); });
-                var pp = cand[0]; leftPo.splice(leftPo.indexOf(pp), 1); pairs[i] = [x, pp]; fallback.push([x, pp]);
-              }
-            }
-          });
-          leftPo.forEach(function (p) { pairs.push([null, p]); });
-        } else {   // PO không có barcode (Co.op): ghép theo thứ tự dòng
-          for (var i = 0; i < Math.max(sysl.length, P.lines.length); i++) pairs.push([i < sysl.length ? sysl[i] : null, i < P.lines.length ? P.lines[i] : null]);
+        // CHỈ ghép theo barcode (anh John 11/12/2026): không ghép theo thứ tự dòng, số lượng hay giá gần nhất
+        var bcl = P.lines.filter(function (p) { return p.bc; });
+        if (!bcl.length) {   // PO không có barcode (Co.op): không đối chiếu tự động
+          skipped.push(P);
+          info.notes.push('PO ' + (P.no || P.file) + ' (' + P.kind + ') không có barcode nên không đối chiếu giá tự động, CS kiểm tra tay.');
+          return;
         }
+        var pm = new Map(), used = new Set();
+        bcl.forEach(function (p) { pm.set(cfNorm(p.bc), p); });
+        sysl.forEach(function (x) {
+          var p = pm.get(cfNorm(x.bc)) || null; pairs.push([x, p]);
+          if (p) used.add(cfNorm(p.bc));
+        });
+        pm.forEach(function (p, key) { if (!used.has(key)) pairs.push([null, p]); });
+        P.lines.forEach(function (p) { if (!p.bc) pairs.push([null, p]); });
       });
       var poNo = poNos.join(' + ');
       info.poNo = poNo;
-      fallback.forEach(function (f) { info.notes.push('Ghép theo số lượng: ' + f[0].it + ' (' + f[0].bc + ') ↔ ' + f[1].bc + ' ' + f[1].nm); });
       // PO có cột thuế (Lotte): đối chiếu thêm % thuế với Item sales tax group của order line
       var hasTax = parsed.some(function (P) { return P.lines.some(function (l) { return l.tax !== undefined; }); });
       function pct(v) { return v === null || v === undefined ? null : (Math.round(v * 100) / 100) + '%'; }
@@ -2435,7 +2426,8 @@ function renderHtmlTable(matrix) {
           x.L = lc.value;
           var f = cfFont(lc); cfSet(lc, 'font', cfFontNew(f, { bold: f.bold, italic: f.italic, color: CF_RED }));
         }
-        var row = x ? [x.bc, x.it, x.nm, x.up, x.k || null, x.g, p ? p.price : null] : [p.bc, null, p.nm, null, null, null, p.price];
+        // không khớp barcode: ghi rõ thay vì để trống
+        var row = x ? [x.bc, x.it, x.nm, x.up, x.k || null, x.g, p ? p.price : 'Không có trong PO'] : [p.bc || '(PO không có barcode)', null, p.nm, null, null, 'Không có trong đơn', p.price];
         if (hasTax) row.push(x ? (x.vatPct === null ? (x.vatTxt || null) : pct(x.vatPct)) : null, p && p.tax !== undefined ? pct(p.tax) : null);
         bad.push(row);
       });
@@ -2443,7 +2435,9 @@ function renderHtmlTable(matrix) {
       var SPAN = [[1, 1], [2, 2], [3, 3], [4, 4], [5, 6], [7, 7], [8, 9]];
       var head = ['Bar code', 'Item number', 'Product name', 'Unit Price', 'CTKM', 'Giá hệ thống\n(sau KM)', 'Giá PO'];
       if (hasTax) { SPAN.push([10, 10], [11, 11]); head.push('Thuế hệ thống', 'Thuế PO'); }
-      var body = bad.length ? bad : [[hasTax ? 'Không có mã sai giá, sai thuế – đơn hệ thống khớp 100% giá và thuế PO' : 'Không có mã sai giá – đơn hệ thống khớp 100% giá PO']];
+      var msgs = skipped.map(function (P) { return 'PO ' + (P.no || P.file) + ' (' + P.kind + ') không có barcode nên không đối chiếu tự động, CS kiểm tra tay'; });
+      if (!bad.length && skipped.length < parsed.length) msgs.unshift(hasTax ? 'Không có mã sai giá, sai thuế – đơn hệ thống khớp 100% giá và thuế PO' : 'Không có mã sai giá – đơn hệ thống khớp 100% giá PO');
+      var body = bad.concat(msgs.map(function (m) { return [m]; }));
       var n = body.length + 2;
       // chèn n dòng trên cùng: bỏ gộp ô, dời ô xuống n dòng, gộp lại (giống openpyxl insert_rows)
       var merges = (ws.model.merges || []).slice();
@@ -2490,7 +2484,7 @@ function renderHtmlTable(matrix) {
             st2.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
           } else {
             st2.font = { name: 'Calibri', size: 11, bold: !bad.length };
-            st2.alignment = { vertical: 'middle', wrapText: sp[0] === 3, horizontal: sp[0] >= 10 ? 'center' : undefined };
+            st2.alignment = { vertical: 'middle', wrapText: sp[0] === 3 || typeof val === 'string', horizontal: sp[0] >= 10 ? 'center' : undefined };
             if (sp[0] === 4 || sp[0] === 7 || sp[0] === 8) st2.numFmt = '#,##0';
           }
           ce.style = st2;
@@ -2498,11 +2492,15 @@ function renderHtmlTable(matrix) {
         });
       }
       put(2, head, true); ws.getRow(2).height = 45;
-      if (bad.length) bad.forEach(function (row, i) { put(3 + i, row); });
-      else {
-        put(3, body[0].concat([null, null, null, null, null, null, null, null]));
-        ws.unMergeCells('E3:F3'); ws.unMergeCells('H3:I3'); ws.mergeCells(hasTax ? 'A3:K3' : 'A3:I3');
-      }
+      bad.forEach(function (row, i) { put(3 + i, row); });
+      msgs.forEach(function (m, i) {   // dòng thông báo gộp cả bảng
+        var r = 3 + bad.length + i;
+        put(r, [m, null, null, null, null, null, null, null, null]);
+        ws.unMergeCells('E' + r + ':F' + r); ws.unMergeCells('H' + r + ':I' + r); ws.mergeCells(hasTax ? 'A' + r + ':K' + r : 'A' + r + ':I' + r);
+        var c0 = ws.getCell(r, 1), st = cfClone(c0.style);
+        st.font = { name: 'Calibri', size: 11, bold: true, color: bad.length || skipped.length ? { argb: 'FFC00000' } : undefined };
+        c0.style = st;
+      });
     }
 
     /* ---------- dựng bảng HTML (style nội tuyến) giống sheet Confirm, để xem trên màn hình và copy dán email ---------- */

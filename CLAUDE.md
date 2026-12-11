@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 10/12/2026 · Phiên bản hiện tại: **giao diện 11/12/2026-b · máy chủ 2026-12-10a**
+> Cập nhật: 11/12/2026 · Phiên bản hiện tại: **giao diện 11/12/2026-c · máy chủ 2026-12-10a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -39,6 +39,11 @@ CLAUDE.md              ← tài liệu này
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
 
+**Thay đổi ngày 11/12/2026**
+
+- **Pallet: nút Xuất Excel ở Sơ đồ kệ** (giao diện `11/12/2026-b`, chỉ sửa giao diện, máy chủ giữ nguyên), theo anh John: nút "📥 Xuất Excel" bên phải ô "Tổng đang chứa: N pallet". Xuất mọi hàng đang trên kệ R1–R4 và dãy F1–F5 từ sơ đồ đã tải (`PL.map`), mỗi dòng = 1 mã hàng + batch trên 1 pallet, xếp theo kệ/dãy → cột → tầng. Cột: Khu · Kệ/Dãy · Cột · Tầng · Vị trí · Mã tem · Mã hàng · Tên hàng · Batch · SL còn · SL cất · Cất lúc · Cất bởi. Không theo ô tìm (luôn xuất hết). Dùng `xlsDownload`.
+- **Confirm ĐH: chỉ ghép PO theo barcode** (giao diện `11/12/2026-c`, chỉ sửa `cs.html`, máy chủ giữ nguyên), theo anh John: **không được ghép theo thứ tự dòng, không tự đoán**. `cfPriceCheck` bỏ ghép theo thứ tự dòng (Co.op) và bỏ ghép dự phòng theo số lượng + giá gần nhất (WinMart/GO!). Dòng hệ thống không có barcode trong PO → bảng đối chiếu ghi "Không có trong PO"; dòng PO không có barcode trong đơn → "Không có trong đơn". PO không có barcode (Co.op JDA) → không đối chiếu tự động, bảng ghi dòng đỏ "PO … không có barcode nên không đối chiếu tự động, CS kiểm tra tay". Comment dòng confirm chỉ ghi Sai giá / Sai thuế khi khớp barcode.
+
 **Thay đổi ngày 10/12/2026**
 
 - **Công nợ: sửa lỗi kế toán không thấy ô chọn người thu nợ** (giao diện `10/12/2026-a`, máy chủ `2026-12-10a`, không có sheet/cột mới, không cần `setup()`), anh John báo (VD đơn AFFSO001957645):
@@ -65,7 +70,7 @@ CLAUDE.md              ← tài liệu này
   - Tab con thứ 2 trong màn hình Xử lý đơn hàng (`csorder`), giữa "Xử lý đơn hàng" và "In manual picking list" (`showSub('confirm')`, khung `#subConfirm`).
   - CS chọn 1 hoặc nhiều file **order line** D365 (cần các cột Sales order, Customer requisition, Bar code, Item number, Product name, Batch number, Shelf-life %, Quantity, Unit, Unit price, Discount, Discount percent, Deliver remainder, Available physical, Reason Cancel/Return, Item sales tax group, Net amount; Comment2 nếu có) và PO gốc PDF (không bắt buộc).
   - Chạy **hoàn toàn trên trình duyệt** (hàm `cf*` trong `cs.html`): SheetJS đọc order line, pdf.js 3.11.174 đọc chữ PDF (dựng lại dòng giống pdfplumber), ExcelJS 4.4.0 ghi file. Thư viện tải khi mở tab (jsDelivr). PDF dạng ảnh scan chưa đọc được.
-  - Nhận dạng PO: `JDA Software` + `P/O Number` (mẫu `P.O. Confirmation Report` hoặc `Purchase Order`, từ `08/12/2026-d`) → **Co.op** (JDA, ghép theo thứ tự dòng), `PURCHASE NOTE` + `Order No` → **GO!/Big C**, `LOTTE` + `Ord slip no` → **Lotte** (đối chiếu cả thuế, từ `08/12/2026-e`), còn lại **WinMart** (ghép theo barcode, dòng chưa khớp ghép theo số lượng + giá gần nhất). Nhiều PO thì chia dòng theo Customer requisition.
+  - Nhận dạng PO: `JDA Software` + `P/O Number` (mẫu `P.O. Confirmation Report` hoặc `Purchase Order`, từ `08/12/2026-d`) → **Co.op** (JDA, không có barcode nên từ `11/12/2026-c` không đối chiếu tự động), `PURCHASE NOTE` + `Order No` → **GO!/Big C**, `LOTTE` + `Ord slip no` → **Lotte** (đối chiếu cả thuế, từ `08/12/2026-e`), còn lại **WinMart**. Mọi PO **chỉ ghép theo barcode** (từ `11/12/2026-c`, không ghép theo thứ tự dòng hay số lượng). Nhiều PO thì chia dòng theo Customer requisition.
   - Đánh dấu giống Python: hàng tặng (Unit price = 0), SL < ngưỡng (ô D2 mẫu, mặc định 50%), thiếu hàng, lý do hủy (dịch tiếng Việt), Comment2, **Sai giá**. File kết quả `.xlsx` (anh John bỏ macro): bảng đối chiếu giá trên cùng + sheet Confirm như FORM. Đã so từng ô với kết quả Python trên file thật anh gửi (PO GO!).
   - Mẫu FORM là `cs-confirm-form.xlsx` (làm từ file confirm mẫu anh gửi, đã xóa dữ liệu), tải từ GitHub Pages. Muốn đổi mẫu thì thay file này.
   - Từ giao diện `07/12/2026-b` (theo anh John): **1 ô chọn file chung** (bấm hoặc kéo thả, `cfPicked`), app tự phân loại theo đuôi: `.xlsx/.xls/.xlsm` = order line, `.pdf` = PO; chọn thêm nhiều lần được, bấm ✕ bỏ từng file. Kết quả **hiện trên màn hình** đúng như sheet Confirm (bảng đối chiếu giá + bảng confirm, `cfSheetHtml` dựng từ chính file Excel, style nội tuyến), nút **Copy bảng (dán email)** chép HTML giữ màu/chữ đậm/khung (`cfCopy`, ClipboardItem, dự phòng bôi đen + execCommand), nút **Tải file Excel** riêng (không còn tự tải).
@@ -84,10 +89,6 @@ CLAUDE.md              ← tài liệu này
   - Hỗ trợ tạo đơn: `cs_buildSalesRows` đọc riêng cột Date, tìm dòng đầu tiên trong 90 ngày rồi chỉ đọc các cột khác từ dòng đó (sheet AFF xếp theo ngày tăng dần, ~106.000 dòng). Kết quả giống đọc cả sheet.
   - Dữ liệu 90 ngày lưu sẵn **theo khách hàng** (`cs_salesIndexPut_`: danh bạ `cs_sb2_dir` + 64 ngăn theo mã KH, CacheService 6 giờ). `searchCustomerLines` chỉ giải nén ngăn của khách khớp (`cs_salesCandidates_`); hết hạn thì dựng lại từ bảng 90 ngày đã lưu.
   - **Làm mới mỗi ngày 1 lần lúc 7:30 sáng** (theo anh John): `csWarm()` đọc lại AFF/AKD; `csWarmSetup()` (chạy tay 1 lần trong trình soạn) cài trigger 7:30 giờ Việt Nam (Google lệch ±15 phút). Bảng 90 ngày lưu khóa cố định `cs_sales_d1` 26 giờ (CacheService + sheet ẩn CS_CACHE), nên trong ngày không đọc lại AFF trừ khi bấm "Làm mới dữ liệu" hoặc cache mất hẳn.
-
-**Thay đổi ngày 11/12/2026**
-
-- **Pallet: nút Xuất Excel ở Sơ đồ kệ** (giao diện `11/12/2026-b`, chỉ sửa giao diện, máy chủ giữ nguyên), theo anh John: nút "📥 Xuất Excel" bên phải ô "Tổng đang chứa: N pallet". Xuất mọi hàng đang trên kệ R1–R4 và dãy F1–F5 từ sơ đồ đã tải (`PL.map`), mỗi dòng = 1 mã hàng + batch trên 1 pallet, xếp theo kệ/dãy → cột → tầng. Cột: Khu · Kệ/Dãy · Cột · Tầng · Vị trí · Mã tem · Mã hàng · Tên hàng · Batch · SL còn · SL cất · Cất lúc · Cất bởi. Không theo ô tìm (luôn xuất hết). Dùng `xlsDownload`.
 
 **Thay đổi ngày 05/12/2026**
 
