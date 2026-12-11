@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 10/12/2026 · Phiên bản hiện tại: **giao diện 11/12/2026-b · máy chủ 2026-12-10a**
+> Cập nhật: 10/12/2026 · Phiên bản hiện tại: **giao diện 11/12/2026-b · máy chủ 2026-12-11a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -87,6 +87,7 @@ CLAUDE.md              ← tài liệu này
 
 **Thay đổi ngày 11/12/2026**
 
+- **Kiểm kê: sửa tay sheet `Ton kho Kiem ke` có hiệu lực khi tổng hợp** (máy chủ `2026-12-11a`, giao diện giữ nguyên, không cần `setup()`), anh John báo: đã sửa tồn trong sheet đúng Mã đợt mà báo cáo vẫn lấy tồn cũ. Nguyên nhân: từ `2026-12-06b` tồn kho của đợt dựng sẵn 1 lần lúc tạo đợt (`shr_kk_<mã đợt>_s`, giữ 40 ngày), báo cáo đọc bản này chứ không đọc lại sheet. Nay `kkBuildReport_` dùng `kkStockFresh_`: mỗi lần **Tổng hợp kết quả mới nhất** hoặc **Hoàn tất** đọc lại sheet theo Mã đợt và lưu đè bản dựng sẵn (danh sách batch khi đếm cũng cập nhật theo). Sửa sheet xong phải bấm Tổng hợp kết quả mới nhất.
 - **Pallet: nút Xuất Excel ở Sơ đồ kệ** (giao diện `11/12/2026-b`, chỉ sửa giao diện, máy chủ giữ nguyên), theo anh John: nút "📥 Xuất Excel" bên phải ô "Tổng đang chứa: N pallet". Xuất mọi hàng đang trên kệ R1–R4 và dãy F1–F5 từ sơ đồ đã tải (`PL.map`), mỗi dòng = 1 mã hàng + batch trên 1 pallet, xếp theo kệ/dãy → cột → tầng. Cột: Khu · Kệ/Dãy · Cột · Tầng · Vị trí · Mã tem · Mã hàng · Tên hàng · Batch · SL còn · SL cất · Cất lúc · Cất bởi. Không theo ô tìm (luôn xuất hết). Dùng `xlsDownload`.
 
 **Thay đổi ngày 05/12/2026**
