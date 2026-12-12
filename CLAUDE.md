@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 10/12/2026 · Phiên bản hiện tại: **giao diện 11/12/2026-b · máy chủ 2026-12-11a**
+> Cập nhật: 12/12/2026 · Phiên bản hiện tại: **giao diện 12/12/2026-a · máy chủ 2026-12-11a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -38,6 +38,10 @@ CLAUDE.md              ← tài liệu này
 - Hàm mới gọi từ giao diện phải được thêm vào `API_FUNCS` trong `Code.gs`.
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
+
+**Thay đổi ngày 12/12/2026**
+
+- **Công nợ: đúng nguyên nhân kế toán không thấy ô chọn người thu nợ** (giao diện `12/12/2026-a`, chỉ sửa giao diện, máy chủ giữ nguyên), anh John báo đơn AFFSO001960883 "Chưa có sale" mà hộp Gửi YC thu nợ không cho chọn người thu: kế toán thường **sửa Số tiền rồi bấm Gửi YC thu nợ**. `dbAction` lưu số vừa sửa trước (`dbSaveEdits` → `loadDebt` xóa `DB.sel`), sau đó lại lọc đơn chưa có sale theo `DB.sel` nên ra rỗng, không hiện ô chọn. Admin không sửa số nên vẫn thấy. Nay lọc theo danh sách đơn đã chọn lấy trước khi lưu (`sos`), cả kiểm tra số tiền chính xác khi Hoàn thành.
 
 **Thay đổi ngày 10/12/2026**
 
