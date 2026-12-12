@@ -1465,14 +1465,31 @@ function toast(msg, ms){ const t = $('toast'); t.textContent = msg; t.classList.
 function run(fn, ...args){
   if (!IN_GAS) {
     const ctl = window.AbortController ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), fn === 'csRun' ? 330000 : 45000) : 0;     // quá 45 giây coi như mất mạng (Trợ lý CS: fill batch, đọc PDF có thể lâu, chờ tới 5,5 phút)
+    const limit = fn === 'csRun' ? 330000 : 45000;      // Trợ lý CS: fill batch, đọc PDF có thể lâu, chờ tới 5,5 phút
+    let slow = false;
+    const timer = ctl ? setTimeout(() => { slow = true; ctl.abort(); }, limit) : 0;
+    // Phân biệt 3 loại lỗi (12/12/2026): e.net = máy không gửi được (mất mạng thật), e.slow = máy chủ quá chậm,
+    // e.srv = máy chủ Google trả trang lỗi thay vì dữ liệu (quá tải, quá nhiều lệnh cùng lúc). Chữ "kết nối" giữ lại để hàng chờ quét/kiểm kê vẫn tự gửi lại.
+    const fail = (msg, kind, detail) => { const e = new Error(msg); e[kind] = true; e.detail = detail || ''; return e; };
     return fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },  // tránh CORS preflight
       body: JSON.stringify({ fn: fn, args: args }),
       signal: ctl ? ctl.signal : undefined
-    }).then(r => { clearTimeout(timer); return r.json(); }).catch(() => { throw new Error('Không kết nối được máy chủ. Kiểm tra mạng hoặc API_URL.'); })
-      .then(j => { if (!j.ok) throw new Error(j.error); return j.data; });
+    }).then(r => r.text().then(t => ({ r: r, t: t })), err => {
+      clearTimeout(timer);
+      if (slow) throw fail('Máy chủ phản hồi chậm quá ' + Math.round(limit / 1000) + ' giây (lỗi kết nối tạm thời). Thử lại sau ít phút.', 'slow');
+      throw fail('Không kết nối được máy chủ. Kiểm tra mạng hoặc API_URL.', 'net', String(err && err.message || err));
+    }).then(x => {
+      clearTimeout(timer);
+      let j = null; try { j = JSON.parse(x.t); } catch (e) {}
+      if (!j || typeof j !== 'object') {
+        const m = String(x.t || '').replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+        throw fail('Máy chủ Google tạm thời không trả dữ liệu (HTTP ' + x.r.status + ', lỗi kết nối tạm thời). Thử lại sau ít phút.', 'srv', m);
+      }
+      if (!j.ok) throw new Error(j.error);
+      return j.data;
+    });
   }
   return new Promise((resolve, reject) => {
     google.script.run.withSuccessHandler(resolve).withFailureHandler(err => {
@@ -1493,7 +1510,7 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '12/12/2026-a';
+const APP_VER = '12/12/2026-b';
 const NEED_SERVER = '2026-12-10a';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
@@ -1597,29 +1614,52 @@ async function boot(){
   const t = store.get('annt_token');
   if (!t) { $('screen-login').classList.remove('hidden'); return; }
   loading(true);
-  try { S.token = t; S.user = await run('getSession', t); enterApp(); }
+  try {
+    S.token = t;
+    // Máy chủ Apps Script mới "thức dậy" hoặc đang bận có thể trả lỗi tạm 1 lần → thử lại 1 lần sau 2 giây trước khi báo
+    try { S.user = await run('getSession', t); }
+    catch (e) {
+      if (!navigator.onLine || !(e.net || e.slow || e.srv)) throw e;
+      await new Promise(r => setTimeout(r, 2000));
+      S.user = await run('getSession', t);
+    }
+    enterApp();
+  }
   catch (e) {
-    // Mất mạng: vẫn vào app bằng thông tin đăng nhập lần trước (không xóa phiên),
-    // để xem màn hình và tiếp tục quét / kiểm kê vào hàng chờ. Có mạng lại sẽ tự kiểm tra phiên.
+    const msg = String(e && e.message || '');
+    if (msg.includes('SESSION_EXPIRED')) { localLogout(''); return; }    // chỉ đăng xuất khi máy chủ báo hết phiên
+    // Không hỏi được máy chủ: vẫn vào app bằng thông tin đăng nhập lần trước (không xóa phiên),
+    // để xem màn hình và tiếp tục quét / kiểm kê vào hàng chờ. App tự hỏi lại máy chủ cho tới khi được.
     const last = store.get('annt_last_user');
-    const net = !navigator.onLine || /kết nối|network|fetch|timeout|failed/i.test(String(e && e.message || ''));
-    if (net && last && last.token === t && last.user) {
+    if (last && last.token === t && last.user) {
       S.token = t; S.user = last.user; S.offline = true; enterApp();
-      setTimeout(() => toast('📴 Đang mất mạng – mở app bằng dữ liệu lần trước. Dữ liệu quét/kiểm kê sẽ tự gửi khi có mạng.', 6000), 600);
+      // Chỉ báo "mất mạng" khi điện thoại thật sự mất mạng; còn lại báo đúng lỗi máy chủ (trước 12/12/2026 mọi lỗi đều bị báo là mất mạng)
+      const why = !navigator.onLine || e.net ? '📴 Đang mất mạng (hoặc mạng chập chờn) – mở app bằng dữ liệu lần trước. Dữ liệu quét/kiểm kê sẽ tự gửi khi có mạng.'
+        : e.slow ? '🐢 Máy chủ phản hồi chậm – mở app bằng dữ liệu lần trước, app đang tự kết nối lại.'
+        : '⚠ Máy chủ Google đang bận/lỗi tạm thời (mạng của bạn vẫn bình thường) – mở app bằng dữ liệu lần trước, app đang tự kết nối lại.' + (e.detail ? ' Chi tiết: ' + e.detail : '');
+      setTimeout(() => toast(why, 7000), 600);
       window.addEventListener('online', recheckSession);
-    } else localLogout('');
+      clearInterval(S.recheckT); S.recheckT = setInterval(() => { if (!document.hidden) recheckSession(); }, 20000);   // sự kiện "online" không xảy ra khi máy vốn đang có mạng
+    } else localLogout(msg && !(e.net || e.slow || e.srv) ? msg : '');
   }
   finally { loading(false); }
 }
-// Có mạng lại sau khi mở app lúc offline → hỏi máy chủ phiên đăng nhập còn hiệu lực không
+// Mở app lúc không hỏi được máy chủ → hỏi lại (khi có mạng lại, mỗi 20 giây, khi quay lại app) xem phiên còn hiệu lực không
 async function recheckSession(){
-  if (!S.offline || !S.token) return;
-  try { S.user = await run('getSession', S.token); S.offline = false; window.removeEventListener('online', recheckSession); store.set('annt_last_user', { token: S.token, user: S.user }); renderHome(); }
-  catch (e) {
-    if (/kết nối|network|fetch|timeout|failed/i.test(String(e && e.message || '')) || !navigator.onLine) return;   // vẫn chưa có mạng → đợi lần sau
-    S.offline = false; window.removeEventListener('online', recheckSession); localLogout('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.');
+  if (!S.offline || !S.token || S.rechecking) return;
+  S.rechecking = true;
+  try {
+    S.user = await run('getSession', S.token); S.offline = false; clearInterval(S.recheckT);
+    window.removeEventListener('online', recheckSession); store.set('annt_last_user', { token: S.token, user: S.user }); renderHome();
+    toast('✅ Đã kết nối lại máy chủ.');
   }
+  catch (e) {
+    if (!String(e && e.message || '').includes('SESSION_EXPIRED')) return;   // vẫn chưa hỏi được máy chủ → đợi lần sau
+    S.offline = false; clearInterval(S.recheckT); window.removeEventListener('online', recheckSession); localLogout('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.');
+  }
+  finally { S.rechecking = false; }
 }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.offline) recheckSession(); });
 
 /* Màn hình được mở lại sau khi làm mới trang: chỉ những màn hình người dùng có quyền (có ô chức năng trên trang chủ) */
 function restoreView(){
