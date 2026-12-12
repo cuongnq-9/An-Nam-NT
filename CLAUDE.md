@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 12/12/2026 · Phiên bản hiện tại: **giao diện 12/12/2026-a · máy chủ 2026-12-11a**
+> Cập nhật: 12/12/2026 · Phiên bản hiện tại: **giao diện 12/12/2026-b · máy chủ 2026-12-11a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -41,6 +41,7 @@ CLAUDE.md              ← tài liệu này
 
 **Thay đổi ngày 12/12/2026**
 
+- **Hết báo "mất mạng" sai khi vẫn có mạng** (giao diện `12/12/2026-b`, chỉ sửa giao diện, máy chủ giữ nguyên), anh John báo app luôn hiện "📴 Đang mất mạng" dù có mạng. Không liên quan PR 60. Nguyên nhân: lúc mở app, nếu lệnh `getSession` lỗi vì bất kỳ lý do gì (máy chủ Google trả trang lỗi HTML thay vì JSON, vd quá nhiều lệnh cùng lúc vì mọi máy chạy dưới tài khoản chủ script; khởi động chậm; lỗi có chữ "failed"), `run` đều đổi thành "Không kết nối được máy chủ" và `boot` coi là mất mạng. Sau đó app chỉ hỏi lại khi có sự kiện `online`, mà máy vốn đang có mạng thì không bao giờ có sự kiện này. Nay: `run` gắn loại lỗi `e.net` (không gửi được), `e.slow` (quá 45 giây), `e.srv` (máy chủ trả không phải JSON, kèm `e.detail` là chữ trang lỗi; thông báo vẫn có chữ "kết nối" để hàng chờ quét/kiểm kê tự gửi lại). `boot` thử lại `getSession` 1 lần sau 2 giây, chỉ đăng xuất khi `SESSION_EXPIRED`, báo đúng loại lỗi (chỉ nói mất mạng khi thật sự mất mạng, lỗi máy chủ thì hiện chi tiết). `recheckSession` hỏi lại mỗi 20 giây và khi quay lại app, được thì báo "✅ Đã kết nối lại máy chủ".
 - **Công nợ: đúng nguyên nhân kế toán không thấy ô chọn người thu nợ** (giao diện `12/12/2026-a`, chỉ sửa giao diện, máy chủ giữ nguyên), anh John báo đơn AFFSO001960883 "Chưa có sale" mà hộp Gửi YC thu nợ không cho chọn người thu: kế toán thường **sửa Số tiền rồi bấm Gửi YC thu nợ**. `dbAction` lưu số vừa sửa trước (`dbSaveEdits` → `loadDebt` xóa `DB.sel`), sau đó lại lọc đơn chưa có sale theo `DB.sel` nên ra rỗng, không hiện ô chọn. Admin không sửa số nên vẫn thấy. Nay lọc theo danh sách đơn đã chọn lấy trước khi lưu (`sos`), cả kiểm tra số tiền chính xác khi Hoàn thành.
 
 **Thay đổi ngày 10/12/2026**
