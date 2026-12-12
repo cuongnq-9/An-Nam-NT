@@ -1493,7 +1493,7 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '11/12/2026-b';
+const APP_VER = '12/12/2026-a';
 const NEED_SERVER = '2026-12-10a';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
@@ -3564,12 +3564,13 @@ async function dbAction(action){
   if (Object.keys(DB.edit).length && !(await dbSaveEdits(true))) return;     // lưu số vừa sửa trước
   if (action === 'done') {
     const all = DB.data.groups.reduce((a, g) => a.concat(g.items), []);
-    const bad = Object.keys(DB.sel).filter(so => { const x = all.find(y => y.so === so); return x && !x.exact; });
+    const bad = sos.filter(so => { const x = all.find(y => y.so === so); return x && !x.exact; });
     if (bad.length) { modal(`<h3>Cần nhập số tiền chính xác</h3><p>Hoàn thành = đã thu 100% số tiền nợ, nên đơn phải có số tiền chính xác (không dùng số tham khảo). Hãy nhập Số tiền rồi bấm Lưu thay đổi cho các đơn:</p><p><b>${esc(bad.join(', '))}</b></p><div class="modal-actions"><button class="btn" onclick="closeModal()">Đã hiểu</button></div>`); return; }
   }
   if (action === 'ask') {        // đơn không có sale phụ trách → chọn sale đi thu
     const all = DB.data.groups.reduce((a, g) => a.concat(g.items), []);
-    const nos = all.filter(x => DB.sel[x.so] && (x.nosale !== undefined ? x.nosale : (!x.sale || x.collector)));
+    // Lưu số vừa sửa ở trên tải lại bảng và xóa DB.sel → dùng danh sách đơn đã chọn (sos), không đọc lại DB.sel (lỗi 12/12/2026)
+    const nos = all.filter(x => sos.indexOf(x.so) !== -1 && (x.nosale !== undefined ? x.nosale : (!x.sale || x.collector)));
     if (nos.length) { dbAskPick(sos, nos); return; }
     dbAskList(sos.map(so => all.find(x => x.so === so)).filter(x => x));
     return;
