@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 15/12/2026 · Phiên bản hiện tại: **giao diện 15/12/2026-a · máy chủ 2026-12-15a**
+> Cập nhật: 15/12/2026 · Phiên bản hiện tại: **giao diện 15/12/2026-a · máy chủ 2026-12-15b**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -45,6 +45,7 @@ CLAUDE.md              ← tài liệu này
   - `PL_ZCOLS = 4` (trước là 5): mỗi dãy F 4 cột × 4 tầng, sức chứa sàn F = 80 chỗ. `plLoc_` không nhận cột 05 khu F nữa. Pallet đang ở `F*-05-T*` hiện ở nút **Vị trí cũ** trên Sơ đồ kệ (gộp cả khu R0 cũ, `plIsOld`), không tính vào lấp đầy, vẫn Chuyển / Lấy ra / Sửa được; dùng tab Chuyển đưa sang vị trí mới.
   - Tab **Sửa hàng** (giữa Lấy ra và Lịch sử): quét tem pallet đang trên kệ, hoặc bấm pallet trên sơ đồ → nút **Sửa hàng**. Sửa batch, số lượng từng dòng, ✕ bỏ mã (↶ Giữ lại), thêm mã mới từ danh mục Barcode, **Hoàn tác**, **Lưu thay đổi**. Bỏ hết hàng thì hỏi lại rồi đóng tem.
   - Máy chủ `plEdit(token, {tem, lines:[{item,name,batch,qty,orig}], reqId})`: `lines` là toàn bộ hàng sau khi sửa; `orig` = `MÃ|BATCH` dòng cũ (sửa tại chỗ, giữ giờ cất; tăng SL thì cộng SL cất). Dòng không còn → SL còn 0, "Đã lấy hết", Ghi chú "Bỏ khi sửa pallet". Mỗi dòng đổi ghi `Pallet Log` thao tác **SUA**: Từ vị trí = vị trí pallet, Đến vị trí = ghi chú (batch cũ → mới / bỏ khỏi pallet), SL thay đổi = chênh lệch. Lịch sử và chi tiết pallet hiện "Sửa hàng".
+- **Công nợ: loại đơn hàng sample marketing** (máy chủ `2026-12-15b`, giao diện giữ nguyên, không cần `setup()`), theo anh John: đơn có **ký tự thứ 4-5 của mã đơn là `TO`** (VD `AFFTO…`, `RWHTO…`, hàng sample marketing/TFO) không đưa vào quản lý công nợ. `debtSample_(so)`: `debtSync_` bỏ qua khi lấy đơn mới từ BC và **xóa luôn các dòng TO đã có trong sheet `Cong no`** ở lần đồng bộ kế tiếp (tối đa 10 phút sau khi cập nhật), `debtOpenList_` bỏ qua đơn TO trong `Don no phai thu`, `debtLateList_` không nhắc quá hạn đơn TO. Do đó mọi danh sách, tổng tiền, dư nợ khách hàng (Balance due), xuất Excel và thông báo đều không còn đơn TO.
 
 **Thay đổi ngày 12/12/2026**
 
@@ -422,6 +423,7 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 
 - Đơn **giao từ 01/11/2026** được đưa vào sổ `Cong no`. Đơn trước ngày đó thì kế toán import vào `Don no phai thu`.
 - Khách có Payment term **000** bị loại khỏi báo cáo nhắc nợ.
+- Đơn có ký tự thứ 4-5 của mã là **`TO`** (hàng sample marketing, VD `AFFTO…`) không đưa vào công nợ (từ 15/12/2026).
 
 **Số tiền, theo thứ tự ưu tiên**
 
