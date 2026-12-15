@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 15/12/2026 · Phiên bản hiện tại: **giao diện 15/12/2026-c · máy chủ 2026-12-15c**
+> Cập nhật: 15/12/2026 · Phiên bản hiện tại: **giao diện 15/12/2026-h · máy chủ 2026-12-15c**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -41,7 +41,7 @@ CLAUDE.md              ← tài liệu này
 
 **Thay đổi ngày 15/12/2026**
 
-- **Trợ lý: khách lâu chưa đặt hàng** (giao diện `15/12/2026-c`, máy chủ `2026-12-15c`, không có sheet/cột mới, không cần `setup()`), theo anh John: ô **Trợ lý** (`troly`) ở nhóm tính năng chung, ngay sau Tra cứu đơn, chỉ vai trò **sale, manager, admin** (`TROLY_ROLES`, `commonOf_`). Sale chỉ thấy khách có sale phụ trách trùng tên mình; manager/admin lọc theo sale, có lựa chọn "(Chưa rõ sale)". 3 nhóm theo **mã khách hàng** và ngày đặt hàng gần nhất: **1 tuần** (7–13 ngày, vàng), **2 tuần** (14–29 ngày, cam), **1 tháng** (từ 30 ngày, đỏ), dải tiêu đề màu như Quản lý chứng từ.
+- **Trợ lý: khách lâu chưa đặt hàng** (giao diện `15/12/2026-h`, máy chủ `2026-12-15c`, không có sheet/cột mới, không cần `setup()`), theo anh John: ô **Trợ lý** (`troly`) ở nhóm tính năng chung, ngay sau Tra cứu đơn, chỉ vai trò **sale, manager, admin** (`TROLY_ROLES`, `commonOf_`). Sale chỉ thấy khách có sale phụ trách trùng tên mình; manager/admin lọc theo sale, có lựa chọn "(Chưa rõ sale)". 3 nhóm theo **mã khách hàng** và ngày đặt hàng gần nhất: **1 tuần** (7–13 ngày, vàng), **2 tuần** (14–29 ngày, cam), **1 tháng** (từ 30 ngày, đỏ), dải tiêu đề màu như Quản lý chứng từ.
   - Ngày đặt: đơn có trong AFF/AKD 90 ngày (`cs_getSalesRows`, cột Date kiểu Mỹ `CS_DATE_ORDER`) lấy ngày đó; đơn khác (AGM, cũ hơn) lấy `Created date and time` của BC Giao hang / BCGH Data kiểu Mỹ mm/dd; ô đã là kiểu Ngày thì xét cả 2 cách hiểu ngày/tháng, bỏ cách rơi vào tương lai hoặc sau ngày giao, lấy ngày gần nhất (`troCreatedDay_`). Bỏ đơn Đã hủy, dòng hàng hủy và đơn sample (ký tự 4–5 là `TO`, `troSampleSo_`).
   - Sale của khách = sale của đơn gần nhất có ghi sale, thiếu thì Sales in charge ở `KH Cong no`.
   - Dựng sẵn mỗi ngày: `csWarm` lúc 7:30 gọi `trolyBuild_` (khóa `troly_d1`, 2 tầng cache). Thiếu bản của hôm nay thì lần mở đầu tiên dựng (giao diện chờ tối đa 3 phút cho `trolyList`). Admin có nút **Tính lại**.
@@ -50,6 +50,7 @@ CLAUDE.md              ← tài liệu này
   - `PL_ZCOLS = 4` (trước là 5): mỗi dãy F 4 cột × 4 tầng, sức chứa sàn F = 80 chỗ. `plLoc_` không nhận cột 05 khu F nữa. Pallet đang ở `F*-05-T*` hiện ở nút **Vị trí cũ** trên Sơ đồ kệ (gộp cả khu R0 cũ, `plIsOld`), không tính vào lấp đầy, vẫn Chuyển / Lấy ra / Sửa được; dùng tab Chuyển đưa sang vị trí mới.
   - Tab **Sửa hàng** (giữa Lấy ra và Lịch sử): quét tem pallet đang trên kệ, hoặc bấm pallet trên sơ đồ → nút **Sửa hàng**. Sửa batch, số lượng từng dòng, ✕ bỏ mã (↶ Giữ lại), thêm mã mới từ danh mục Barcode, **Hoàn tác**, **Lưu thay đổi**. Bỏ hết hàng thì hỏi lại rồi đóng tem.
   - Máy chủ `plEdit(token, {tem, lines:[{item,name,batch,qty,orig}], reqId})`: `lines` là toàn bộ hàng sau khi sửa; `orig` = `MÃ|BATCH` dòng cũ (sửa tại chỗ, giữ giờ cất; tăng SL thì cộng SL cất). Dòng không còn → SL còn 0, "Đã lấy hết", Ghi chú "Bỏ khi sửa pallet". Mỗi dòng đổi ghi `Pallet Log` thao tác **SUA**: Từ vị trí = vị trí pallet, Đến vị trí = ghi chú (batch cũ → mới / bỏ khỏi pallet), SL thay đổi = chênh lệch. Lịch sử và chi tiết pallet hiện "Sửa hàng".
+- **Công nợ: loại đơn hàng sample marketing** (máy chủ `2026-12-15b`, giao diện giữ nguyên, không cần `setup()`), theo anh John: đơn có **ký tự thứ 4-5 của mã đơn là `TO`** (VD `AFFTO…`, `RWHTO…`, hàng sample marketing/TFO) không đưa vào quản lý công nợ. `debtSample_(so)`: `debtSync_` bỏ qua khi lấy đơn mới từ BC và **xóa luôn các dòng TO đã có trong sheet `Cong no`** ở lần đồng bộ kế tiếp (tối đa 10 phút sau khi cập nhật), `debtOpenList_` bỏ qua đơn TO trong `Don no phai thu`, `debtLateList_` không nhắc quá hạn đơn TO. Do đó mọi danh sách, tổng tiền, dư nợ khách hàng (Balance due), xuất Excel và thông báo đều không còn đơn TO.
 
 **Thay đổi ngày 12/12/2026**
 
@@ -428,6 +429,7 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 
 - Đơn **giao từ 01/11/2026** được đưa vào sổ `Cong no`. Đơn trước ngày đó thì kế toán import vào `Don no phai thu`.
 - Khách có Payment term **000** bị loại khỏi báo cáo nhắc nợ.
+- Đơn có ký tự thứ 4-5 của mã là **`TO`** (hàng sample marketing, VD `AFFTO…`) không đưa vào công nợ (từ 15/12/2026).
 
 **Số tiền, theo thứ tự ưu tiên**
 
