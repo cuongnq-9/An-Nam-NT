@@ -95,7 +95,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-11a';
+const CODE_VERSION = '2026-12-15a';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -2578,6 +2578,8 @@ const dayNo_ = d => Math.floor((d.getTime() + VN_MS) / DAY_MS);          // số
 const dayDate_ = n => new Date(n * DAY_MS + 5 * 3600000);                 // ngày (12h trưa VN) từ số thứ tự
 const DEBT_START_NO = dayNo_(new Date(DEBT_START_DATE + 'T12:00:00+07:00'));
 /** Đơn giao từ ngày DEBT_START_DATE trở đi? null = không đọc được ngày (không tự loại để tránh sót) */
+/** Đơn hàng sample marketing (ký tự 4-5 của mã đơn là "TO", VD AFFTO…, RWHTO…): không đưa vào công nợ */
+const debtSample_ = so => key_(so).substr(3, 2) === 'TO';
 function debtDayOk_(v) { const d = toDate_(v); return d ? dayNo_(d) >= DEBT_START_NO : null; }
 function dueOf_(term, delivered) {
   if (!delivered) return { due: '', remind: '' };
@@ -2710,7 +2712,7 @@ function debtSync_(force) {
       for (let i = 1; i < d.length; i++) {
         const r = d[i];
         const so = String(r[c['Sales order']] || '').trim(), k = key_(so);
-        if (!k || bcInfo[k]) continue;
+        if (!k || bcInfo[k] || debtSample_(k)) continue;
         const delivered = isDelivered_(r[c['Status']]);
         if (!delivered && !open[k]) { bcInfo[k] = { so: so, acc: cleanVal_(r[c['Customer account']]), name: cleanVal_(r[c['Customer name']]), sale: cleanVal_(r[c['Sales responsible']]), delivered: false }; continue; }
         const dec = debtDecide_(c['Delivery date'] !== undefined ? r[c['Delivery date']] : '', c['Created date and time'] !== undefined ? r[c['Created date and time']] : '',
@@ -2726,6 +2728,7 @@ function debtSync_(force) {
     const kept = [];
     v.forEach(r => {
       const k = key_(r[0]), op = open[k], bi = bcInfo[k];
+      if (debtSample_(k)) return;                                                        // hàng sample TO: bỏ khỏi sổ
       if (!op && bi && bi.dec && !bi.dec.inc && isWait(r)) return;                       // ngày giao đọc lại → trước 01/11
       if (!op && !bi && debtDayOk_(r[5]) === false && isWait(r)) return;                 // dòng cũ ghi nhầm
       kept.push(r);
@@ -3002,7 +3005,7 @@ function debtOpenList_() {
   const m = {};
   if (!sh || sh.getLastRow() < 2) return m;
   sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues().forEach(r => {
-    const k = key_(r[0]); if (!k) return;
+    const k = key_(r[0]); if (!k || debtSample_(k)) return;
     m[k] = { so: String(r[0]).trim(), acc: String(r[1]).trim(), name: String(r[2]).trim(), sale: String(r[3]).trim(),
              date: toDate_(r[4]), amt: String(r[5]).trim() === '' ? null : num_(r[5]), note: String(r[6] || '').trim() };
   });
@@ -3567,7 +3570,7 @@ function debtAskTimes_() {
 /** Danh sách đơn quá hạn: [{ so, name, sale, collector, remain, at (Date), days }] – mới nhất ở cuối */
 function debtLateList_(now) {
   const today = dayNo_(now || new Date());
-  const asks = debtLedger_().filter(r => String(r[10]) === DEBT_ST.ASK);
+  const asks = debtLedger_().filter(r => String(r[10]) === DEBT_ST.ASK && !debtSample_(r[0]));
   if (!asks.length) return [];
   let old = null;
   return asks.map(r => {

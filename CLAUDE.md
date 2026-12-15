@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 12/12/2026 · Phiên bản hiện tại: **giao diện 12/12/2026-b · máy chủ 2026-12-11a**
+> Cập nhật: 12/12/2026 · Phiên bản hiện tại: **giao diện 12/12/2026-b · máy chủ 2026-12-15a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -38,6 +38,10 @@ CLAUDE.md              ← tài liệu này
 - Hàm mới gọi từ giao diện phải được thêm vào `API_FUNCS` trong `Code.gs`.
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
+
+**Thay đổi ngày 15/12/2026**
+
+- **Công nợ: loại đơn hàng sample marketing** (máy chủ `2026-12-15a`, giao diện giữ nguyên, không cần `setup()`), theo anh John: đơn có **ký tự thứ 4-5 của mã đơn là `TO`** (VD `AFFTO…`, `RWHTO…`, hàng sample marketing/TFO) không đưa vào quản lý công nợ. `debtSample_(so)`: `debtSync_` bỏ qua khi lấy đơn mới từ BC và **xóa luôn các dòng TO đã có trong sheet `Cong no`** ở lần đồng bộ kế tiếp (tối đa 10 phút sau khi cập nhật), `debtOpenList_` bỏ qua đơn TO trong `Don no phai thu`, `debtLateList_` không nhắc quá hạn đơn TO. Do đó mọi danh sách, tổng tiền, dư nợ khách hàng (Balance due), xuất Excel và thông báo đều không còn đơn TO.
 
 **Thay đổi ngày 12/12/2026**
 
@@ -415,6 +419,7 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 
 - Đơn **giao từ 01/11/2026** được đưa vào sổ `Cong no`. Đơn trước ngày đó thì kế toán import vào `Don no phai thu`.
 - Khách có Payment term **000** bị loại khỏi báo cáo nhắc nợ.
+- Đơn có ký tự thứ 4-5 của mã là **`TO`** (hàng sample marketing, VD `AFFTO…`) không đưa vào công nợ (từ 15/12/2026).
 
 **Số tiền, theo thứ tự ưu tiên**
 
