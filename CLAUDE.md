@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 12/12/2026 · Phiên bản hiện tại: **giao diện 12/12/2026-b · máy chủ 2026-12-11a**
+> Cập nhật: 15/12/2026 · Phiên bản hiện tại: **giao diện 15/12/2026-c · máy chủ 2026-12-11a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -39,6 +39,10 @@ CLAUDE.md              ← tài liệu này
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
 
+**Thay đổi ngày 15/12/2026**
+
+- **Confirm ĐH: PO khác Co.op bắt buộc ghép theo barcode, Co.op ghép theo thứ tự dòng** (giao diện `15/12/2026-c`, chỉ sửa `cs.html`, máy chủ giữ nguyên), theo anh John (thay cho PR 57 chưa merge): `cfPriceCheck` với PO **Co.op** (JDA, không có barcode) ghép theo thứ tự dòng; nếu số dòng PO khác số dòng hệ thống thì vẫn ghép nhưng màn hình hiện cảnh báo nhỏ màu cam (`info.warns`, không vào file Excel/bảng copy email) "Việc đối chiếu chỉ dựa theo thứ tự dòng, CS vui lòng kiểm tra lại tính chính xác!". PO khác (WinMart, GO!/Big C, Lotte) **chỉ ghép theo barcode**, bỏ ghép dự phòng theo số lượng + giá gần nhất. Dòng không khớp ghi "Không có trong PO" / "Không có trong đơn" trong bảng đối chiếu.
+
 **Thay đổi ngày 12/12/2026**
 
 - **Hết báo "mất mạng" sai khi vẫn có mạng** (giao diện `12/12/2026-b`, chỉ sửa giao diện, máy chủ giữ nguyên), anh John báo app luôn hiện "📴 Đang mất mạng" dù có mạng. Không liên quan PR 60. Nguyên nhân: lúc mở app, nếu lệnh `getSession` lỗi vì bất kỳ lý do gì (máy chủ Google trả trang lỗi HTML thay vì JSON, vd quá nhiều lệnh cùng lúc vì mọi máy chạy dưới tài khoản chủ script; khởi động chậm; lỗi có chữ "failed"), `run` đều đổi thành "Không kết nối được máy chủ" và `boot` coi là mất mạng. Sau đó app chỉ hỏi lại khi có sự kiện `online`, mà máy vốn đang có mạng thì không bao giờ có sự kiện này. Nay: `run` gắn loại lỗi `e.net` (không gửi được), `e.slow` (quá 45 giây), `e.srv` (máy chủ trả không phải JSON, kèm `e.detail` là chữ trang lỗi; thông báo vẫn có chữ "kết nối" để hàng chờ quét/kiểm kê tự gửi lại). `boot` thử lại `getSession` 1 lần sau 2 giây, chỉ đăng xuất khi `SESSION_EXPIRED`, báo đúng loại lỗi (chỉ nói mất mạng khi thật sự mất mạng, lỗi máy chủ thì hiện chi tiết). `recheckSession` hỏi lại mỗi 20 giây và khi quay lại app, được thì báo "✅ Đã kết nối lại máy chủ".
@@ -70,7 +74,7 @@ CLAUDE.md              ← tài liệu này
   - Tab con thứ 2 trong màn hình Xử lý đơn hàng (`csorder`), giữa "Xử lý đơn hàng" và "In manual picking list" (`showSub('confirm')`, khung `#subConfirm`).
   - CS chọn 1 hoặc nhiều file **order line** D365 (cần các cột Sales order, Customer requisition, Bar code, Item number, Product name, Batch number, Shelf-life %, Quantity, Unit, Unit price, Discount, Discount percent, Deliver remainder, Available physical, Reason Cancel/Return, Item sales tax group, Net amount; Comment2 nếu có) và PO gốc PDF (không bắt buộc).
   - Chạy **hoàn toàn trên trình duyệt** (hàm `cf*` trong `cs.html`): SheetJS đọc order line, pdf.js 3.11.174 đọc chữ PDF (dựng lại dòng giống pdfplumber), ExcelJS 4.4.0 ghi file. Thư viện tải khi mở tab (jsDelivr). PDF dạng ảnh scan chưa đọc được.
-  - Nhận dạng PO: `JDA Software` + `P/O Number` (mẫu `P.O. Confirmation Report` hoặc `Purchase Order`, từ `08/12/2026-d`) → **Co.op** (JDA, ghép theo thứ tự dòng), `PURCHASE NOTE` + `Order No` → **GO!/Big C**, `LOTTE` + `Ord slip no` → **Lotte** (đối chiếu cả thuế, từ `08/12/2026-e`), còn lại **WinMart** (ghép theo barcode, dòng chưa khớp ghép theo số lượng + giá gần nhất). Nhiều PO thì chia dòng theo Customer requisition.
+  - Nhận dạng PO: `JDA Software` + `P/O Number` (mẫu `P.O. Confirmation Report` hoặc `Purchase Order`, từ `08/12/2026-d`) → **Co.op** (JDA, ghép theo thứ tự dòng, lệch số dòng thì cảnh báo, từ `15/12/2026-c`), `PURCHASE NOTE` + `Order No` → **GO!/Big C**, `LOTTE` + `Ord slip no` → **Lotte** (đối chiếu cả thuế, từ `08/12/2026-e`), còn lại **WinMart**. PO khác Co.op **chỉ ghép theo barcode** (từ `15/12/2026-c`). Nhiều PO thì chia dòng theo Customer requisition.
   - Đánh dấu giống Python: hàng tặng (Unit price = 0), SL < ngưỡng (ô D2 mẫu, mặc định 50%), thiếu hàng, lý do hủy (dịch tiếng Việt), Comment2, **Sai giá**. File kết quả `.xlsx` (anh John bỏ macro): bảng đối chiếu giá trên cùng + sheet Confirm như FORM. Đã so từng ô với kết quả Python trên file thật anh gửi (PO GO!).
   - Mẫu FORM là `cs-confirm-form.xlsx` (làm từ file confirm mẫu anh gửi, đã xóa dữ liệu), tải từ GitHub Pages. Muốn đổi mẫu thì thay file này.
   - Từ giao diện `07/12/2026-b` (theo anh John): **1 ô chọn file chung** (bấm hoặc kéo thả, `cfPicked`), app tự phân loại theo đuôi: `.xlsx/.xls/.xlsm` = order line, `.pdf` = PO; chọn thêm nhiều lần được, bấm ✕ bỏ từng file. Kết quả **hiện trên màn hình** đúng như sheet Confirm (bảng đối chiếu giá + bảng confirm, `cfSheetHtml` dựng từ chính file Excel, style nội tuyến), nút **Copy bảng (dán email)** chép HTML giữ màu/chữ đậm/khung (`cfCopy`, ClipboardItem, dự phòng bôi đen + execCommand), nút **Tải file Excel** riêng (không còn tự tải).
