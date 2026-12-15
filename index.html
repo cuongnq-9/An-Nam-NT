@@ -667,7 +667,7 @@ table.grid tr.bad td{background:#fdecea}
 .plh-ev .bd{flex:1;min-width:0}
 .plh-ev .bd a{color:var(--pri);font-weight:700;text-decoration:none}
 .plh-op{display:inline-block;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:700;margin-right:4px}
-.plh-op.cat{background:var(--green-l);color:var(--green)}.plh-op.mv{background:#e3f2fd;color:#1565c0}.plh-op.out{background:var(--amber-l);color:var(--amber)}
+.plh-op.cat{background:var(--green-l);color:var(--green)}.plh-op.mv{background:#e3f2fd;color:#1565c0}.plh-op.out{background:var(--amber-l);color:var(--amber)}.plh-op.ed{background:#f3e5f5;color:#7b1fa2}
 .plh-q{color:var(--muted);font-size:12.5px}
 .pl-cell.dim{background:#eef0f2!important;border-color:#dfe3e7!important;color:#a3abb5!important;opacity:.6}
 .pl-cell.hit{background:#e91e63!important;border:2px solid #880e4f!important;color:#fff!important;box-shadow:0 0 0 3px rgba(233,30,99,.3);animation:plHit 1.4s ease-in-out infinite}
@@ -736,6 +736,16 @@ table.grid tr.bad td{background:#fdecea}
 .pl-lines>div.on{background:var(--pri-l)}
 .pl-lines button{border:0;background:none;color:var(--red,#c0392b);font-size:18px;cursor:pointer;padding:0 4px}
 .pl-lines .pick{cursor:pointer}
+#pl-tabs button{padding:10px 2px;font-size:13px}
+.ed-line{flex-wrap:wrap}
+.ed-line .nm{flex:1 1 100%;min-width:0}
+.ed-line .fl{display:flex;gap:6px;flex:1;align-items:center}
+.ed-line .fl input{padding:7px 9px;font-size:14px;min-width:0}
+.ed-line .fl .b{flex:1.4}.ed-line .fl .q{flex:1;max-width:110px}
+.ed-line.ch{background:#fff8e6}.ed-line.nw{background:#eaf6ee}
+.ed-line.del{background:#fbeaea}.ed-line.del .nm{text-decoration:line-through;color:var(--muted)}
+.ed-line .tg{font-size:11.5px;font-weight:700;margin-left:4px}
+.ed-line button.keep{font-size:13px;color:var(--pri,#24573c);white-space:nowrap}
 .pl-step{font-weight:800;color:var(--pri);font-size:13px;margin:14px 0 4px}
 .pl-cur{background:var(--pri-l);border-radius:12px;padding:10px 12px;margin-top:8px;font-size:14px}
 .ts-cfg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
@@ -1004,7 +1014,7 @@ table.grid tr.bad td{background:#fdecea}
 
     <!-- QUẢN LÝ PALLET -->
     <div class="view hidden" id="v-pallet">
-      <div class="seg" id="pl-tabs" style="margin-bottom:12px"><button data-t="map" class="on">Sơ đồ kệ</button><button data-t="put">Cất hàng</button><button data-t="move">Chuyển</button><button data-t="pick">Lấy ra</button><button data-t="hist">Lịch sử</button></div>
+      <div class="seg" id="pl-tabs" style="margin-bottom:12px"><button data-t="map" class="on">Sơ đồ kệ</button><button data-t="put">Cất hàng</button><button data-t="move">Chuyển</button><button data-t="pick">Lấy ra</button><button data-t="edit">Sửa hàng</button><button data-t="hist">Lịch sử</button></div>
       <!-- Sơ đồ -->
       <div id="pl-t-map">
         <div class="card">
@@ -1048,6 +1058,24 @@ table.grid tr.bad td{background:#fdecea}
           <div class="pl-step">2. Vị trí mới</div>
           <div id="mv-loc"></div>
           <button class="btn block" id="mv-go">Chuyển vị trí</button>
+        </div>
+      </div>
+      <!-- Sửa hàng trên pallet (anh John 15/12/2026) -->
+      <div id="pl-t-edit" class="hidden">
+        <div class="card">
+          <div class="pl-step">1. Tem pallet cần sửa</div>
+          <div class="pl-row"><input class="inp" id="ed-tem" placeholder="Quét hoặc nhập P-XXXXXX" autocapitalize="characters"><button class="btn light scan-btn" id="ed-tem-scan"></button></div>
+          <div class="muted" style="font-size:12.5px;margin-top:6px">Hoặc mở Sơ đồ kệ, bấm vào pallet rồi bấm <b>Sửa hàng</b>.</div>
+          <div id="ed-cur"></div>
+          <div id="ed-body" class="hidden">
+            <div class="pl-step">2. Hàng trên pallet <span class="muted" style="font-weight:500;font-size:12.5px">(sửa batch, số lượng; ✕ để bỏ mã)</span></div>
+            <div id="ed-lines"></div>
+            <div class="pl-step">3. Thêm mã khác vào pallet</div>
+            <div class="pl-row"><input class="inp" id="ed-q" placeholder="Quét barcode, nhập mã hoặc tên (dùng *)" enterkeyhint="search"><button class="btn light scan-btn" id="ed-scan"></button></div>
+            <div id="ed-sug"></div>
+            <div class="muted" id="ed-sum" style="font-size:12.5px;margin-top:10px"></div>
+            <div class="pl-row" style="margin-top:10px"><button class="btn ghost" id="ed-reset" style="white-space:nowrap">Hoàn tác</button><button class="btn block" id="ed-go" style="margin:0">Lưu thay đổi</button></div>
+          </div>
         </div>
       </div>
       <!-- Lịch sử -->
@@ -1510,8 +1538,8 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '12/12/2026-b';
-const NEED_SERVER = '2026-12-10a';      // phiên bản Code.gs tương ứng
+const APP_VER = '15/12/2026-a';
+const NEED_SERVER = '2026-12-15a';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
   try {
@@ -5517,9 +5545,9 @@ document.addEventListener('input', e => {
 /* ========= QUẢN LÝ PALLET =========
  * Tem pallet (P-XXXXXX, in ở màn hình In tem) dán 1 lần lên pallet.
  * Vị trí: kệ R1–R4 × 8 cột × 4 tầng (tem trên kệ chỉ có "R2-05", nhân viên chọn tầng)
- *         · khu sàn F1–F5 × 5 cột × 4 tầng ("F1-01-T2", từ 04/12/2026, thay khu R0 cũ).
+ *         · khu sàn F1–F5 × 4 cột × 4 tầng ("F1-01-T2", từ 04/12/2026, thay khu R0 cũ; từ 15/12/2026 còn 4 cột, pallet còn ở cột 05 hiện ở nút "Vị trí cũ").
  * Cất hàng → Chuyển vị trí → Lấy ra (gợi ý FEFO theo batch: batch chính là HSD, batch gần nhất lấy trước). */
-const PL = { tab: 'map', map: null, rack: 'ALL', put: { prod: null, loc: null, lines: [], add: null }, mv: { p: null, loc: null }, pk: { item: '', p: null, g: null, list: [] }, busy: false };
+const PL = { tab: 'map', map: null, rack: 'ALL', put: { prod: null, loc: null, lines: [], add: null }, mv: { p: null, loc: null }, pk: { item: '', p: null, g: null, list: [] }, ed: { g: null, lines: [] }, busy: false };
 try { PL.floor3d = localStorage.getItem('annt_pl3d') !== '0'; } catch (e) {}
 const plPad = n => ('0' + n).slice(-2);
 const plTemNorm = s => { s = String(s || '').trim().toUpperCase().replace(/\s+/g, ''); const m = s.match(/P-?([A-Z0-9]{6})$/); return m ? 'P-' + m[1] : s; };
@@ -5618,7 +5646,7 @@ function plCatNote(){
   const a = $('pl-cat-reload'); if (a) a.onclick = e => { e.preventDefault(); plCatRefresh(true); };
 }
 async function initPallet(){
-  [['pa-tem-scan'], ['pa-scan'], ['mv-tem-scan'], ['pk2-scan'], ['pk2-tem-scan'], ['ph-scan']].forEach(([id]) => $(id).innerHTML = ic('qr'));
+  [['pa-tem-scan'], ['pa-scan'], ['mv-tem-scan'], ['pk2-scan'], ['pk2-tem-scan'], ['ph-scan'], ['ed-tem-scan'], ['ed-scan']].forEach(([id]) => $(id).innerHTML = ic('qr'));
   $('pl-sic').innerHTML = ic('search');
   if (!PL.map) { try { const m = JSON.parse(localStorage.getItem(plKey()) || 'null'); if (m && m.items) PL.map = m; } catch (e) {} }
   plTab(PL.tab);
@@ -5648,6 +5676,7 @@ function plSetMap(m, cached){
   if (PL.pk.p) { const k = plLineKey(PL.pk.p); PL.pk.p = m.items.find(x => plLineKey(x) === k) || null; }
   if (PL.pk.g) { PL.pk.g = plFindTem(PL.pk.g.tem); }
   if (PL.put.add) { PL.put.add = plFindTem(PL.put.add.tem); paRenderCur(); }
+  if (PL.ed.g) { const g = plFindTem(PL.ed.g.tem); if (!g) edLoad(null); else if (!edDirty()) edLoad(g); else PL.ed.g = g; }
   plRenderMap(); plRenderLoc('pa'); plRenderLoc('mv');
   if (PL.pk.item) plRenderPickList();
   if (PL.pk.p !== undefined) plRenderPickCur();
@@ -5673,7 +5702,8 @@ document.addEventListener('visibilitychange', () => {
 function plTab(t){
   PL.tab = t;
   $('pl-tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-  ['map', 'put', 'move', 'pick', 'hist'].forEach(x => $('pl-t-' + x).classList.toggle('hidden', x !== t));
+  ['map', 'put', 'move', 'pick', 'edit', 'hist'].forEach(x => $('pl-t-' + x).classList.toggle('hidden', x !== t));
+  if (t === 'edit') edRender();
   if (t === 'put') { plRenderProd(); paRenderCur(); paRenderLines(); plRenderLoc('pa'); }
   if (t === 'move') { plRenderMvCur(); plRenderLoc('mv'); }
   if (t === 'pick') plRenderPickCur();
@@ -5685,8 +5715,8 @@ $('pl-tabs').addEventListener('click', e => { const b = e.target.closest('button
 function plRenderMap(){
   const m = PL.map; if (!m) return;
   const Z = plZones(), it = plGroup(m.items);
-  const isZ = r => Z.list.indexOf(r) !== -1, inF = it.filter(p => isZ(p.rack)).length;
-  const old = it.filter(p => p.rack === 'R0').length, fCap = Z.list.length * Z.cols * Z.levels;
+  const isZ = r => Z.list.indexOf(r) !== -1, inF = it.filter(p => isZ(p.rack) && !plIsOld(p)).length;
+  const old = it.filter(plIsOld).length, fCap = Z.list.length * Z.cols * Z.levels;
   // Tỷ lệ lấp đầy kho = kệ R1–R4 chỉ từ tầng 2 trở lên (tầng 1 dành cho soạn hàng) + khu sàn F1–F5 đủ mọi tầng (theo anh John 04/12/2026)
   const kLv = m.levels - 1, kCap = m.racks.length * m.cols * kLv, kN = r => it.filter(p => p.rack === r && Number(p.lv) >= 2).length;
   const kOn = m.racks.reduce((a, r) => a + kN(r), 0), pct = (a, b) => b ? Math.round(a * 100 / b) : 0;
@@ -5698,20 +5728,20 @@ function plRenderMap(){
   $('pl-fill').innerHTML = bar('🏗️', `Kệ ${m.racks[0]}–${m.racks[m.racks.length - 1]}`, `tầng 2–${m.levels}`, kOn, kCap)
     + bar('📦', `Sàn ${Z.list[0]}–${Z.list[Z.list.length - 1]}`, 'đủ tầng', inF, fCap);
   $('pl-stat').innerHTML = `<div>Tổng đang chứa: ${it.length} pallet</div><button class="pl-xls" id="pl-xls" title="Xuất Excel hàng hóa trên kệ R và dãy F">📥 Xuất Excel</button>`;
-  if (PL.rack === 'R0' && !old) PL.rack = 'ALL';
+  if ((PL.rack === 'OLD' || PL.rack === 'R0') && !old) PL.rack = 'ALL';
   const btn = (r, t, n) => `<button data-r="${r}" class="${PL.rack === r ? 'on' : ''}">${t}<small>${n}</small></button>`;
   $('pl-racks').innerHTML = btn('ALL', 'Tổng hợp', it.length) + m.racks.map(r => btn(r, r, it.filter(p => p.rack === r).length + '/' + m.cols * m.levels)).join('')
-    + btn('F', 'Sàn F', inF + '/' + fCap) + (old ? btn('R0', 'R0 cũ', old) : '');
+    + btn('F', 'Sàn F', inF + '/' + fCap) + (old ? btn('OLD', 'Vị trí cũ', old) : '');
   const f = plMatcher($('pl-filter').value), cls = g => (plMulti(g) ? ' multi' : '') + (f ? (g.lines.some(x => f(x.item, x.name)) ? ' hit' : ' dim') : '');
   // Kết quả tìm (anh John 05/12/2026): số pallet khớp, tổng SL, từng kệ/dãy (bấm để mở)
   const fr = $('pl-fres'); $('pl-fx').classList.toggle('hidden', !$('pl-filter').value);
   if (!f) fr.className = 'pl-fres hidden';
   else {
     const hit = it.filter(g => g.lines.some(x => f(x.item, x.name))), by = {};
-    let q = 0; hit.forEach(g => { const z = isZ(g.rack) ? 'F' : g.rack; by[z] = (by[z] || 0) + 1; g.lines.forEach(x => { if (f(x.item, x.name)) q += Number(x.qty) || 0; }); });
+    let q = 0; hit.forEach(g => { const z = plZoneOf(g); by[z] = (by[z] || 0) + 1; g.lines.forEach(x => { if (f(x.item, x.name)) q += Number(x.qty) || 0; }); });
     const ks = Object.keys(by).sort();
     fr.className = 'pl-fres' + (hit.length ? '' : ' none');
-    fr.innerHTML = hit.length ? `<span class="sw"></span>Tìm thấy <b>${hit.length} pallet</b> · tổng SL <b>${q.toLocaleString('vi-VN')}</b><div class="ch">${ks.map(z => `<button data-r="${z}" class="${PL.rack === z ? 'on' : ''}">${z === 'F' ? 'Sàn F' : z} · ${by[z]}</button>`).join('')}</div>`
+    fr.innerHTML = hit.length ? `<span class="sw"></span>Tìm thấy <b>${hit.length} pallet</b> · tổng SL <b>${q.toLocaleString('vi-VN')}</b><div class="ch">${ks.map(z => `<button data-r="${z}" class="${PL.rack === z ? 'on' : ''}">${z === 'F' ? 'Sàn F' : z === 'OLD' ? 'Vị trí cũ' : z} · ${by[z]}</button>`).join('')}</div>`
       : 'Không có pallet nào khớp trên sơ đồ.';
   }
   const tip = g => g.lines.map(x => x.item + ' · ' + x.name + ' · ' + x.qty).join('\n');
@@ -5738,17 +5768,20 @@ function plRenderMap(){
       h += '<div class="pl3d-wrap">' + plZone3D(m, Z, f, tip) + '</div>';
       note = 'F1, F2, lối đi, F3 trước phòng họp; F4, F5 trước văn phòng; bên phải là khu nhập hàng. Cột 01 ở đầu dãy phía racking, mỗi cột chồng tối đa ' + Z.levels + ' tầng. Mỗi màu là một mặt hàng, khối kẻ sọc là pallet nhiều mã, số trên khối là số lượng. Bấm vào khối để xem chi tiết.';
     } else h += Z.list.map(z => grid(z, Z.cols, 'Dãy ' + z)).join('');
-  } else if (PL.rack === 'R0') {
-    const ps = it.filter(p => p.rack === 'R0');
-    h = `<div class="pt-warn" style="margin:0 0 8px">Khu R0 đã bỏ. Dùng tab Chuyển để đưa ${ps.length} pallet này sang kệ R hoặc khu sàn F.</div>` + ps.map(g =>
+  } else if (PL.rack === 'OLD') {
+    const ps = it.filter(plIsOld);
+    h = `<div class="pt-warn" style="margin:0 0 8px">Các vị trí này đã bỏ (khu R0 cũ, cột 05 khu sàn F từ 15/12/2026 chỉ còn ${Z.cols} cột). Dùng tab Chuyển để đưa ${ps.length} pallet này sang kệ R hoặc khu sàn F.</div>` + ps.map(g =>
       `<div class="pl-pill${cls(g)}" style="${plPalStyle(g)}" data-tem="${esc(g.tem)}" title="${esc(tip(g))}"><span>${esc(g.loc)} · ${esc(g.tem)} · ${esc(plMulti(g) ? plPalLabel(g) : g.lines[0].item + ' ' + g.lines[0].name)}</span><b>${g.qty}</b></div>`).join('');
   } else h = grid(PL.rack, m.cols);
   $('pl-map').innerHTML = h;
   $('pl-map-note').textContent = note;
   const ov = $('pl-ov'); if (ov) ov.scrollLeft = ov.scrollWidth;   // điện thoại: cuộn sẵn tới khu kệ R và sàn F (bên phải)
 }
-/* Bố cục khu sàn F (từ 04/12/2026, thay khu R0): dãy F1–F5 × 5 cột × 4 tầng, vị trí "F1-01-T2". Máy chủ cũ chưa gửi thì dùng mặc định. */
-const plZones = () => { const m = PL.map || {}; return { list: m.zones || ['F1', 'F2', 'F3', 'F4', 'F5'], cols: m.zcols || 5, levels: m.zlevels || 4 }; };
+/* Bố cục khu sàn F (từ 04/12/2026, thay khu R0): dãy F1–F5 × 4 cột × 4 tầng (5 cột đến 15/12/2026), vị trí "F1-01-T2". Máy chủ cũ chưa gửi thì dùng mặc định. */
+const plZones = () => { const m = PL.map || {}; return { list: m.zones || ['F1', 'F2', 'F3', 'F4', 'F5'], cols: m.zcols || 4, levels: m.zlevels || 4 }; };
+/* Pallet ở vị trí đã bỏ: khu R0 cũ, hoặc cột 05 khu sàn F (từ 15/12/2026 còn 4 cột) → nút "Vị trí cũ", dùng tab Chuyển để đưa đi */
+const plIsOld = p => { const Z = plZones(); return p.rack === 'R0' || (Z.list.indexOf(p.rack) !== -1 && Number(p.col) > Z.cols); };
+const plZoneOf = p => plIsOld(p) ? 'OLD' : String(p.rack).charAt(0) === 'F' ? 'F' : p.rack;
 const plHue = item => { let h = 0; for (const ch of String(item)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return (h * 137) % 360; };   // cùng màu với plColor
 /* Vẽ SVG phép chiếu xiên: P(x, y, z) → điểm màn hình. box() vẽ mặt trên + mặt trước (+ mặt bên nếu có màu). */
 function plSvgKit(P){
@@ -5788,7 +5821,7 @@ function plZone3D(m, Z, f, tip){
     if (z.gap) { s += K.poly([P(z.x + 3, -6, 0), P(z.x + AISLE - 3, -6, 0), P(z.x + AISLE - 3, depth + 8, 0), P(z.x + 3, depth + 8, 0)], '#f7f3e3', '#e6dcb4') + K.txt(P(z.x + AISLE / 2, -6, 0), 'Lối đi', 7.5, '#8a7a3c', 700, 14); return; }
     s += K.poly([P(z.x + 3, 0, 0), P(z.x + U - 3, 0, 0), P(z.x + U - 3, depth, 0), P(z.x + 3, depth, 0)], 'none', '#f5b301', ' stroke-dasharray="4 3" stroke-width="1.3"');
     for (let c = 1; c <= Z.cols; c++) { const bx = z.x + (U - W) / 2, by = (c - 1) * step + 6; s += K.poly([P(bx, by, 0), P(bx + W, by, 0), P(bx + W, by + D, 0), P(bx, by + D, 0)], '#e3e7e0', '#cfd5cc'); }
-    const n = plGroup(m.items.filter(p => p.rack === z.z)).length;
+    const n = plGroup(m.items.filter(p => p.rack === z.z && !plIsOld(p))).length;
     s += K.txt(P(z.x + U / 2, -6, 0), z.z, 11.5, '#24573c', 800, 14) + K.txt(P(z.x + U / 2, -6, 0), n + '/' + Z.cols * Z.levels, 8, '#6b7686', 600, 25);
   });
   for (let c = 1; c <= Z.cols; c++) s += K.txt(P(-6, (c - 1) * step + 6, 0), plPad(c), 8, '#6b7686', 700, 3, 'end');
@@ -5842,7 +5875,7 @@ function plOverview(m, Z, f){
         + (nHit ? K.txt(P(x + lw / 2, y + st / 2, 3), nHit > 1 ? nHit + ' pl' : '●', nHit > 1 ? 8.5 : 8, '#fff', 800, 2) : '');
       if (rack === 'F1' || rack === 'R4') g += T(x - 10, y + st / 2 + 2, 0, plPad(c), 8, '#6b7686', 700);
     }
-    const n = plGroup(m.items.filter(p => p.rack === rack)).length;
+    const n = plGroup(m.items.filter(p => p.rack === rack && !plIsOld(p))).length;
     return `<g data-plgo="${rack.charAt(0) === 'F' ? 'F' : rack}" style="cursor:pointer">${rect(x - 3, y0 - 3, lw + 6, y1 - y0 + 6, 'rgba(0,0,0,0)', 'none')}${g}${T(x + lw / 2, ly, 0, rack, 10, '#24573c')}${T(x + lw / 2, ly + 11, 0, n + '/' + cols * m.levels, 7.5, '#6b7686', 600)}</g>`;
   };
   s += rect(736, 452, 170, 164, '#eef6ee', '#24573c', 1) + rect(794, 454, 20, 160, '#fbf3e1', 'none');
@@ -5859,9 +5892,8 @@ $('pl-racks').addEventListener('click', e => { const b = e.target.closest('butto
 $('pl-filter').addEventListener('input', () => {
   // Đang lọc mà kệ hiện tại không có hàng khớp → tự chuyển sang kệ có hàng khớp
   const f = plMatcher($('pl-filter').value);
-  const zoneOf = r => r.charAt(0) === 'F' ? 'F' : r;
-  if (f && PL.map && PL.rack !== 'ALL' && !PL.map.items.some(p => zoneOf(p.rack) === PL.rack && f(p.item, p.name))) {
-    const p = PL.map.items.find(p => f(p.item, p.name)); if (p) PL.rack = zoneOf(p.rack);
+  if (f && PL.map && PL.rack !== 'ALL' && !PL.map.items.some(p => plZoneOf(p) === PL.rack && f(p.item, p.name))) {
+    const p = PL.map.items.find(p => f(p.item, p.name)); if (p) PL.rack = plZoneOf(p);
   }
   plRenderMap();
 });
@@ -5895,7 +5927,7 @@ async function plShowInfo(tem){
 }
 function plInfoModal(d){
   const tem = d.tem, lines = d.lines || (d.pallet ? [d.pallet] : []), p = lines[0], on = p && p.status === 'Trên kệ';
-  const opName = { CAT: 'Cất hàng', THEM: 'Thêm hàng', CHUYEN: 'Chuyển', LAY: 'Lấy ra', LAY_HET: 'Lấy hết' };
+  const opName = { CAT: 'Cất hàng', THEM: 'Thêm hàng', CHUYEN: 'Chuyển', LAY: 'Lấy ra', LAY_HET: 'Lấy hết', SUA: 'Sửa hàng' };
   const one = lines.length === 1;
   const body = p ? `<div class="pl-kv">
       <span>Vị trí</span><b>${esc(on ? p.loc : '–')}</b>
@@ -5907,12 +5939,13 @@ function plInfoModal(d){
       ${one ? '' : `<div class="pl-lines">${lines.map(x => `<div><span><b>${esc(x.item)}</b> ${esc(x.name)}<br><span class="muted">batch ${esc(plBatch(x) || '–')}</span></span><b style="white-space:nowrap">${x.qty} / ${x.qty0}</b></div>`).join('')}</div>`}`
     : `<div class="muted">${d.temStatus ? 'Tem chưa gắn pallet nào. Trạng thái tem: <b>' + esc(d.temStatus) + '</b>' : 'Không tìm thấy tem này trong danh sách tem đã in.'}</div>`;
   modal(`<h3>Pallet ${esc(tem)}</h3>${body}
-    ${!d.hist ? '<div class="pl-step">Lịch sử</div><div class="pl-hist muted" id="pli-hist">Đang tải lịch sử…</div>' : d.hist.length ? `<div class="pl-step">Lịch sử</div><div class="pl-hist">${d.hist.map(h => `<div><b>${esc(opName[h.op] || h.op)}</b> ${h.item && h.op !== 'CHUYEN' ? esc(h.item) + ' · ' : ''}${h.from ? esc(h.from) + ' → ' : ''}${esc(h.to || (h.op.startsWith('LAY') ? 'lấy ' + Math.abs(h.dq) + ', còn ' + h.left : ''))}<br><span class="muted">${esc(h.time)} · ${esc(h.by)}</span></div>`).join('')}</div>` : ''}
-    <div class="modal-actions">${on ? '<button class="btn ghost" id="pli-add">Thêm hàng</button><button class="btn ghost" id="pli-mv">Chuyển</button><button class="btn ghost" id="pli-pk">Lấy ra</button>' : (!p && d.temStatus === 'Chưa dùng' ? '<button class="btn ghost" id="pli-put">Cất hàng</button>' : '')}<button class="btn" id="pli-x">Đóng</button></div>`);
+    ${!d.hist ? '<div class="pl-step">Lịch sử</div><div class="pl-hist muted" id="pli-hist">Đang tải lịch sử…</div>' : d.hist.length ? `<div class="pl-step">Lịch sử</div><div class="pl-hist">${d.hist.map(h => `<div><b>${esc(opName[h.op] || h.op)}</b> ${h.item && h.op !== 'CHUYEN' ? esc(h.item) + ' · ' : ''}${h.from ? esc(h.from) + ' → ' : ''}${h.op === 'SUA' ? (h.to ? esc(h.to) + ' · ' : '') + (h.dq > 0 ? '+' : '') + esc(h.dq) + ', còn ' + esc(h.left) : esc(h.to || (h.op.startsWith('LAY') ? 'lấy ' + Math.abs(h.dq) + ', còn ' + h.left : ''))}<br><span class="muted">${esc(h.time)} · ${esc(h.by)}</span></div>`).join('')}</div>` : ''}
+    <div class="modal-actions">${on ? '<button class="btn ghost" id="pli-ed">Sửa hàng</button><button class="btn ghost" id="pli-add">Thêm hàng</button><button class="btn ghost" id="pli-mv">Chuyển</button><button class="btn ghost" id="pli-pk">Lấy ra</button>' : (!p && d.temStatus === 'Chưa dùng' ? '<button class="btn ghost" id="pli-put">Cất hàng</button>' : '')}<button class="btn" id="pli-x">Đóng</button></div>`);
   $('pli-x').onclick = closeModal;
   if ($('pli-mv')) $('pli-mv').onclick = () => { closeModal(); $('mv-tem').value = tem; plTab('move'); plMvTem(); };
   if ($('pli-pk')) $('pli-pk').onclick = () => { closeModal(); PL.pk.item = one ? p.item : ''; $('pk2-q').value = one ? p.item : ''; $('pk2-sug').innerHTML = ''; $('pk2-tem').value = tem; plTab('pick'); plRenderPickList(); plPkTem(); };
   if ($('pli-put')) $('pli-put').onclick = () => { closeModal(); $('pa-tem').value = tem; plTab('put'); paTem(); };
+  if ($('pli-ed')) $('pli-ed').onclick = () => { closeModal(); $('ed-tem').value = tem; plTab('edit'); edTem(); };
   if ($('pli-add')) $('pli-add').onclick = () => { closeModal(); $('pa-tem').value = tem; plTab('put'); paTem(); };
 }
 async function plScanInto(inputId, title, after){
@@ -5929,7 +5962,7 @@ function plRenderLoc(pre){
       <button class="btn light scan-btn" id="${pre}-locscan">${ic('qr')}</button></div><div id="${pre}-lvbox"></div>`;
     const set = v => {
       const x = plParseLoc(v);
-      if (!x) { if (String(v).trim()) { beep('err'); toast('Mã vị trí không hợp lệ. Dạng R1-01 … R4-08 (kệ) hoặc F1-01 … F5-05 (khu sàn).'); } st.loc = null; }
+      if (!x) { if (String(v).trim()) { beep('err'); toast('Mã vị trí không hợp lệ. Dạng R1-01 … R4-08 (kệ) hoặc F1-01 … F5-0' + plZones().cols + ' (khu sàn).'); } st.loc = null; }
       else {
         const me = pre === 'mv' && st.p ? st.p.tem : '';
         if (x.lv && plAt(plCode(x.rack, x.col, x.lv)).some(p => p.tem !== me)) { toast('Tầng T' + x.lv + ' đang có pallet, chọn tầng khác.'); x.lv = 0; }
@@ -6153,13 +6186,114 @@ let pk2T = null;
 $('pk2-q').addEventListener('input', () => { clearTimeout(pk2T); pk2T = setTimeout(() => { if ($('pk2-q').value.trim().length >= 2) pkSearch2(false); else $('pk2-sug').innerHTML = ''; }, 250); });
 $('pk2-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(pk2T); pkSearch2(true); } });
 $('pk2-scan').addEventListener('click', () => plScanInto('pk2-q', 'Quét mã vạch sản phẩm', () => pkSearch2(true)));
+/* ---- Sửa hàng trên pallet (anh John 15/12/2026) ----
+ * Quét tem (hoặc bấm "Sửa hàng" ở chi tiết pallet trên sơ đồ) → danh sách hàng đang có: sửa batch / số lượng, ✕ bỏ mã,
+ * thêm mã mới từ danh mục Barcode. Lưu = gửi toàn bộ hàng sau khi sửa (plEdit); máy chủ ghi Pallet Log thao tác "SUA". */
+function edLoad(g){
+  PL.ed = { g, lines: g ? g.lines.map(x => ({ item: x.item, name: x.name, batch: x.batch || '', qty: x.qty, orig: x.item + '|' + (x.batch || ''), b0: x.batch || '', q0: x.qty, exp: x.exp || '' })) : [] };
+  edRender();
+}
+const edChanged = x => !!x.del || !x.orig || String(x.batch).trim().toUpperCase() !== x.b0.toUpperCase() || Number(x.qty) !== x.q0;
+const edDirty = () => PL.ed.lines.some(edChanged);
+function edTag(x){
+  if (x.del) return '<span class="tg" style="color:#c0392b">· sẽ bỏ</span>';
+  if (!x.orig) return '<span class="tg" style="color:#2e7d4a">· mới</span>';
+  return edChanged(x) ? `<span class="tg" style="color:#b26a00">· đã sửa (trước: batch ${esc(x.b0 || '–')}, SL ${x.q0})</span>` : '';
+}
+const edCls = x => 'ed-line' + (x.del ? ' del' : !x.orig ? ' nw' : edChanged(x) ? ' ch' : '');
+function edRender(){
+  const e = PL.ed, g = e.g;
+  $('ed-cur').innerHTML = g ? `<div class="pl-cur">Pallet <b>${esc(g.tem)}</b> đang ở <b>${esc(g.loc)}</b> · ${g.lines.length} dòng hàng (mã + batch)</div>` : '';
+  $('ed-body').classList.toggle('hidden', !g);
+  if (!g) return;
+  $('ed-lines').innerHTML = e.lines.length ? `<div class="pl-lines">${e.lines.map((x, i) => `<div class="${edCls(x)}" data-i="${i}"><span class="nm"><b>${esc(x.item)}</b> ${esc(x.name)}<span data-tg>${edTag(x)}</span></span>`
+    + (x.del ? `<span class="muted" style="flex:1">batch ${esc(x.b0 || '–')} · SL ${x.q0}</span><button class="keep" data-keep="${i}">↶ Giữ lại</button>`
+      : `<span class="fl"><input class="inp b" data-f="batch" value="${esc(x.batch)}" placeholder="${esc(x.exp ? 'HSD ' + x.exp : 'Batch')}"><input class="inp q" data-f="qty" type="number" min="1" inputmode="numeric" value="${esc(x.qty)}" placeholder="SL"></span><button data-del="${i}" title="Bỏ mã này khỏi pallet">✕</button>`)
+    + '</div>').join('')}</div>` : '<div class="muted" style="margin-top:6px">Đã bỏ hết hàng. Thêm mã bên dưới, hoặc Lưu để đóng pallet.</div>';
+  edSum();
+}
+function edSum(){
+  const ls = PL.ed.lines, nDel = ls.filter(x => x.del).length, nNew = ls.filter(x => !x.orig).length, nCh = ls.filter(x => x.orig && !x.del && edChanged(x)).length;
+  const parts = [nCh && nCh + ' dòng sửa', nNew && nNew + ' mã thêm', nDel && nDel + ' mã bỏ'].filter(Boolean);
+  $('ed-sum').innerHTML = parts.length ? 'Thay đổi chưa lưu: <b>' + parts.join(' · ') + '</b>' : 'Chưa có thay đổi.';
+  $('ed-go').disabled = !parts.length;
+}
+$('ed-lines').addEventListener('input', e => {
+  const f = e.target.dataset.f, row = e.target.closest('[data-i]'); if (!f || !row) return;
+  const x = PL.ed.lines[+row.dataset.i]; x[f] = e.target.value;
+  row.className = edCls(x); row.querySelector('[data-tg]').innerHTML = edTag(x); edSum();
+});
+$('ed-lines').addEventListener('click', e => {
+  const d = e.target.closest('[data-del]'), k = e.target.closest('[data-keep]');
+  if (d) { const i = +d.dataset.del, x = PL.ed.lines[i]; if (!x.orig) PL.ed.lines.splice(i, 1); else { x.del = true; x.batch = x.b0; x.qty = x.q0; } edRender(); }
+  else if (k) { PL.ed.lines[+k.dataset.keep].del = false; edRender(); }
+});
+function edTem(){
+  const t = plTemNorm($('ed-tem').value); $('ed-tem').value = t; $('ed-tem').dataset.v = t;
+  if (!t) { edLoad(null); return; }
+  if (!PL.map) { toast('Đang tải sơ đồ kệ, thử lại sau giây lát.'); return; }
+  const g = plFindTem(t);
+  if (!g) { beep('err'); toast('Tem ' + t + ' không có pallet nào trên kệ.'); edLoad(null); return; }
+  beep('ok'); edLoad(g);
+}
+$('ed-tem').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); edTem(); } });
+$('ed-tem').addEventListener('change', e => { if (e.target.dataset.v !== e.target.value) edTem(); });
+$('ed-tem-scan').addEventListener('click', () => plScanInto('ed-tem', 'Quét tem pallet cần sửa', edTem));
+function edAdd(p){
+  const ls = PL.ed.lines;
+  ls.push({ item: p.i, name: p.n || '', batch: '', qty: '', orig: '', b0: '', q0: 0, exp: '' });
+  $('ed-q').value = ''; $('ed-sug').innerHTML = ''; edRender();
+  const rows = $('ed-lines').querySelectorAll('[data-i]'), last = rows[rows.length - 1];
+  if (last) { const b = last.querySelector('[data-f="batch"]'); if (b) b.focus(); }
+}
+function edSearch(fromScan){
+  if (!PL.cat) { toast('Đang tải danh mục hàng…'); return; }
+  const list = plFindProd($('ed-q').value);
+  if (fromScan && list.length === 1) { $('ed-sug').innerHTML = ''; edAdd(list[0]); return; }
+  plSugList('ed-sug', list, edAdd);
+}
+let edT = null;
+$('ed-q').addEventListener('input', () => { clearTimeout(edT); edT = setTimeout(() => { if ($('ed-q').value.trim().length >= 2) edSearch(false); else $('ed-sug').innerHTML = ''; }, 250); });
+$('ed-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(edT); edSearch(true); } });
+$('ed-scan').addEventListener('click', () => plScanInto('ed-q', 'Quét mã vạch sản phẩm', () => edSearch(true)));
+$('ed-reset').addEventListener('click', () => { if (PL.ed.g) edLoad(plFindTem(PL.ed.g.tem)); });
+async function edSave(){
+  const g = PL.ed.g; if (!g || PL.busy) return;
+  const keep = PL.ed.lines.filter(x => !x.del), seen = {};
+  for (const x of keep) {
+    if (!(Number(x.qty) > 0)) return toast('Nhập số lượng cho mã ' + x.item + ' (muốn bỏ mã thì bấm ✕).');
+    const k = x.item.toUpperCase() + '|' + String(x.batch).trim().toUpperCase();
+    if (seen[k]) return toast('Mã ' + x.item + ' batch ' + (String(x.batch).trim() || '–') + ' bị trùng 2 dòng. Gộp số lượng vào 1 dòng.');
+    seen[k] = 1;
+  }
+  const lines = keep.map(x => ({ item: x.item, name: x.name, batch: String(x.batch).trim(), qty: Number(x.qty), orig: x.orig }));
+  PL.busy = true; loading(true);
+  try {
+    const r = await api('plEdit', { tem: g.tem, lines, reqId: reqId('pl') });
+    beep('ok'); toast(r.closed ? 'Pallet ' + g.tem + ' đã trống, tem đã đóng.' : 'Đã lưu ' + r.n + ' thay đổi cho pallet ' + g.tem + '.', 3500);
+    PL.ed = { g: null, lines: [] };
+    if (r.map) plSetMap(r.map); else await plLoad();
+    const ng = plFindTem(g.tem);
+    if (!ng) { $('ed-tem').value = ''; $('ed-tem').dataset.v = ''; }
+    edLoad(ng);
+  } catch (e) { beep('err'); toast(e.message, 4500); }
+  finally { PL.busy = false; loading(false); }
+}
+$('ed-go').addEventListener('click', () => {
+  if (!PL.ed.g) return;
+  if (PL.ed.lines.some(x => !x.del)) return edSave();
+  modal(`<h3>Bỏ hết hàng trên pallet?</h3><div>Pallet <b>${esc(PL.ed.g.tem)}</b> sẽ trống, tem đóng lại và không dùng lại được.</div>
+    <div class="modal-actions"><button class="btn ghost" id="edc-n">Quay lại</button><button class="btn" id="edc-y">Bỏ hết và đóng pallet</button></div>`);
+  $('edc-n').onclick = closeModal; $('edc-y').onclick = () => { closeModal(); edSave(); };
+});
+
 /* ---- Lịch sử (từ 03/12/2026) ----
  * Mọi thao tác Cất / Thêm / Chuyển / Lấy ra trộn chung, mới nhất trước, mặc định 3 ngày gần nhất.
  * "Xem thêm" tải tiếp 3 ngày cũ hơn (plHistory before = mốc cũ nhất đã tải). Ô tìm lọc theo đúng 1 mã hàng
  * (khớp cả pallet nhiều mã khi Chuyển). Mỗi lần mở tab là tải lại từ bây giờ. */
 const PH_DAYS = 3;
 PL.h = { item: '', name: '', events: [], next: 0, more: false, busy: false };
-const PH_OP = { CAT: ['Cất hàng', 'cat'], THEM: ['Thêm hàng', 'cat'], CHUYEN: ['Chuyển', 'mv'], LAY: ['Lấy ra', 'out'], LAY_HET: ['Lấy hết', 'out'] };
+const PH_OP = { CAT: ['Cất hàng', 'cat'], THEM: ['Thêm hàng', 'cat'], CHUYEN: ['Chuyển', 'mv'], LAY: ['Lấy ra', 'out'], LAY_HET: ['Lấy hết', 'out'], SUA: ['Sửa hàng', 'ed'] };
 function phName(code){
   if (PL.cat) { const it = PL.cat.items.find(x => x.i === code); if (it) return it.n; }
   if (PL.map) { const x = PL.map.items.find(y => y.item === code); if (x) return x.name; }
@@ -6197,10 +6331,10 @@ function phRender(){
   h.events.forEach(e => {
     const d = new Date(e.t), ds = d.toLocaleDateString('vi-VN', { weekday: 'long', ...dOpt });
     if (ds !== day) { day = ds; html += `<div class="plh-day">${esc(ds.charAt(0).toUpperCase() + ds.slice(1))}</div>`; }
-    const op = PH_OP[e.op] || [e.op, 'mv'], isMv = e.op === 'CHUYEN', isOut = e.op === 'LAY' || e.op === 'LAY_HET';
+    const op = PH_OP[e.op] || [e.op, 'mv'], isMv = e.op === 'CHUYEN', isOut = e.op === 'LAY' || e.op === 'LAY_HET', isEd = e.op === 'SUA';
     const its = (e.items || []).map(c => `<b>${esc(c)}</b>${isMv && e.items.length > 1 ? '' : ' ' + esc(phName(c))}`).join(', ');
-    const where = isMv ? `${esc(e.from)} → <b>${esc(e.to)}</b>` : isOut ? `tại ${esc(e.from)}` : `vào <b>${esc(e.to)}</b>`;
-    const qty = isMv ? (e.left !== '' ? `pallet còn ${e.left}` : '') : isOut ? `lấy <b>${Math.abs(e.dq)}</b> · còn ${e.left}` : `+<b>${e.dq}</b>${e.op === 'THEM' && e.left !== '' ? ' · nay ' + e.left : ''}`;
+    const where = isEd ? `tại ${esc(e.from)}${e.to ? ' · ' + esc(e.to) : ''}` : isMv ? `${esc(e.from)} → <b>${esc(e.to)}</b>` : isOut ? `tại ${esc(e.from)}` : `vào <b>${esc(e.to)}</b>`;
+    const qty = isEd ? `${e.dq > 0 ? '+' : ''}<b>${e.dq}</b> · còn ${e.left}` : isMv ? (e.left !== '' ? `pallet còn ${e.left}` : '') : isOut ? `lấy <b>${Math.abs(e.dq)}</b> · còn ${e.left}` : `+<b>${e.dq}</b>${e.op === 'THEM' && e.left !== '' ? ' · nay ' + e.left : ''}`;
     html += `<div class="plh-ev"><div class="tm">${d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</div><div class="bd">
       <span class="plh-op ${op[1]}">${esc(op[0])}</span><a href="#" data-phtem="${esc(e.tem)}">${esc(e.tem)}</a> · ${where}<br>
       ${its ? its + '<br>' : ''}<span class="plh-q">${qty}${qty ? ' · ' : ''}${esc(e.by)}</span></div></div>`;
