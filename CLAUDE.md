@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 12/12/2026 · Phiên bản hiện tại: **giao diện 12/12/2026-b · máy chủ 2026-12-11a**
+> Cập nhật: 15/12/2026 · Phiên bản hiện tại: **giao diện 15/12/2026-c · máy chủ 2026-12-15c**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -38,6 +38,14 @@ CLAUDE.md              ← tài liệu này
 - Hàm mới gọi từ giao diện phải được thêm vào `API_FUNCS` trong `Code.gs`.
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
+
+**Thay đổi ngày 15/12/2026**
+
+- **Trợ lý: khách lâu chưa đặt hàng** (giao diện `15/12/2026-c`, máy chủ `2026-12-15c`, không có sheet/cột mới, không cần `setup()`), theo anh John: ô **Trợ lý** (`troly`) ở nhóm tính năng chung, ngay sau Tra cứu đơn, chỉ vai trò **sale, manager, admin** (`TROLY_ROLES`, `commonOf_`). Sale chỉ thấy khách có sale phụ trách trùng tên mình; manager/admin lọc theo sale, có lựa chọn "(Chưa rõ sale)". 3 nhóm theo **mã khách hàng** và ngày đặt hàng gần nhất: **1 tuần** (7–13 ngày, vàng), **2 tuần** (14–29 ngày, cam), **1 tháng** (từ 30 ngày, đỏ), dải tiêu đề màu như Quản lý chứng từ.
+  - Ngày đặt: đơn có trong AFF/AKD 90 ngày (`cs_getSalesRows`, cột Date kiểu Mỹ `CS_DATE_ORDER`) lấy ngày đó; đơn khác (AGM, cũ hơn) lấy `Created date and time` của BC Giao hang / BCGH Data kiểu Mỹ mm/dd; ô đã là kiểu Ngày thì xét cả 2 cách hiểu ngày/tháng, bỏ cách rơi vào tương lai hoặc sau ngày giao, lấy ngày gần nhất (`troCreatedDay_`). Bỏ đơn Đã hủy, dòng hàng hủy và đơn sample (ký tự 4–5 là `TO`, `troSampleSo_`).
+  - Sale của khách = sale của đơn gần nhất có ghi sale, thiếu thì Sales in charge ở `KH Cong no`.
+  - Dựng sẵn mỗi ngày: `csWarm` lúc 7:30 gọi `trolyBuild_` (khóa `troly_d1`, 2 tầng cache). Thiếu bản của hôm nay thì lần mở đầu tiên dựng (giao diện chờ tối đa 3 phút cho `trolyList`). Admin có nút **Tính lại**.
+- **Báo cáo giao hàng: nhóm đầu "Khách hàng nợ quá hạn cần kiểm tra!"** (cùng bản): khách (theo Mã KH) có đơn trong `Cong no` chưa Hoàn thành/chưa xóa, chưa thu đủ, quá **Hạn thu** từ 7 ngày (`BC_OVERDUE_DAYS`), bỏ term 000 và đơn sample `TO` (`bcOverdueCust_`, cache 10 phút). Hiện các đơn của khách đó trong BC Giao hang (theo bộ lọc Dept/Sale) có trạng thái khác Đã giao, Đã hủy, RETURN (`bcOverdueGroup_`), gom theo khách kèm số ngày quá hạn, số đơn nợ, số còn nợ.
 
 **Thay đổi ngày 12/12/2026**
 
@@ -290,6 +298,7 @@ Web app nội bộ cho chi nhánh **Ân Nam Group – Nha Trang** (FMCG). App go
 | `bc` | **Báo cáo giao hàng** | Lọc theo ngày/Dept/Sale. Nhóm theo trạng thái: Chưa xác nhận, Đang soạn, Đang giao, Đã giao, Hủy… |
 | `update` | **Yêu cầu kiểm tra** | Đơn cần cập nhật hoặc kiểm tra dữ liệu (từ DashboardCheck cũ) |
 | `lookup` | **Tra cứu đơn hàng** | Tìm theo SO, PO hoặc tên khách hàng |
+| `troly` | **Trợ lý** (sale, manager, admin, từ 15/12/2026) | Khách 1 tuần / 2 tuần / 1 tháng chưa đặt hàng, dựng sẵn 7:30 sáng |
 | `bank` | **Thông tin tài khoản** | Thông tin tài khoản ngân hàng để gửi khách |
 | `schedule` | **Lịch giao hàng** | Lịch tuần theo xe và tuyến. Admin sửa lịch và gán người phụ trách tuyến ưu tiên |
 | `scan` | **Quét mã QR** | Nút: Xuất hàng / Giao hàng / Hoàn chứng từ / Bàn giao chứng từ (xem mục 5) |

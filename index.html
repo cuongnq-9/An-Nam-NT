@@ -252,6 +252,16 @@ main{max-width:1180px;margin:0 auto;padding:16px 14px 110px}
 .g1 .dc-head{background:#ef6c00}.g1 .dc-no{color:#ef6c00}.g1 .ocard{border-left-color:#ef6c00}
 .g2 .dc-head{background:#1565c0}.g2 .dc-no{color:#1565c0}.g2 .ocard{border-left-color:#1565c0}
 .g3 .dc-head{background:#546e7a}.g3 .dc-no{color:#546e7a}.g3 .ocard{border-left-color:#546e7a}
+/* Trợ lý: 3 nhóm khách lâu chưa đặt hàng · Báo cáo giao hàng: nhóm khách nợ quá hạn */
+.tg1 .dc-head{background:#f9a825}.tg1 .dc-no{color:#f9a825}.tg1 .ocard{border-left-color:#f9a825}
+.tg2 .dc-head{background:#ef6c00}.tg2 .dc-no{color:#ef6c00}.tg2 .ocard{border-left-color:#ef6c00}
+.tg3 .dc-head{background:#c62828}.tg3 .dc-no{color:#c62828}.tg3 .ocard{border-left-color:#c62828}
+.tg0 .dc-head{background:#b71c1c}.tg0 .dc-no{color:#b71c1c}
+.dc-head[data-tog]{cursor:pointer}
+.od-cus{margin-top:12px;padding:10px 12px;border-radius:10px;background:#fdecea;border-left:4px solid #b71c1c}
+.od-cus b{color:#b71c1c}
+.od-cus small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px;overflow-wrap:anywhere}
+.tl-more{font-size:13px;color:var(--muted);margin-top:10px;text-align:center}
 .tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:10px;margin-top:12px}
 .tbl-wrap .tbl{margin-top:0}
 .tbl th,.tbl td{white-space:nowrap}
@@ -1254,6 +1264,20 @@ table.grid tr.bad td{background:#fdecea}
       <div id="lk-result"></div>
     </div>
 
+    <!-- TRỢ LÝ: KHÁCH LÂU CHƯA ĐẶT HÀNG -->
+    <div class="view hidden" id="v-troly">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+        <div class="muted" id="tl-note" style="font-size:13px">Đang tải...</div>
+        <button class="btn ghost hidden" id="tl-fresh" style="padding:8px 12px;white-space:nowrap;flex:none">Tính lại</button></div>
+      <div class="card">
+        <div id="tl-salebox" class="hidden"><label class="f" style="margin-top:0">Sale phụ trách</label><select class="inp" id="tl-sale"></select></div>
+        <label class="f" id="tl-qlbl" style="margin-top:0">Tìm khách hàng</label>
+        <input class="inp" id="tl-q" placeholder="Tên hoặc mã khách hàng (dùng * thay chuỗi bất kỳ)" enterkeyhint="search">
+      </div>
+      <div class="up-kpis" id="tl-kpis" style="grid-template-columns:repeat(3,1fr)"></div>
+      <div id="tl-groups"></div>
+    </div>
+
     <!-- THÔNG TIN TK -->
     <div class="view hidden" id="v-bank"><div id="bank-list"></div></div>
 
@@ -1425,6 +1449,7 @@ const ICON = {
   qr:'<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3M21 21v.01M12 7v3a2 2 0 0 1-2 2H7M3 12h.01M12 3h.01M12 16v.01M16 12h1M21 12v.01M12 21v-1"/>',
   box:'<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>',
   user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  bot:'<path d="M12 3v4"/><rect x="4" y="7" width="16" height="12" rx="3"/><circle cx="9" cy="13" r="1.2"/><circle cx="15" cy="13" r="1.2"/><path d="M9.5 16.5h5M2 12v3M22 12v3"/>',
   shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
   clip:'<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
   cart:'<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
@@ -1465,7 +1490,7 @@ function toast(msg, ms){ const t = $('toast'); t.textContent = msg; t.classList.
 function run(fn, ...args){
   if (!IN_GAS) {
     const ctl = window.AbortController ? new AbortController() : null;
-    const limit = fn === 'csRun' ? 330000 : 45000;      // Trợ lý CS: fill batch, đọc PDF có thể lâu, chờ tới 5,5 phút
+    const limit = fn === 'csRun' ? 330000 : fn === 'trolyList' ? 180000 : 45000;   // Trợ lý: lần đầu trong ngày chưa dựng sẵn thì có thể lâu      // Trợ lý CS: fill batch, đọc PDF có thể lâu, chờ tới 5,5 phút
     let slow = false;
     const timer = ctl ? setTimeout(() => { slow = true; ctl.abort(); }, limit) : 0;
     // Phân biệt 3 loại lỗi (12/12/2026): e.net = máy không gửi được (mất mạng thật), e.slow = máy chủ quá chậm,
@@ -1510,8 +1535,8 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '12/12/2026-b';
-const NEED_SERVER = '2026-12-10a';      // phiên bản Code.gs tương ứng
+const APP_VER = '15/12/2026-c';
+const NEED_SERVER = '2026-12-15c';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
   try {
@@ -1784,6 +1809,7 @@ const VIEWS = {
   bday:     { title: 'Sinh nhật',          icon: 'doc',    color: 'linear-gradient(135deg,#ec407a,#ad1457)', label: 'Sinh nhật' },
   docs:     { title: 'Quản lý chứng từ', icon: 'doc', color: 'linear-gradient(135deg,#00897b,#004d40)', label: 'Quản lý chứng từ' },
   lookup:   { title: 'Tra cứu đơn hàng',  icon: 'search', color: 'linear-gradient(135deg,#00acc1,#00838f)', label: 'Tra cứu đơn' },
+  troly:    { title: 'Trợ lý – Khách lâu chưa đặt hàng', icon: 'bot', color: 'linear-gradient(135deg,#ff7043,#c62828)', label: 'Trợ lý' },
   bank:     { title: 'Thông tin tài khoản', icon: 'bank', color: 'linear-gradient(135deg,#7e57c2,#5e35b1)', label: 'Thông tin TK' },
   schedule: { title: 'Lịch giao hàng',    icon: 'cal',    color: 'linear-gradient(135deg,#26a69a,#00796b)', label: 'Lịch giao hàng' },
   tetnew:   { title: 'Lên đơn hàng Tết',  icon: 'gift',   color: 'linear-gradient(135deg,#e53935,#b71c1c)', label: 'Lên đơn Tết' },
@@ -1850,6 +1876,7 @@ function go(view){
   csShow(view);
   if (view === 'tramin') initTramin();
   if (view === 'bank') renderBank();
+  if (view === 'troly') loadTroly();
   if (view === 'schedule') loadSchedule();
   if (view === 'home') { HERO.off = 0; HERO.ses = null; loadHero(); loadBdHome(); }
   if (view === 'admin') initAdmin();
@@ -2032,6 +2059,7 @@ function renderBC(data){
   $('k-ship').textContent = cnt('Đang giao'); $('k-wait').textContent = cnt('Chờ lịch giao'); $('k-unc').textContent = cnt('Chưa xác nhận');
   $('bc-kpis').classList.remove('hidden');
   div.innerHTML = data.map((g, i) => {
+    if (g.warn) return bcOverdueHtml(g, i);
     const note = g.status === 'Đã giao'
       ? `Chỉ hiển thị 14 ngày gần nhất · cập nhật lúc ${esc(g.updateTime)}`
       : `Cập nhật lúc ${esc(g.updateTime)} · lưu ý định dạng ngày có thể bị đảo ngược`;
@@ -2046,6 +2074,19 @@ function renderBC(data){
   }).join('');
 }
 document.addEventListener('click', e => { const h = e.target.closest('[data-tog]'); if (h) $(h.dataset.tog).classList.toggle('hidden'); });
+/* Nhóm đầu tiên (15/12/2026): khách nợ quá hạn ≥ 7 ngày mà vẫn có đơn chưa giao / chưa hủy → gom theo khách, dưới là các đơn kèm trạng thái */
+function bcOverdueHtml(g, i){
+  const by = [], idx = {};
+  g.rows.forEach(r => { const k = r.acc || r.customer; if (!(k in idx)) { idx[k] = by.length; by.push({ r: r, list: [] }); } by[idx[k]].list.push(r); });
+  return `<div class="card dc-grp tg0">
+    <div class="dc-head" data-tog="bcg${i}"><span class="dc-no">!</span><div class="dc-tt">${esc(g.status)}
+      <small>Khách có đơn nợ quá hạn từ ${g.days || 7} ngày trở lên, đang có đơn chưa giao · kiểm tra lúc ${esc(g.updateTime)}</small></div>
+      <span class="dc-cnt">${g.rows.length}</span></div>
+    <div id="bcg${i}">${by.map(c => { const d = c.r.debt || {};
+      return `<div class="od-cus"><b>${esc(c.r.customer || c.r.acc)}</b> <span class="muted">(${esc(c.r.acc || '')})</span>
+        <small>⚠ Nợ quá hạn <b>${d.days || 0} ngày</b> · ${d.n || 0} đơn nợ${d.amt ? ` · còn nợ <b>${fmt(d.amt)} đ</b>` : ''}${(d.sos || []).length ? ' · ' + esc(d.sos.join(', ')) : ''}</small></div>
+        ${orderTable(c.list)}`; }).join('')}</div></div>`;
+}
 
 /* ========= YÊU CẦU KIỂM TRA ========= */
 const UP_COLORS = ['#ef6c00', '#1565c0', '#6a1b9a', '#c62828'];
@@ -3440,6 +3481,61 @@ $('dc-new').addEventListener('click', () => { go('scan'); qrOpen('BAN_GIAO'); })
 $('dc-mine').addEventListener('click', e => {
   const b = e.target.closest('[data-hoback]'); if (!b) return;
   go('scan'); qrOpen('BAN_GIAO', { from: S.user.username, to: b.dataset.hoback, ret: false });
+});
+
+/* ========= TRỢ LÝ: KHÁCH LÂU CHƯA ĐẶT HÀNG (15/12/2026) =========
+ * Máy chủ dựng sẵn mỗi sáng (7:30) theo mã khách hàng + ngày đặt hàng gần nhất. Sale chỉ nhận khách của mình. */
+const TL = { d: null, sale: '', q: '', show: [60, 60, 60] };
+const TL_GRP = [
+  { cls: 'tg1', t: '1 tuần chưa đặt hàng', s: 'Đơn gần nhất cách đây 7–13 ngày' },
+  { cls: 'tg2', t: '2 tuần chưa đặt hàng', s: 'Đơn gần nhất cách đây 14–29 ngày' },
+  { cls: 'tg3', t: '1 tháng chưa đặt hàng', s: 'Đơn gần nhất cách đây từ 30 ngày' }
+];
+async function loadTroly(fresh){
+  $('tl-note').textContent = fresh ? 'Đang tính lại (có thể mất 1–2 phút)...' : 'Đang tải...';
+  if (fresh) loading(true);
+  try {
+    const d = await api('trolyList', fresh ? { fresh: 1 } : {});
+    TL.d = d; TL.show = [60, 60, 60];
+    $('tl-fresh').classList.toggle('hidden', !d.admin);
+    $('tl-salebox').classList.toggle('hidden', d.own);
+    $('tl-qlbl').style.marginTop = d.own ? '0' : '';
+    if (!d.own) {
+      if (TL.sale && d.sales.indexOf(TL.sale) === -1 && TL.sale !== '-') TL.sale = '';
+      $('tl-sale').innerHTML = '<option value="">Tất cả</option>' + d.sales.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('') + '<option value="-">(Chưa rõ sale)</option>';
+      $('tl-sale').value = TL.sale;
+    }
+    $('tl-note').textContent = `Dữ liệu tính lúc ${d.at}` + (d.own ? ' · khách của bạn' : '');
+    renderTroly();
+  } catch (e) { $('tl-note').textContent = e.message; }
+  finally { if (fresh) loading(false); }
+}
+function renderTroly(){
+  const d = TL.d; if (!d) return;
+  const q = norm(TL.q.trim());
+  const re = q ? new RegExp(q.split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')) : null;
+  const list = d.list.filter(x => (!TL.sale || (TL.sale === '-' ? !x.sale : x.sale === TL.sale)) && (!re || re.test(norm(x.name)) || norm(x.acc).indexOf(q.replace(/\*/g, '')) !== -1));
+  const g = [[], [], []]; list.forEach(x => g[x.g].push(x));
+  $('tl-kpis').innerHTML = TL_GRP.map((x, i) => `<div class="up-k" style="--c:${['#f9a825', '#ef6c00', '#c62828'][i]}" data-tljump="${i}"><b>${g[i].length}</b><small>${x.t}</small></div>`).join('');
+  $('tl-groups').innerHTML = TL_GRP.map((x, i) => `<div class="card dc-grp ${x.cls}" id="tlc${i}">
+    <div class="dc-head" data-tog="tlg${i}"><span class="dc-no">${i + 1}</span><div class="dc-tt">${x.t}<small>${x.s}</small></div><span class="dc-cnt">${g[i].length}</span></div>
+    <div id="tlg${i}">${g[i].length ? `<div class="ho-cards">${g[i].slice(0, TL.show[i]).map(tlCard).join('')}</div>`
+      + (g[i].length > TL.show[i] ? `<div class="tl-more">Đang hiện ${TL.show[i]}/${g[i].length} khách · <a href="#" data-tlmore="${i}">Xem thêm</a></div>` : '')
+      : '<div class="empty">Không có khách nào 🎉</div>'}</div></div>`).join('');
+}
+function tlCard(x){
+  return `<div class="ocard"><div class="oc-top"><span class="oc-so">${esc(x.acc)}</span><span class="badge ${x.g === 2 ? 'st-cancel' : 'st-wait'}">${x.days} ngày</span></div>
+    <div class="oc-cus">${x.name ? esc(x.name) : '<span class="oc-nocus">Chưa có tên khách hàng</span>'}</div>
+    <div class="oc-grid"><div><small>Đặt hàng gần nhất</small><span>${esc(x.last)}</span></div><div><small>Đơn gần nhất</small><span>${esc(x.so || '-')}</span></div>
+      <div><small>Sale phụ trách</small><span>${x.sale ? esc(x.sale) : '<span class="muted">Chưa rõ</span>'}</span></div><div><small>Số đơn 90 ngày</small><span>${x.n || 0}</span></div></div></div>`;
+}
+let tlTimer = 0;
+$('tl-q').addEventListener('input', () => { clearTimeout(tlTimer); tlTimer = setTimeout(() => { TL.q = $('tl-q').value; TL.show = [60, 60, 60]; renderTroly(); }, 200); });
+$('tl-sale').addEventListener('change', () => { TL.sale = $('tl-sale').value; TL.show = [60, 60, 60]; renderTroly(); });
+$('tl-fresh').addEventListener('click', () => loadTroly(true));
+$('v-troly').addEventListener('click', e => {
+  const m = e.target.closest('[data-tlmore]'); if (m) { e.preventDefault(); TL.show[+m.dataset.tlmore] += 200; renderTroly(); return; }
+  const k = e.target.closest('[data-tljump]'); if (k) { $('tlg' + k.dataset.tljump).classList.remove('hidden'); $('tlc' + k.dataset.tljump).scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 });
 
 /* ========= CÔNG NỢ ========= */
