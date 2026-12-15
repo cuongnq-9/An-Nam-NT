@@ -95,7 +95,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-15b';
+const CODE_VERSION = '2026-12-15c';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -116,7 +116,7 @@ function doGet(e) {
 /* ================== API cho trang host ngoài (GitHub Pages) ================== */
 const API_FUNCS = {
   login, getSession, logout, changePassword, getFormData, getDashboardData,
-  getUpdateRequests, checkOrderData, getTetInit, submitTetOrder, getTetOrders,
+  getUpdateRequests, checkOrderData, trolyList, getTetInit, submitTetOrder, getTetOrders,
   scanBatch, getWaitingOrders, getMyDelivery, getSchedule,
   adminListUsers, adminSaveUser, adminResetPassword, adminSaveSchedule,
   getOpsMaster, kkGetState, kkSave, kkSummary, kkFinish, adminImportStock, adminCreateCampaign, adminReopenCampaign, kkClaim, kkRelease, kkBatches,
@@ -381,7 +381,7 @@ function can_(u, perm) {
 function publicUser_(u) {
   return {
     username: u.username, name: u.name, role: u.role, email: u.email, mustChange: !!u.mustChange, ver: CODE_VERSION,
-    common: u.role === 'tramin' ? [] : COMMON_FEATURES.slice(),
+    common: u.role === 'tramin' ? [] : commonOf_(u),
     features: featuresOf_(u),
     scanModes: scanModesOf_(u),
     scope: scopeOf_(u),
@@ -476,8 +476,10 @@ function getDashboardData(token, dept, sales) {
   });
 
   const from = new Date(Date.now() - 14 * 86400000); from.setHours(0, 0, 0, 0);
-  const statusOrder = ['Đang giao', 'Đã soạn hàng', 'Chưa xác nhận', 'Chờ lịch giao', 'Đã giao'];
   const result = [];
+  // Nhóm đầu tiên (15/12/2026, theo anh John): khách đang nợ quá hạn ≥ 7 ngày mà vẫn có đơn chưa giao / chưa hủy
+  try { const g = bcOverdueGroup_(filtered, col); if (g) result.push(g); } catch (e) { console.warn('Nhóm nợ quá hạn lỗi: ' + e.message); }
+  const statusOrder = ['Đang giao', 'Đã soạn hàng', 'Chưa xác nhận', 'Chờ lịch giao', 'Đã giao'];
 
   statusOrder.forEach(status => {
     const rows = filtered.filter(r => {
@@ -537,6 +539,179 @@ function checkOrderData(token, searchValue) {
     });
   });
   return out.slice(0, 300);
+}
+
+/* ================== KHÁCH NỢ QUÁ HẠN TRONG BÁO CÁO GIAO HÀNG (15/12/2026, theo anh John) ==================
+ * Khách có đơn trong sổ Cong no còn nợ (chưa Hoàn thành / chưa xóa, Đã thu < Số tiền) và đã quá Hạn thu từ BC_OVERDUE_DAYS
+ * ngày trở lên → các đơn của khách đó đang ở trạng thái khác Đã giao / Đã hủy (và RETURN) hiện ở nhóm đầu tiên của Báo cáo
+ * giao hàng "Khách hàng nợ quá hạn cần kiểm tra!". So theo MÃ KHÁCH HÀNG. Bỏ đơn hàng sample/marketing (ký tự 4–5 là "TO"). */
+const BC_OVERDUE_DAYS = 7;
+const BC_OVERDUE_TITLE = 'Khách hàng nợ quá hạn cần kiểm tra!';
+// Mã đơn có ký tự thứ 4–5 là "TO" (AFFTO…, RWHTO…) = hàng sample/marketing/TFO, không phải đơn bán
+function troSampleSo_(so) { return String(so == null ? '' : so).trim().toUpperCase().slice(3, 5) === 'TO'; }
+/** Mã KH → { n: số đơn quá hạn, amt: còn nợ, days: quá hạn lâu nhất, sos: [mã đơn] }. Cache 10 phút. */
+function bcOverdueCust_() {
+  const cache = CacheService.getScriptCache(), CK = 'bc_od_v1';
+  try { const hit = cache.get(CK); if (hit) return JSON.parse(hit); } catch (e) {}
+  const out = {};
+  const sh = SpreadsheetApp.openById(APP_SS_ID).getSheetByName(SH_DEBT);
+  if (sh && sh.getLastRow() >= 2) {
+    const today = dayNo_(new Date());
+    sh.getRange(2, 1, sh.getLastRow() - 1, 15).getValues().forEach(r => {
+      if (!debtOpenSt_(String(r[10] || DEBT_ST.WAIT))) return;
+      const so = String(r[0] || '').trim(); if (!so || troSampleSo_(so)) return;
+      if (normTerm_(r[4]) === '000') return;                 // khách quản lý ở báo cáo khác
+      const k = key_(r[1]); if (!k || /^\*+$/.test(k)) return;
+      const amt = num_(r[6]), paid = num_(r[14]);
+      if (amt > 0 ? paid >= amt : paid > 0) return;          // đã thu đủ (hoặc trả dư)
+      const due = toDate_(r[8]); if (!due) return;
+      const od = today - dayNo_(due); if (od < BC_OVERDUE_DAYS) return;
+      const o = out[k] || (out[k] = { n: 0, amt: 0, days: 0, sos: [] });
+      o.n++; o.amt += Math.max(0, amt - paid); o.days = Math.max(o.days, od);
+      if (o.sos.length < 20) o.sos.push(so);
+    });
+  }
+  try { cache.put(CK, JSON.stringify(out), 600); } catch (e) {}
+  return out;
+}
+/** Nhóm "Khách hàng nợ quá hạn cần kiểm tra!" từ các dòng BC Giao hang đã lọc theo Dept/Sale */
+function bcOverdueGroup_(rows, col) {
+  if (col['Customer account'] === undefined || col['Status'] === undefined) return null;
+  const od = bcOverdueCust_();
+  if (!Object.keys(od).length) return null;
+  const seen = {}, out = [];
+  rows.forEach(r => {
+    const st = String(r[col['Status']] || '').trim();
+    if (!st || st === 'Đã giao' || st === 'Đã hủy' || st === 'RETURN' || isDelivered_(st) || normName_(st) === 'da huy') return;
+    const so = String(r[col['Sales order']] || '').trim();
+    if (troSampleSo_(so) || (so && seen[key_(so)])) return;
+    const k = key_(r[col['Customer account']]), d = od[k];
+    if (!d) return;
+    if (so) seen[key_(so)] = 1;
+    const m = mapOrderRow_(r, col);
+    m.acc = k; m.debt = d;
+    out.push(m);
+  });
+  if (!out.length) return null;
+  out.sort((a, b) => b.debt.days - a.debt.days || a.acc.localeCompare(b.acc) || a.so.localeCompare(b.so));
+  return { status: BC_OVERDUE_TITLE, warn: true, days: BC_OVERDUE_DAYS,
+           updateTime: Utilities.formatDate(new Date(), 'GMT+7', 'HH:mm dd/MM/yyyy'), rows: out };
+}
+
+/* ================== TRỢ LÝ: KHÁCH LÂU CHƯA ĐẶT HÀNG (15/12/2026, theo anh John) ==================
+ * Nhóm tính năng chung, cạnh Tra cứu đơn. Chỉ sale (khách của mình), manager, admin.
+ * 3 nhóm theo NGÀY ĐẶT HÀNG gần nhất của khách (theo MÃ KHÁCH HÀNG): 1 tuần (7–13 ngày), 2 tuần (14–29 ngày), 1 tháng (từ 30 ngày).
+ * Ngày đặt hàng:
+ *   • Đơn có trong AFF/AKD 90 ngày (dữ liệu Hỗ trợ tạo đơn, đọc lúc 7:30): cột Date, chữ kiểu Mỹ tháng/ngày/năm (CS_DATE_ORDER)
+ *   • Đơn khác (AGM, đơn cũ hơn) lấy "Created date and time" của BC Giao hang / BCGH Data: kiểu Mỹ mm/dd/yyyy. Ô đã thành kiểu Ngày
+ *     có thể bị Sheets đảo ngày/tháng → xét cả 2 cách hiểu, bỏ cách rơi vào tương lai hoặc sau ngày giao, lấy ngày gần nhất còn lại.
+ * Bỏ đơn Đã hủy và đơn sample (ký tự 4–5 là "TO").
+ * Dựng sẵn MỖI NGÀY 1 LẦN: csWarm lúc 7:30 (cùng lịch Hỗ trợ tạo đơn), thiếu thì lần mở đầu tiên trong ngày dựng. */
+const TROLY_ROLES = ['admin', 'manager', 'sale'];
+const TROLY_KEY = 'troly_d1';
+const TROLY_GROUPS = [7, 14, 30];              // mốc số ngày của 3 nhóm
+function canTroly_(u) { return TROLY_ROLES.indexOf(u.role) !== -1; }
+function commonOf_(u) {
+  const l = COMMON_FEATURES.slice();
+  if (canTroly_(u)) l.splice(l.indexOf('lookup') + 1, 0, 'troly');
+  return l;
+}
+function troCreatedDay_(rawCre, rawDel, today) {
+  let c = createdCands_(rawCre).map(dayNo_).filter(n => n <= today + 1);
+  if (c.length > 1) {
+    const de = parseFixed_(rawDel, 'dm'), dd = de ? dayNo_(de) : null;
+    const ok = dd != null ? c.filter(n => n <= dd + 1) : [];
+    if (ok.length) c = ok;
+  }
+  return c.length ? Math.max.apply(null, c) : null;
+}
+function trolyBuild_() {
+  const t0 = Date.now(), today = dayNo_(new Date());
+  const ord = {}, cancel = {};
+  // 1) AFF/AKD 90 ngày
+  let sales = [];
+  try { sales = cs_getSalesRows(); } catch (e) { console.warn('Trợ lý: không đọc được AFF/AKD: ' + e.message); }
+  sales.forEach(r => {
+    const so = String(r[0] || '').trim(), k = key_(so);
+    if (!k || troSampleSo_(so)) return;
+    if (/cancel|huy/.test(normName_(r[8]))) return;           // dòng hàng đã hủy
+    const ts = Number(r[13]); if (!ts) return;
+    const day = dayNo_(new Date(ts));
+    const o = ord[k] || (ord[k] = { so: so, acc: '', name: '', sale: '', day: null });
+    o.acc = o.acc || key_(r[3]); o.name = o.name || String(r[2] || '').trim();
+    if (o.day == null || day > o.day) o.day = day;
+  });
+  // 2) BC Giao hang (ưu tiên) + BCGH Data: thêm sale phụ trách, đơn AGM / đơn ngoài 90 ngày
+  const ss = SpreadsheetApp.openById(DATA_SS_ID);
+  ['BC Giao hang', 'BCGH Data'].forEach(name => {
+    const s = ss.getSheetByName(name); if (!s || s.getLastRow() < 2) return;
+    const d = s.getDataRange().getValues();
+    const c = {}; d[0].forEach((h, i) => c[String(h).trim()] = i);
+    if (c['Sales order'] === undefined || c['Customer account'] === undefined) return;
+    const g = (r, h) => c[h] === undefined ? '' : r[c[h]];
+    for (let i = 1; i < d.length; i++) {
+      const r = d[i], so = String(g(r, 'Sales order') || '').trim(), k = key_(so);
+      if (!k || troSampleSo_(so) || cancel[k]) continue;
+      const st = normName_(g(r, 'Status'));
+      if (st === 'da huy' || st === 'cancelled' || st === 'canceled') { cancel[k] = 1; delete ord[k]; continue; }
+      let o = ord[k];
+      if (!o) {
+        const day = troCreatedDay_(g(r, 'Created date and time'), g(r, 'Delivery date'), today);
+        if (day == null) continue;
+        o = ord[k] = { so: so, acc: '', name: '', sale: '', day: day };
+      }
+      const acc = key_(cleanVal_(g(r, 'Customer account')));
+      if (!o.acc && acc) o.acc = acc;
+      if (!o.name) o.name = cleanVal_(g(r, 'Customer name'));
+      if (!o.sale) o.sale = cleanVal_(g(r, 'Sales responsible'));
+    }
+  });
+  // 3) Sale theo danh sách KH công nợ (khi đơn gần nhất không ghi sale)
+  const custSale = {};
+  try {
+    const sh = SpreadsheetApp.openById(APP_SS_ID).getSheetByName(SH_DEBT_CUST);
+    if (sh && sh.getLastRow() >= 2) sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().forEach(r => {
+      const k = key_(r[0]); if (k && String(r[3] || '').trim()) custSale[k] = String(r[3]).trim();
+    });
+  } catch (e) {}
+  // 4) Gom theo mã khách hàng
+  const cust = {};
+  Object.keys(ord).forEach(k => {
+    const o = ord[k]; if (!o.acc || /^\*+$/.test(o.acc)) return;
+    const x = cust[o.acc] || (cust[o.acc] = { acc: o.acc, name: '', sale: '', day: null, so: '', n: 0, saleDay: null });
+    if (today - o.day <= 90) x.n++;
+    if (x.day == null || o.day > x.day || (o.day === x.day && o.so > x.so)) { x.day = o.day; x.so = o.so; if (o.name) x.name = o.name; }
+    if (!x.name && o.name) x.name = o.name;
+    if (o.sale && (x.saleDay == null || o.day >= x.saleDay)) { x.sale = o.sale; x.saleDay = o.day; }
+  });
+  const list = [];
+  Object.keys(cust).forEach(k => {
+    const x = cust[k], days = today - x.day;
+    if (days < TROLY_GROUPS[0]) return;
+    const grp = days >= TROLY_GROUPS[2] ? 2 : days >= TROLY_GROUPS[1] ? 1 : 0;
+    list.push({ acc: x.acc, name: x.name, sale: x.sale || custSale[k] || '', last: Utilities.formatDate(dayDate_(x.day), 'GMT+7', 'dd/MM/yyyy'),
+                days: days, so: x.so, n: x.n, g: grp });
+  });
+  list.sort((a, b) => a.days - b.days || a.name.localeCompare(b.name));
+  console.log('Trợ lý: ' + Object.keys(cust).length + ' khách, ' + list.length + ' khách lâu chưa đặt (' + Math.round((Date.now() - t0) / 1000) + ' giây)');
+  return { day: today, at: Utilities.formatDate(new Date(), 'GMT+7', 'HH:mm dd/MM/yyyy'), groups: TROLY_GROUPS, list: list };
+}
+function trolyGet_(fresh) {
+  const today = dayNo_(new Date());
+  let d = fresh ? null : cs_cacheGet(TROLY_KEY, 26 * 3600);
+  if (!d || d.day !== today) { d = trolyBuild_(); cs_cachePut(TROLY_KEY, d, 26 * 3600); }
+  return d;
+}
+/** Danh sách khách lâu chưa đặt hàng. opts.fresh = tính lại ngay (chỉ admin). Sale chỉ nhận khách của mình. */
+function trolyList(token, opts) {
+  const u = requireUser_(token);
+  if (!canTroly_(u)) throw new Error('Bạn không có quyền dùng Trợ lý.');
+  const d = trolyGet_(!!(opts && opts.fresh) && u.role === 'admin');
+  const own = scopeOf_(u) === 'own' || u.role === 'sale';
+  const me = normName_(u.name);
+  const list = own ? d.list.filter(x => normName_(x.sale) === me) : d.list;
+  const sales = own ? [] : [...new Set(d.list.map(x => x.sale).filter(Boolean))].sort();
+  return { at: d.at, groups: d.groups, list: list, sales: sales, own: own, me: u.name, admin: u.role === 'admin' };
 }
 
 /* ================== QUẢN TRỊ (chỉ admin) ================== */
@@ -5018,6 +5193,7 @@ function csWarm() {
   cs_cachePut(CS_SALES_KEY, rows, CS_SALES_TTL);
   cs_salesIndexPut_(rows); lap('Lưu dữ liệu Hỗ trợ tạo đơn');
   try { opsMasterBuild_(); lap('Dựng danh mục kho'); } catch (e) { console.warn('Dựng lại danh mục kho lỗi: ' + e.message); }   // cập nhật tên hàng/barcode mới trong sheet Barcode mỗi sáng
+  try { cs_cachePut(TROLY_KEY, trolyBuild_(), 26 * 3600); lap('Dựng Trợ lý (khách lâu chưa đặt hàng)'); } catch (e) { console.warn('Dựng Trợ lý lỗi: ' + e.message); }
   return rows.length;
 }
 /** Chạy 1 lần trong trình soạn Apps Script: CHỈ cài lịch (xong trong vài giây).
