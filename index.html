@@ -1563,8 +1563,8 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '15/12/2026-h';
-const NEED_SERVER = '2026-12-15c';      // phiên bản Code.gs tương ứng
+const APP_VER = '19/12/2026-a';
+const NEED_SERVER = '2026-12-19a';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
   try {
@@ -5364,9 +5364,11 @@ const PT_LABEL_CSS = `.lb{box-sizing:border-box;overflow:hidden;background:#fff;
 .lb-cus>div{display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;line-height:1.15;min-width:0;min-height:0;overflow-wrap:anywhere}
 .lb-cus .p1{font-weight:700;white-space:pre-line}
 .lb-cus .p2{white-space:pre-line;border-top:.2mm solid #000;border-bottom:.2mm solid #000}
-.lb-cus .p3{font-weight:900;white-space:nowrap}`;
+.lb-cus .p3{font-weight:700;white-space:nowrap}
+.lb-one{width:50mm;height:50mm;padding:2mm;display:flex}
+.lb-one>div{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;line-height:1.15;min-width:0;min-height:0;overflow-wrap:anywhere;font-weight:700;white-space:pre-line}`;
 (function(){ const s = document.createElement('style'); s.textContent = PT_LABEL_CSS; document.head.appendChild(s); })();
-const PT = { type: 'pal', n: { thaw: 6, pal: 20, cus: 2 }, d1: '', d2: '', c1: '', c2: '', c3: '', data: null, skew: 0, list: null, tick: null, sending: false };
+const PT = { type: 'pal', n: { thaw: 6, pal: 20, cus: 2 }, d1: '', d2: '', c1: '', c2: '', c3: '', c0: '', cf: '3', data: null, skew: 0, list: null, tick: null, sending: false };
 const ptIso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const ptVn = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[3] + '/' + m[2] + '/' + m[1] : String(s || ''); };
 
@@ -5387,11 +5389,13 @@ function ptQrSvg(text){
   }
   return `<svg viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
 }
-/** HTML 1 tem. kind: thaw | pal | cus ; d: { code } | { d1, d2 } (dd/mm/yyyy) | { c1, c2, c3 } */
+/** HTML 1 tem. kind: thaw | pal | cus ; d: { code } | { d1, d2 } (dd/mm/yyyy) | { c1, c2, c3 } | { f:'1', c1 } (tùy chỉnh 1 ô)
+ * Chữ đậm dùng 700 cho mọi phần: Arial 900 trên Windows đổi sang Arial Black, font này thiếu dấu tiếng Việt (anh John báo 19/12/2026) */
 function ptLabel(kind, d){
   if (kind === 'pal') return `<div class="lb lb-pal">${ptQrSvg(d.code)}<div class="cd">${esc(d.code)}</div></div>`;
   // Tem rã đông 4 dòng: nhãn / ngày / nhãn / ngày (theo anh John 03/12/2026)
   if (kind === 'thaw') return `<div class="lb lb-thaw"><div class="ptfit" data-max="2.8">Ngày rã đông:</div><div class="v ptfit" data-max="5.5">${esc(d.d1)}</div><div class="k2 ptfit" data-max="2.8">HSD sau rã đông:</div><div class="v ptfit" data-max="5.5">${esc(d.d2)}</div></div>`;
+  if (d.f === '1') return `<div class="lb lb-one"><div class="ptfit" data-max="15">${esc(d.c1)}</div></div>`;
   return `<div class="lb lb-cus"><div class="p1 ptfit" data-max="6.2">${esc(d.c1)}</div><div class="p2 ptfit" data-max="3.8">${esc(d.c2)}</div><div class="p3 ptfit" data-max="15">${esc(d.c3)}</div></div>`;
 }
 /** Co chữ cho vừa ô (đơn vị data-max: mm) */
@@ -5416,16 +5420,18 @@ function ptForm(){
       <div><label class="f" for="pt-d1">Ngày rã đông</label><input class="inp" type="date" id="pt-d1" value="${PT.d1}"></div>
       <div><label class="f" for="pt-d2">HSD sau rã đông</label><input class="inp" type="date" id="pt-d2" value="${PT.d2}"></div></div>`;
   else if (t === 'pal') $('pt-form').innerHTML = `<div class="muted" style="font-size:13.5px;margin-top:12px">Hệ thống tự tạo mã ngẫu nhiên không trùng (VD: P-7KQ3HX), in thành mã QR to, mã chữ ở dưới. Mã thật được tạo khi gửi lệnh.</div>`;
-  else $('pt-form').innerHTML = `<label class="f" for="pt-c1">Phần 1 · chữ vừa · 50% tem (xuống dòng được)</label><textarea class="inp" id="pt-c1" rows="2" placeholder="VD: MÌ Ý SPAGHETTI 500G">${esc(PT.c1)}</textarea>
+  else $('pt-form').innerHTML = `<label class="f">Mẫu tem</label><div class="seg" id="pt-cf"><button type="button" data-ptcf="3" class="${PT.cf === '1' ? '' : 'on'}">3 nội dung</button><button type="button" data-ptcf="1" class="${PT.cf === '1' ? 'on' : ''}">1 nội dung (1 ô)</button></div>` + (PT.cf === '1'
+    ? `<label class="f" for="pt-c0">Nội dung · 1 ô cả tem · chữ tự co cho vừa (xuống dòng được)</label><textarea class="inp" id="pt-c0" rows="3" placeholder="VD: HÀNG KHÔNG BÁN">${esc(PT.c0)}</textarea>`
+    : `<label class="f" for="pt-c1">Phần 1 · chữ vừa · 50% tem (xuống dòng được)</label><textarea class="inp" id="pt-c1" rows="2" placeholder="VD: MÌ Ý SPAGHETTI 500G">${esc(PT.c1)}</textarea>
       <label class="f" for="pt-c2">Phần 2 · chữ nhỏ · 20% tem</label><input class="inp" id="pt-c2" value="${esc(PT.c2)}" placeholder="VD: Khách: Siêu thị Nha Trang">
-      <label class="f" for="pt-c3">Phần 3 · chữ to nhất · 1 dòng · 30% tem</label><input class="inp" id="pt-c3" value="${esc(PT.c3)}" placeholder="VD: SO-26112401">`;
+      <label class="f" for="pt-c3">Phần 3 · chữ to nhất · 1 dòng · 30% tem</label><input class="inp" id="pt-c3" value="${esc(PT.c3)}" placeholder="VD: SO-26112401">`);
   $('pt-n').value = PT.n[t];
   $('pt-warn').innerHTML = `⚠ Kiểm tra máy in đang lắp cuộn <b>${T.size} mm</b> trước khi in.`;
   ptPreview();
 }
 async function ptPreview(){
   const t = PT.type, T = PT_TYPES[t], box = $('pt-prev');
-  const d = t === 'pal' ? { code: 'P-XXXXXX' } : t === 'thaw' ? { d1: ptVn(PT.d1) || '__/__/____', d2: ptVn(PT.d2) || '__/__/____' } : { c1: PT.c1, c2: PT.c2, c3: PT.c3 };
+  const d = t === 'pal' ? { code: 'P-XXXXXX' } : t === 'thaw' ? { d1: ptVn(PT.d1) || '__/__/____', d2: ptVn(PT.d2) || '__/__/____' } : PT.cf === '1' ? { f: '1', c1: PT.c0 } : { c1: PT.c1, c2: PT.c2, c3: PT.c3 };
   if (t === 'pal') { try { await loadQrLib(); } catch (e) { box.innerHTML = '<div class="muted">' + esc(e.message) + '</div>'; return; } }
   if (PT.type !== t) return;
   const z = t === 'thaw' ? 1.6 : 1;
@@ -5452,7 +5458,7 @@ function ptRender(){
     const c = j.content || {};
     const ds = j.type === 'Rã đông' ? `${j.qty} tem rã đông · ${esc(c.d1 || '')} → ${esc(c.d2 || '')}`
       : j.type === 'Pallet' ? `${j.qty} tem pallet · ${esc((c.codes || []).join(', '))}${c.more ? ' … +' + c.more : ''}`
-      : `${j.qty} tem tùy chỉnh · ${esc(c.c3 || String(c.c1 || '').split('\n')[0])}`;
+      : `${j.qty} tem tùy chỉnh${c.f === '1' ? ' 1 ô' : ''} · ${esc(c.c3 || String(c.c1 || '').split('\n')[0])}`;
     const live = j.status === 'Chờ in';
     return `<div class="pt-job"><div style="min-width:0"><div class="ds">${ds}</div><div class="id">${esc(j.id)} · gửi ${esc(j.time)}</div>
       ${j.note ? `<div class="muted" style="font-size:12.5px">${esc(j.note)}</div>` : ''}${j.printedAt ? `<div class="muted" style="font-size:12.5px">In lúc ${esc(j.printedAt)}</div>` : ''}</div>
@@ -5480,7 +5486,8 @@ async function ptSend(){
   if (req.qty < 1) { toast('Nhập số tem cần in.'); return; }
   { const per = PT_TYPES[t].cols * (PT_TYPES[t].rows || 1); req.qty = Math.min(200 - 200 % per, Math.ceil(req.qty / per) * per); } // đủ trang (tem rã đông: 6 tem/trang)
   if (t === 'thaw') { if (!PT.d1 || !PT.d2) { toast('Nhập đủ Ngày rã đông và HSD sau rã đông.'); return; } req.d1 = PT.d1; req.d2 = PT.d2; }
-  if (t === 'cus') { if (!(PT.c1 + PT.c2 + PT.c3).trim()) { toast('Nhập nội dung tem.'); return; } req.c1 = PT.c1; req.c2 = PT.c2; req.c3 = PT.c3; }
+  if (t === 'cus' && PT.cf === '1') { if (!PT.c0.trim()) { toast('Nhập nội dung tem.'); return; } req.f = '1'; req.c1 = PT.c0; }
+  else if (t === 'cus') { if (!(PT.c1 + PT.c2 + PT.c3).trim()) { toast('Nhập nội dung tem.'); return; } req.c1 = PT.c1; req.c2 = PT.c2; req.c3 = PT.c3; }
   PT.sending = true; $('pt-send').disabled = true;
   try {
     const r = await api('printRequest', req);
@@ -5491,8 +5498,9 @@ async function ptSend(){
   finally { PT.sending = false; $('pt-send').disabled = false; }
 }
 document.addEventListener('click', async e => {
-  const b = e.target.closest('#pt-type [data-pt],[data-ptcancel],#pt-send,#pt-reload'); if (!b) return;
+  const b = e.target.closest('#pt-type [data-pt],#pt-cf [data-ptcf],[data-ptcancel],#pt-send,#pt-reload'); if (!b) return;
   if (b.dataset.pt) { PT.type = b.dataset.pt; ptForm(); return; }
+  if (b.dataset.ptcf) { PT.cf = b.dataset.ptcf; ptForm(); return; }
   if (b.id === 'pt-send') { ptSend(); return; }
   if (b.id === 'pt-reload') { ptLoad(); return; }
   if (b.dataset.ptcancel) {
@@ -5502,7 +5510,7 @@ document.addEventListener('click', async e => {
   }
 });
 document.addEventListener('input', e => {
-  const id = e.target.id; if (!/^pt-(n|d1|d2|c1|c2|c3)$/.test(id)) return;
+  const id = e.target.id; if (!/^pt-(n|d1|d2|c0|c1|c2|c3)$/.test(id)) return;
   const v = e.target.value;
   if (id === 'pt-n') PT.n[PT.type] = v; else PT[id.slice(3)] = v;
   ptPreview();
@@ -5571,6 +5579,7 @@ function tsItems(job){
   const c = job.content || {};
   if (job.kind === 'pal') return (c.codes || []).map(code => ({ code }));
   if (job.kind === 'thaw') return Array.from({ length: job.qty }, () => ({ d1: c.d1, d2: c.d2 }));
+  if (c.f === '1') return Array.from({ length: job.qty }, () => ({ f: '1', c1: c.c1 || '' }));
   return Array.from({ length: job.qty }, () => ({ c1: c.c1 || '', c2: c.c2 || '', c3: c.c3 || '' }));
 }
 async function tsPrintJob(job){

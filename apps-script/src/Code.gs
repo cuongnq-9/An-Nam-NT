@@ -95,7 +95,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-15c';
+const CODE_VERSION = '2026-12-19a';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -4158,6 +4158,10 @@ function printRequest(token, req) {
   qty = Math.ceil(qty / T.cols) * T.cols;            // in đủ hàng (2 hoặc 3 tem/hàng)
   let content;
   if (req.type === 'thaw') content = { d1: printDate_(req.d1, 'Ngày rã đông'), d2: printDate_(req.d2, 'HSD sau rã đông') };
+  else if (req.type === 'cus' && String(req.f) === '1') {   // tùy chỉnh 1 ô (theo anh John 19/12/2026)
+    content = { f: '1', c1: String(req.c1 || '').slice(0, 200) };
+    if (!content.c1.trim()) throw new Error('Nhập nội dung tem.');
+  }
   else if (req.type === 'cus') {
     content = { c1: String(req.c1 || '').slice(0, 200), c2: String(req.c2 || '').slice(0, 120), c3: String(req.c3 || '').replace(/[\r\n]+/g, ' ').slice(0, 60) };
     if (!(content.c1 + content.c2 + content.c3).trim()) throw new Error('Nhập nội dung tem.');
