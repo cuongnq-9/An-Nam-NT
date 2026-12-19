@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 19/12/2026 · Phiên bản hiện tại: **giao diện 19/12/2026-a · máy chủ 2026-12-19a**
+> Cập nhật: 19/12/2026 · Phiên bản hiện tại: **giao diện 19/12/2026-b · máy chủ 2026-12-19a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -43,7 +43,7 @@ CLAUDE.md              ← tài liệu này
 
 - **In tem tùy chỉnh: sửa font phần 3, thêm mẫu 1 ô** (giao diện `19/12/2026-a`, máy chủ `2026-12-19a`, không có sheet/cột mới, không cần `setup()`), theo anh John:
   - Phần 3 tem tùy chỉnh in sai dấu tiếng Việt, phần 1 thì đúng. Nguyên nhân: phần 3 đặt `font-weight:900`, Chrome trên Windows đổi Arial 900 sang **Arial Black**, font này thiếu chữ có dấu tiếng Việt nên trộn font khác. Nay phần 3 dùng `700` như phần 1 (cùng Arial đậm). Không dùng 900 cho chữ tiếng Việt trên tem.
-  - Tem Tùy chỉnh có ô **Mẫu tem**: **3 nội dung** (như cũ) hoặc **1 nội dung (1 ô)**: 1 ô chữ đậm cả tem 50×50, xuống dòng được, tự co cho vừa (`.lb-one`, tối đa 15 mm). Lệnh in lưu `content = {f:'1', c1}` (`printRequest` nhận `req.f`), trạm in vẽ theo `f`. Danh sách lệnh ghi "tem tùy chỉnh 1 ô".
+  - Tem Tùy chỉnh có ô **Mẫu tem**: **3 nội dung** (như cũ) hoặc **1 NỘI DUNG** (tên nút từ giao diện `19/12/2026-b`, ví dụ "VD: CO.OP NHA TRANG"): 1 ô chữ đậm cả tem 50×50, xuống dòng được, tự co cho vừa (`.lb-one`, tối đa 15 mm). Lệnh in lưu `content = {f:'1', c1}` (`printRequest` nhận `req.f`), trạm in vẽ theo `f`. Danh sách lệnh ghi "tem tùy chỉnh 1 ô".
 
 **Thay đổi ngày 15/12/2026**
 
