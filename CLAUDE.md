@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 19/12/2026 · Phiên bản hiện tại: **giao diện 19/12/2026-a · máy chủ 2026-12-19a**
+> Cập nhật: 19/12/2026 · Phiên bản hiện tại: **giao diện 19/12/2026-b · máy chủ 2026-12-19a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -41,6 +41,11 @@ CLAUDE.md              ← tài liệu này
 
 **Thay đổi ngày 19/12/2026**
 
+- **Trạm in vẫn nhận lệnh nhanh khi Chrome thu nhỏ / tắt màn hình** (giao diện `19/12/2026-b`, chỉ sửa giao diện, máy chủ giữ nguyên), anh John báo nhiều lệnh không in, mất thời gian: Chrome thu nhỏ/ẩn làm chậm hẹn giờ của trang tới 1 phút, có khi đóng băng trang.
+  - Hẹn giờ hỏi lệnh (`tsLater`/`tsCancel`/`tsSleep`) chạy trong **Web Worker** (`TSW`, không bị làm chậm), dự phòng `setTimeout` nếu không tạo được Worker. Cả các chờ 150 ms / 1 giây trong `tsPrint` dùng `tsSleep`; `fonts.ready` chờ tối đa 3 giây.
+  - `tsWatch` canh 15 giây/lần: quá 20 giây chưa hỏi máy chủ thì hỏi ngay. `tsKick` hỏi ngay khi `visibilitychange`, `focus`, `online`, `pageshow`.
+  - Wake Lock xin lại mỗi khi trang hiện lại (`tsWakeLock`, Chrome tự nhả khi ẩn). Giữ 1 Web Lock khi trạm chạy (`tsHoldLock`) để Chrome không đóng băng trang.
+  - Shortcut máy trạm thêm cờ `--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows`; Chrome Cài đặt → Hiệu suất → Luôn giữ các trang web này hoạt động → thêm `cuongnq-9.github.io`; Windows Sleep: Never (tắt màn hình, khóa máy vẫn in; máy ngủ thì không in được).
 - **In tem tùy chỉnh: sửa font phần 3, thêm mẫu 1 ô** (giao diện `19/12/2026-a`, máy chủ `2026-12-19a`, không có sheet/cột mới, không cần `setup()`), theo anh John:
   - Phần 3 tem tùy chỉnh in sai dấu tiếng Việt, phần 1 thì đúng. Nguyên nhân: phần 3 đặt `font-weight:900`, Chrome trên Windows đổi Arial 900 sang **Arial Black**, font này thiếu chữ có dấu tiếng Việt nên trộn font khác. Nay phần 3 dùng `700` như phần 1 (cùng Arial đậm). Không dùng 900 cho chữ tiếng Việt trên tem.
   - Tem Tùy chỉnh có ô **Mẫu tem**: **3 nội dung** (như cũ) hoặc **1 nội dung (1 ô)**: 1 ô chữ đậm cả tem 50×50, xuống dòng được, tự co cho vừa (`.lb-one`, tối đa 15 mm). Lệnh in lưu `content = {f:'1', c1}` (`printRequest` nhận `req.f`), trạm in vẽ theo `f`. Danh sách lệnh ghi "tem tùy chỉnh 1 ô".
@@ -501,7 +506,7 @@ Máy trạm (tramin) ── printNext mỗi 5 giây ──▶ nhận lệnh cũ 
 - **Quyền:** tính năng `intem` cho Thủ kho, Customer service, Admin, Kế toán. Tính năng `tramin` (Trạm in) cho Admin, hoặc gán riêng cho một tài khoản dùng trên máy trạm (Quản trị → Tính năng riêng).
 - **Quy tắc 5 phút:** lệnh chưa in sau 5 phút tự chuyển "Đã hủy", không dồn lại. "Đang in" quá 3 phút mà trạm không báo lại → "Lỗi" (không in lại tự động để tránh in trùng). Lệnh tem pallet bị hủy thì mã tem của lệnh đó chuyển "Đã hủy (không in)".
 - Số tem làm tròn lên cho đủ hàng (2 hoặc 3 tem/hàng), tối đa 200 tem/lệnh. Người dùng tự kiểm tra máy đang lắp đúng cuộn giấy, app chỉ nhắc khổ giấy.
-- **Máy trạm:** cài driver Xprinter XP-TT426B làm máy in mặc định, tạo 2 khổ giấy 104×50 mm và 108×22 mm. Mở Chrome bằng `chrome.exe --kiosk-printing <link app>#tramin`, đăng nhập tài khoản có `tramin`, bấm Bắt đầu. Trạm nhớ trạng thái (`annt_ts_auto`), mở lại tự chạy. Căn khổ lưu ở `annt_ts_cfg`, tên trạm ở `annt_ts_name`.
+- **Máy trạm:** cài driver Xprinter XP-TT426B làm máy in mặc định, tạo 2 khổ giấy 104×50 mm và 108×22 mm. Mở Chrome bằng `chrome.exe --kiosk-printing --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --user-data-dir="C:\TramIn" <link app>#tramin` (thu nhỏ Chrome, tắt màn hình vẫn in; Windows Sleep: Never), đăng nhập tài khoản có `tramin`, bấm Bắt đầu. Trạm nhớ trạng thái (`annt_ts_auto`), mở lại tự chạy. Căn khổ lưu ở `annt_ts_cfg`, tên trạm ở `annt_ts_name`.
 - Mỗi hàng tem in thành 1 trang (`@page` = rộng trang × cao tem). QR tạo bằng thư viện `qrcode-generator@1.4.4` (jsDelivr), mã hóa đúng chuỗi mã nên màn hình quét hiện tại đọc được.
 - Máy chủ chỉ đọc 400 dòng cuối của `Lenh in`. Khi không có lệnh mới, `printNext` chỉ ghi nhịp "còn sống" vào bộ nhớ tạm và đọc sheet tối đa 60 giây một lần.
 
