@@ -5421,8 +5421,8 @@ function ptForm(){
       <div><label class="f" for="pt-d1">Ngày rã đông</label><input class="inp" type="date" id="pt-d1" value="${PT.d1}"></div>
       <div><label class="f" for="pt-d2">HSD sau rã đông</label><input class="inp" type="date" id="pt-d2" value="${PT.d2}"></div></div>`;
   else if (t === 'pal') $('pt-form').innerHTML = `<div class="muted" style="font-size:13.5px;margin-top:12px">Hệ thống tự tạo mã ngẫu nhiên không trùng (VD: P-7KQ3HX), in thành mã QR to, mã chữ ở dưới. Mã thật được tạo khi gửi lệnh.</div>`;
-  else $('pt-form').innerHTML = `<label class="f">Mẫu tem</label><div class="seg" id="pt-cf"><button type="button" data-ptcf="3" class="${PT.cf === '1' ? '' : 'on'}">3 nội dung</button><button type="button" data-ptcf="1" class="${PT.cf === '1' ? 'on' : ''}">1 nội dung (1 ô)</button></div>` + (PT.cf === '1'
-    ? `<label class="f" for="pt-c0">Nội dung · 1 ô cả tem · chữ tự co cho vừa (xuống dòng được)</label><textarea class="inp" id="pt-c0" rows="3" placeholder="VD: HÀNG KHÔNG BÁN">${esc(PT.c0)}</textarea>`
+  else $('pt-form').innerHTML = `<label class="f">Mẫu tem</label><div class="seg" id="pt-cf"><button type="button" data-ptcf="3" class="${PT.cf === '1' ? '' : 'on'}">3 nội dung</button><button type="button" data-ptcf="1" class="${PT.cf === '1' ? 'on' : ''}">1 NỘI DUNG</button></div>` + (PT.cf === '1'
+    ? `<label class="f" for="pt-c0">Nội dung · 1 ô cả tem · chữ tự co cho vừa (xuống dòng được)</label><textarea class="inp" id="pt-c0" rows="3" placeholder="VD: CO.OP NHA TRANG">${esc(PT.c0)}</textarea>`
     : `<label class="f" for="pt-c1">Phần 1 · chữ vừa · 50% tem (xuống dòng được)</label><textarea class="inp" id="pt-c1" rows="2" placeholder="VD: MÌ Ý SPAGHETTI 500G">${esc(PT.c1)}</textarea>
       <label class="f" for="pt-c2">Phần 2 · chữ nhỏ · 20% tem</label><input class="inp" id="pt-c2" value="${esc(PT.c2)}" placeholder="VD: Khách: Siêu thị Nha Trang">
       <label class="f" for="pt-c3">Phần 3 · chữ to nhất · 1 dòng · 30% tem</label><input class="inp" id="pt-c3" value="${esc(PT.c3)}" placeholder="VD: SO-26112401">`);
