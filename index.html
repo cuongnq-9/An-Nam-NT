@@ -1002,7 +1002,7 @@ table.grid tr.bad td{background:#fdecea}
         <label class="f" for="ts-name">Tên trạm in</label>
         <input class="inp" id="ts-name" placeholder="VD: Trạm in kho">
         <button class="btn block" id="ts-run" style="margin-top:12px">Bắt đầu nhận lệnh in</button>
-        <div class="muted" style="font-size:12.5px;margin-top:8px">Để máy tính này luôn mở màn hình này. Trạm hỏi máy chủ mỗi 5 giây, chỉ in lệnh gửi trong 5 phút gần nhất.</div>
+        <div class="muted" style="font-size:12.5px;margin-top:8px">Trạm hỏi máy chủ mỗi 5 giây, chỉ in lệnh gửi trong 5 phút gần nhất. Có thể <b>thu nhỏ</b> Chrome, tắt màn hình hoặc khóa máy (Windows + L), trạm vẫn in; chỉ không được <b>tắt hẳn</b> Chrome hoặc để máy <b>ngủ (Sleep)</b>.</div>
       </div>
       <div class="card"><h4>Lệnh đã xử lý</h4><div id="ts-log" class="muted" style="font-size:13.5px">Chưa có lệnh nào.</div></div>
       <div class="card">
@@ -1015,9 +1015,10 @@ table.grid tr.bad td{background:#fdecea}
         <ol style="padding-left:20px;line-height:1.75;margin:6px 0 0;font-size:14px">
           <li>Cài driver Xprinter XP-TT426B, đặt làm <b>máy in mặc định</b>.</li>
           <li>Trong driver tạo 2 khổ giấy: <b>104 × 50 mm</b> (cuộn 50×50, 2 tem) và <b>108 × (22 + khe giữa 2 hàng + 22) mm</b> (cuộn 35×22, 2 hàng × 3 tem, VD 108 × 47 mm nếu khe 3 mm; số đúng hiện ở mục Căn khổ giấy).</li>
-          <li>Tạo shortcut Chrome: <code>chrome.exe --kiosk-printing &lt;link app&gt;#tramin</code> để in thẳng, không hiện hộp thoại.</li>
+          <li>Tạo shortcut Chrome (in thẳng, không hiện hộp thoại, và vẫn chạy nhanh khi thu nhỏ):<br><code style="word-break:break-all">chrome.exe --kiosk-printing --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --user-data-dir="C:\TramIn" &lt;link app&gt;#tramin</code><br>Sửa shortcut xong phải tắt hết cửa sổ Chrome trạm in rồi mở lại bằng shortcut.</li>
+          <li>Trong Chrome trạm in: Cài đặt → Hiệu suất → <b>Luôn giữ các trang web này hoạt động</b> → Thêm <code>cuongnq-9.github.io</code> (Chrome không tạm dừng trang khi thu nhỏ).</li>
           <li>Đăng nhập bằng tài khoản có tính năng <b>Trạm in tem</b>, bấm Bắt đầu. Lần sau mở máy, trạm tự chạy lại.</li>
-          <li>Tắt chế độ ngủ của máy tính. Người in tự kiểm tra máy đang lắp đúng cuộn giấy trước khi in.</li>
+          <li>Tắt chế độ ngủ: Settings → System → Power &amp; sleep → <b>Sleep: Never</b> (Screen để 5 phút cho tắt màn hình vẫn được, vẫn in). Máy ngủ thì không in được. Người in tự kiểm tra máy đang lắp đúng cuộn giấy trước khi in.</li>
         </ol>
       </div>
     </div>
@@ -1563,7 +1564,7 @@ async function api(fn, ...args){
 /* ========= TỰ CẬP NHẬT PHIÊN BẢN =========
  * Mỗi lần sửa app chỉ cần đổi 2 dòng dưới. Máy người dùng tự so với file index.html mới nhất trên GitHub,
  * thấy khác thì tự tải lại (khi mở app / quay lại app ở trang chủ) hoặc hiện thanh "Cập nhật". */
-const APP_VER = '19/12/2026-a';
+const APP_VER = '19/12/2026-b';
 const NEED_SERVER = '2026-12-19a';      // phiên bản Code.gs tương ứng
 async function checkUpdate(auto){
   if (location.protocol === 'file:') return;
@@ -5522,7 +5523,50 @@ document.addEventListener('input', e => {
 const TS_DEF = { '50': { pw: 104, gap: 2, ml: 1, mt: 0, rot: 0 }, '35': { pw: 108, gap: 1.5, ml: 0, mt: 0, rot: 0, vg: 3 } };
 /** Chiều cao 1 trang in (mm): số hàng tem × cao tem + khe giữa các hàng (vg) */
 const tsPageH = (T, c) => (T.rows || 1) * T.h + ((T.rows || 1) - 1) * (+c.vg || 0);
-const TS = { run: false, busy: false, timer: null, wake: null, last: 0, err: '', log: [], cfg: null, name: '' };
+const TS = { run: false, busy: false, timer: null, dog: null, wake: null, lockRel: null, last: 0, err: '', log: [], cfg: null, name: '' };
+/* Hẹn giờ của trạm chạy trong Web Worker (từ 19/12/2026): Chrome thu nhỏ / ẩn thì hẹn giờ của trang bị làm chậm tới 1 phút,
+ * hẹn giờ trong Worker không bị. Không tạo được Worker thì dùng setTimeout thường. */
+const TSW = { w: null, n: 0, cb: {} };
+try {
+  TSW.w = new Worker(URL.createObjectURL(new Blob(['const t={};onmessage=e=>{const d=e.data;clearTimeout(t[d.id]);delete t[d.id];if(!d.c)t[d.id]=setTimeout(()=>{delete t[d.id];postMessage(d.id)},d.ms)}'], { type: 'text/javascript' })));
+  TSW.w.onmessage = e => { const f = TSW.cb[e.data]; delete TSW.cb[e.data]; if (f) f(); };
+} catch (e) { TSW.w = null; }
+function tsLater(fn, ms){
+  if (!TSW.w) return setTimeout(fn, ms);
+  const id = 'w' + (++TSW.n); TSW.cb[id] = fn; TSW.w.postMessage({ id, ms }); return id;
+}
+function tsCancel(id){
+  if (id == null) return;
+  if (typeof id === 'string') { delete TSW.cb[id]; if (TSW.w) TSW.w.postMessage({ id, c: 1 }); } else clearTimeout(id);
+}
+const tsSleep = ms => new Promise(r => tsLater(r, ms));
+/** Hỏi lệnh ngay (khi quay lại app, có mạng lại, hoặc nhịp hỏi bị trễ) */
+function tsKick(){
+  if (!TS.run || TS.busy) return;
+  tsCancel(TS.timer); tsPoll();
+}
+/** Canh chừng 15 giây/lần: quá 20 giây chưa hỏi máy chủ (hẹn giờ bị Chrome làm chậm/mất) thì hỏi ngay */
+function tsWatch(){
+  tsCancel(TS.dog);
+  if (!TS.run) return;
+  if (!TS.busy && Date.now() - TS.last > 20000) tsKick();
+  TS.dog = tsLater(tsWatch, 15000);
+}
+/** Giữ máy không ngủ khi trạm đang hiện trên màn hình (Chrome tự nhả khi thu nhỏ, hiện lại thì xin lại) */
+async function tsWakeLock(){
+  if (!TS.run || document.hidden || !navigator.wakeLock || (TS.wake && !TS.wake.released)) return;
+  try { TS.wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+/** Giữ 1 Web Lock khi trạm chạy: Chrome không "đóng băng" trang đang giữ khóa */
+function tsHoldLock(){
+  if (TS.lockRel || !navigator.locks) return;
+  try { navigator.locks.request('annt_ts_' + Date.now() + Math.random(), () => new Promise(r => { TS.lockRel = r; })); } catch (e) {}
+}
+['visibilitychange', 'focus', 'online', 'pageshow'].forEach(ev => (ev === 'visibilitychange' ? document : window).addEventListener(ev, () => {
+  if (!TS.run) return;
+  if (!document.hidden) tsWakeLock();
+  tsKick();
+}));
 function tsCfg(){
   if (!TS.cfg) { const c = store.get('annt_ts_cfg') || {}; TS.cfg = { '50': Object.assign({}, TS_DEF['50'], c['50']), '35': Object.assign({}, TS_DEF['35'], c['35']) }; }
   return TS.cfg;
@@ -5553,13 +5597,14 @@ function tsRender(){
 }
 async function tsStart(){
   TS.run = true; TS.err = ''; store.set('annt_ts_auto', true);
-  try { if (navigator.wakeLock) TS.wake = await navigator.wakeLock.request('screen'); } catch (e) {}
-  tsRender(); clearTimeout(TS.timer); tsPoll();
+  await tsWakeLock(); tsHoldLock();
+  tsRender(); tsCancel(TS.timer); tsPoll(); tsWatch();
 }
 function tsStop(keepAuto){
-  TS.run = false; clearTimeout(TS.timer);
+  TS.run = false; tsCancel(TS.timer); tsCancel(TS.dog); TS.timer = TS.dog = null;
   if (!keepAuto) store.del('annt_ts_auto');
   try { if (TS.wake) TS.wake.release(); } catch (e) {} TS.wake = null;
+  if (TS.lockRel) { TS.lockRel(); TS.lockRel = null; }
   tsRender();
 }
 async function tsPoll(){
@@ -5572,7 +5617,7 @@ async function tsPoll(){
   } catch (e) { TS.err = e.message; }
   finally {
     TS.busy = false; tsRender();
-    if (TS.run) TS.timer = setTimeout(tsPoll, job ? 800 : 5000);
+    if (TS.run) { tsCancel(TS.timer); TS.timer = tsLater(tsPoll, job ? 800 : 5000); }
   }
 }
 function tsItems(job){
@@ -5623,12 +5668,12 @@ ${PT_LABEL_CSS}</style></head><body>${pages.map(p => `<div class="pw"><div class
   const oldTitle = document.title; document.title = '\u00a0';
   try {
     const doc = fr.contentDocument; doc.open(); doc.write(html); doc.close();
-    await new Promise(r => setTimeout(r, 150));
-    try { await doc.fonts.ready; } catch (e) {}
+    await tsSleep(150);   // hẹn giờ Worker: không bị chậm khi Chrome thu nhỏ
+    try { await Promise.race([doc.fonts.ready, tsSleep(3000)]); } catch (e) {}
     ptFit(doc);
     fr.contentWindow.focus();
     fr.contentWindow.print();
-    await new Promise(r => setTimeout(r, 1000));
+    await tsSleep(1000);
   } finally { document.title = oldTitle; setTimeout(() => fr.remove(), 3000); }
 }
 document.addEventListener('click', async e => {
