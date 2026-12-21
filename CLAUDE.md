@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 19/12/2026 · Phiên bản hiện tại: **giao diện 19/12/2026-b · máy chủ 2026-12-19a**
+> Cập nhật: 21/12/2026 · Phiên bản hiện tại: **giao diện 21/12/2026-a · máy chủ 2026-12-19a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -38,6 +38,10 @@ CLAUDE.md              ← tài liệu này
 - Hàm mới gọi từ giao diện phải được thêm vào `API_FUNCS` trong `Code.gs`.
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
+
+**Thay đổi ngày 21/12/2026**
+
+- **Tem rã đông: ngày to 150%** (giao diện `21/12/2026-a`, chỉ sửa giao diện, máy chủ giữ nguyên), theo anh John: cỡ ngày 5,5 → **8,25 mm** (chiều cao chữ). Ngày `dd/mm/yyyy` ở cỡ này rộng hơn tem 35 mm nên chữ **ép ngang** cho vừa (`data-sx` trong `ptFit`: giữ cỡ chữ, `scaleX` lên `<span>`, khoảng 0,78), không thu nhỏ chữ. Ngày dùng `font-weight:700` (Arial đậm; 900 = Arial Black rộng hơn nhiều). Chữ nhãn 2,6 mm, giãn dòng ngày 0,86, ngày cách nhãn 0,3 mm, 2 cụm cách 1,2 mm cho vừa cao 22 mm.
 
 **Thay đổi ngày 19/12/2026**
 
