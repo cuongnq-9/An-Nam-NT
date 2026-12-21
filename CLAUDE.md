@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 19/12/2026 · Phiên bản hiện tại: **giao diện 19/12/2026-b · máy chủ 2026-12-19a**
+> Cập nhật: 21/12/2026 · Phiên bản hiện tại: **giao diện 21/12/2026-a · máy chủ 2026-12-19a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -38,6 +38,10 @@ CLAUDE.md              ← tài liệu này
 - Hàm mới gọi từ giao diện phải được thêm vào `API_FUNCS` trong `Code.gs`.
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
+
+**Thay đổi ngày 21/12/2026**
+
+- **Tem rã đông: sửa lỗi ngày in quá nhỏ, ngày to 150%** (giao diện `21/12/2026-a`, chỉ sửa giao diện, máy chủ giữ nguyên), anh John gửi ảnh tem in thật: ngày nhỏ hơn cả dòng chữ "Ngày rã đông". Nguyên nhân: ngày đặt `font-weight:900`, trên Windows là **Arial Black** có chiều cao chữ 1,41em, lớn hơn giãn dòng 1.05 → `ptFit` luôn thấy tràn chiều cao và co ngày từ 5,5 mm xuống khoảng **2 mm** (trên điện thoại/xem trước không bị). Nay dòng ngày `line-height:1.45` (không còn tràn giả), cỡ ngày **2,95 mm** = 150% cỡ đang in thật (theo anh John), ngày cách nhãn 0,3 mm. Muốn to nữa thì tăng `data-max` của `.v` trong `ptLabel` (tối đa khoảng 5 mm vẫn vừa tem).
 
 **Thay đổi ngày 19/12/2026**
 
