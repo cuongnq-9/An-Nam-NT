@@ -5358,9 +5358,10 @@ const PT_LABEL_CSS = `.lb{box-sizing:border-box;overflow:hidden;background:#fff;
 .lb-pal .cd{font-weight:900;font-size:6mm;letter-spacing:.4mm;margin-top:.6mm;white-space:nowrap}
 .lb-thaw{width:35mm;height:22mm;display:flex;flex-direction:column;justify-content:center;padding:0 1.5mm}
 .lb-thaw div{white-space:nowrap;line-height:1.05;overflow:hidden;text-align:center}
-.lb-thaw .v{font-weight:700;line-height:.86;margin-top:.3mm;display:flex;justify-content:center}
-.lb-thaw .v span{display:inline-block;transform-origin:center}
-.lb-thaw .k2{margin-top:1.2mm}
+.lb-thaw .v{font-weight:900}
+/* line-height 1.45: Arial 900 (= Arial Black trên Windows) cao 1,41em; dòng thấp hơn thì ptFit tưởng tràn và co ngày còn ~2 mm (lỗi trước 21/12/2026) */
+.lb-thaw .v{margin-top:.3mm;line-height:1.45}
+.lb-thaw .k2{margin-top:2mm}
 .lb-cus{width:50mm;height:50mm;display:grid;grid-template-rows:50% 20% 30%;padding:2mm}
 .lb-cus>div{display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;line-height:1.15;min-width:0;min-height:0;overflow-wrap:anywhere}
 .lb-cus .p1{font-weight:700;white-space:pre-line}
@@ -5395,7 +5396,7 @@ function ptQrSvg(text){
 function ptLabel(kind, d){
   if (kind === 'pal') return `<div class="lb lb-pal">${ptQrSvg(d.code)}<div class="cd">${esc(d.code)}</div></div>`;
   // Tem rã đông 4 dòng: nhãn / ngày / nhãn / ngày (theo anh John 03/12/2026)
-  if (kind === 'thaw') return `<div class="lb lb-thaw"><div class="ptfit" data-max="2.6">Ngày rã đông:</div><div class="v ptfit" data-max="8.25" data-sx="1"><span>${esc(d.d1)}</span></div><div class="k2 ptfit" data-max="2.6">HSD sau rã đông:</div><div class="v ptfit" data-max="8.25" data-sx="1"><span>${esc(d.d2)}</span></div></div>`;
+  if (kind === 'thaw') return `<div class="lb lb-thaw"><div class="ptfit" data-max="2.8">Ngày rã đông:</div><div class="v ptfit" data-max="2.95">${esc(d.d1)}</div><div class="k2 ptfit" data-max="2.8">HSD sau rã đông:</div><div class="v ptfit" data-max="2.95">${esc(d.d2)}</div></div>`;
   if (d.f === '1') return `<div class="lb lb-one"><div class="ptfit" data-max="15">${esc(d.c1)}</div></div>`;
   return `<div class="lb lb-cus"><div class="p1 ptfit" data-max="6.2">${esc(d.c1)}</div><div class="p2 ptfit" data-max="3.8">${esc(d.c2)}</div><div class="p3 ptfit" data-max="15">${esc(d.c3)}</div></div>`;
 }
@@ -5403,8 +5404,6 @@ function ptLabel(kind, d){
 function ptFit(root){
   root.querySelectorAll('.ptfit').forEach(el => {
     let fs = parseFloat(el.dataset.max) * 3.7795; el.style.fontSize = fs + 'px';
-    // data-sx: giữ đúng cỡ chữ (chiều cao), chỉ ép ngang cho vừa bề rộng tem (ngày tem rã đông, theo anh John 21/12/2026)
-    if (el.dataset.sx) { const sp = el.firstElementChild; sp.style.transform = ''; const k = el.clientWidth / sp.offsetWidth; if (k < 1) sp.style.transform = 'scaleX(' + k.toFixed(3) + ')'; return; }
     let g = 0;
     while ((el.scrollWidth > el.clientWidth + 0.5 || el.scrollHeight > el.clientHeight + 0.5) && fs > 4 && g++ < 80) { fs *= 0.95; el.style.fontSize = fs + 'px'; }
   });
