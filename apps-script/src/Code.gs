@@ -95,7 +95,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-19a';
+const CODE_VERSION = '2026-12-23a';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -546,14 +546,15 @@ function checkOrderData(token, searchValue) {
  * ngày trở lên → các đơn của khách đó đang ở trạng thái khác Đã giao / Đã hủy (và RETURN) hiện ở nhóm đầu tiên của Báo cáo
  * giao hàng "Khách hàng nợ quá hạn cần kiểm tra!". So theo MÃ KHÁCH HÀNG. Bỏ đơn hàng sample/marketing (ký tự 4–5 là "TO"). */
 const BC_OVERDUE_DAYS = 7;
+const BC_OVERDUE_SKIP = ['MNT007'];   // mã KH không đưa vào nhóm cảnh báo nợ quá hạn (23/12/2026, theo anh John)
 const BC_OVERDUE_TITLE = 'Khách hàng nợ quá hạn cần kiểm tra!';
 // Mã đơn có ký tự thứ 4–5 là "TO" (AFFTO…, RWHTO…) = hàng sample/marketing/TFO, không phải đơn bán
 function troSampleSo_(so) { return String(so == null ? '' : so).trim().toUpperCase().slice(3, 5) === 'TO'; }
 /** Mã KH → { n: số đơn quá hạn, amt: còn nợ, days: quá hạn lâu nhất, sos: [mã đơn] }. Cache 10 phút. */
 function bcOverdueCust_() {
-  const cache = CacheService.getScriptCache(), CK = 'bc_od_v1';
+  const cache = CacheService.getScriptCache(), CK = 'bc_od_v2';
   try { const hit = cache.get(CK); if (hit) return JSON.parse(hit); } catch (e) {}
-  const out = {};
+  const out = {}, skip = BC_OVERDUE_SKIP.map(key_);
   const sh = SpreadsheetApp.openById(APP_SS_ID).getSheetByName(SH_DEBT);
   if (sh && sh.getLastRow() >= 2) {
     const today = dayNo_(new Date());
@@ -561,7 +562,7 @@ function bcOverdueCust_() {
       if (!debtOpenSt_(String(r[10] || DEBT_ST.WAIT))) return;
       const so = String(r[0] || '').trim(); if (!so || troSampleSo_(so)) return;
       if (normTerm_(r[4]) === '000') return;                 // khách quản lý ở báo cáo khác
-      const k = key_(r[1]); if (!k || /^\*+$/.test(k)) return;
+      const k = key_(r[1]); if (!k || /^\*+$/.test(k) || skip.indexOf(k) >= 0) return;
       const amt = num_(r[6]), paid = num_(r[14]);
       if (amt > 0 ? paid >= amt : paid > 0) return;          // đã thu đủ (hoặc trả dư)
       const due = toDate_(r[8]); if (!due) return;
