@@ -95,7 +95,7 @@ const PERM = {
 };
 
 /* ================== WEB APP ================== */
-const CODE_VERSION = '2026-12-23a';
+const CODE_VERSION = '2026-12-23b';
 
 function doGet(e) {
   // Kiểm tra kết nối: mở <link /exec>?ping=1 trên trình duyệt để xem máy chủ có chạy không
@@ -546,13 +546,13 @@ function checkOrderData(token, searchValue) {
  * ngày trở lên → các đơn của khách đó đang ở trạng thái khác Đã giao / Đã hủy (và RETURN) hiện ở nhóm đầu tiên của Báo cáo
  * giao hàng "Khách hàng nợ quá hạn cần kiểm tra!". So theo MÃ KHÁCH HÀNG. Bỏ đơn hàng sample/marketing (ký tự 4–5 là "TO"). */
 const BC_OVERDUE_DAYS = 7;
-const BC_OVERDUE_SKIP = ['MNT007'];   // mã KH không đưa vào nhóm cảnh báo nợ quá hạn (23/12/2026, theo anh John)
+const BC_OVERDUE_SKIP = ['MNT007', 'MNT002', 'CNTR00077'];   // mã KH không đưa vào nhóm cảnh báo nợ quá hạn (23/12/2026, theo anh John)
 const BC_OVERDUE_TITLE = 'Khách hàng nợ quá hạn cần kiểm tra!';
 // Mã đơn có ký tự thứ 4–5 là "TO" (AFFTO…, RWHTO…) = hàng sample/marketing/TFO, không phải đơn bán
 function troSampleSo_(so) { return String(so == null ? '' : so).trim().toUpperCase().slice(3, 5) === 'TO'; }
 /** Mã KH → { n: số đơn quá hạn, amt: còn nợ, days: quá hạn lâu nhất, sos: [mã đơn] }. Cache 10 phút. */
 function bcOverdueCust_() {
-  const cache = CacheService.getScriptCache(), CK = 'bc_od_v2';
+  const cache = CacheService.getScriptCache(), CK = 'bc_od_v3';
   try { const hit = cache.get(CK); if (hit) return JSON.parse(hit); } catch (e) {}
   const out = {}, skip = BC_OVERDUE_SKIP.map(key_);
   const sh = SpreadsheetApp.openById(APP_SS_ID).getSheetByName(SH_DEBT);
