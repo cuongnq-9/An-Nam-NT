@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 21/12/2026 · Phiên bản hiện tại: **giao diện 21/12/2026-a · máy chủ 2026-12-19a**
+> Cập nhật: 23/12/2026 · Phiên bản hiện tại: **giao diện 21/12/2026-a · máy chủ 2026-12-23a**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -38,6 +38,10 @@ CLAUDE.md              ← tài liệu này
 - Hàm mới gọi từ giao diện phải được thêm vào `API_FUNCS` trong `Code.gs`.
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
+
+**Thay đổi ngày 23/12/2026**
+
+- **Báo cáo giao hàng: khách MNT007 không vào nhóm cảnh báo nợ quá hạn** (máy chủ `2026-12-23a`, giao diện giữ nguyên, không cần `setup()`), theo anh John: danh sách mã KH loại trừ là hằng `BC_OVERDUE_SKIP` trong `Code.gs`, thêm mã khác thì thêm vào đây. Chỉ áp dụng cho nhóm "Khách hàng nợ quá hạn cần kiểm tra!"; đơn của khách vẫn hiện ở các nhóm trạng thái và vẫn được theo dõi trong Công nợ.
 
 **Thay đổi ngày 21/12/2026**
 
