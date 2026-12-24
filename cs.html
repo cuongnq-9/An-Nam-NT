@@ -2249,7 +2249,7 @@ function renderHtmlTable(matrix) {
           if (!gm) continue;
           gi += used;
           var skuOu = parseInt(gm[4], 10), ou = parseInt(gm[5], 10), free = parseInt(gm[6], 10);
-          var nm = gm[2].trim().replace(/\s*Pack$/i, '').replace(/^TH\d+\s+/, '');
+          var nm = gm[2].replace(/(\S)(Cai|Pack)(?=\s|$)/g, '$1 ').replace(/\s+(Cai|Pack)(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim().replace(/^TH\d+\s+/, '');   // bỏ chữ Type (Cai/Pack) dính vào tên
           lines.push({ bc: gm[1], nm: nm, q: skuOu * ou, free: free * skuOu, price: parseFloat(gm[7].replace(/\./g, '')) });
         }
       } else if (/LOTTE/i.test(txt) && txt.indexOf('Ord slip no') >= 0) {   // Lotte Mart (Ord sheet) – có barcode, giá + thuế từng dòng
