@@ -1,6 +1,6 @@
 # HỆ THỐNG ÂN NAM NHA TRANG – TÀI LIỆU TỔNG HỢP
 
-> Cập nhật: 23/12/2026 · Phiên bản hiện tại: **giao diện 21/12/2026-a · máy chủ 2026-12-23b**
+> Cập nhật: 24/12/2026 · Phiên bản hiện tại: **giao diện 24/12/2026-a · máy chủ 2026-12-23b**
 >
 > File này là tài liệu gốc của hệ thống, Claude đọc đầu tiên mỗi phiên làm việc. Sửa hệ thống thì cập nhật file này luôn.
 
@@ -38,6 +38,10 @@ CLAUDE.md              ← tài liệu này
 - Hàm mới gọi từ giao diện phải được thêm vào `API_FUNCS` trong `Code.gs`.
 - **Không sửa phần nhận diện mã QR/barcode** ở màn hình quét (đang chạy ổn).
 - Chủ dự án (anh John Nguyen, quản lý logistics/vận hành) trao đổi bằng **tiếng Việt**.
+
+**Thay đổi ngày 24/12/2026**
+
+- **Confirm ĐH: đọc PO GO!/Big C có tên hàng dài** (giao diện `24/12/2026-a`, chỉ sửa `cs.html`, máy chủ giữ nguyên), anh John báo PO GO lỗi khi tên hàng dài dính sang cột kế tiếp. Ghép PO vẫn **chỉ theo barcode, không dò theo tên** (tên chỉ để hiện). Lỗi ở bước đọc dòng PO: regex cũ đòi tên, Type và LV cách nhau, nên dòng có tên dính cột (`…1.5GPack1`) hoặc tên xuống 2 dòng bị bỏ, barcode đó thành "Không có trong PO". Nay `cfParsePo` (GO!) đọc các cột số từ cuối dòng, LV dính vào tên vẫn nhận, và dòng barcode chưa đủ cột số thì ghép thêm tối đa 2 dòng kế tiếp (dừng khi gặp barcode khác).
 
 **Thay đổi ngày 23/12/2026**
 

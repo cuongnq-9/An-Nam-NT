@@ -2226,11 +2226,31 @@ function renderHtmlTable(matrix) {
       } else if (txt.indexOf('PURCHASE NOTE') >= 0 && txt.indexOf('Order No') >= 0) {   // GO! / Big C (Central Retail)
         kind = 'GO!/Big C';
         mm = /Order No.*\n\s*(\d{10,})/.exec(txt); no = mm ? mm[1] : '';
-        re = /^(\d{6,14})\s+(.*?)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+(\S+)\s+([\d.]+)\s*$/gm;
-        while ((m = re.exec(txt))) {
-          var skuOu = parseInt(m[4], 10), ou = parseInt(m[5], 10), free = parseInt(m[6], 10);
-          var nm = m[2].trim().replace(/\s+Pack$/, '').replace(/^TH\d+\s+/, '');
-          lines.push({ bc: m[1], nm: nm, q: skuOu * ou, free: free * skuOu, price: parseFloat(m[7].replace(/\./g, '')) });
+        // Mỗi dòng: Article (barcode) · Article Desc · Type · LV · SKU/OU · OU Qty · Free Qty · Purchase Price · Unit · Net.
+        // Tên dài có thể dính vào cột Type/LV ("…1.5GPack1") hoặc xuống dòng (tên tách 2 dòng, số nằm dòng giữa):
+        // đọc số từ cuối dòng, ghép tối đa 2 dòng kế tiếp nếu dòng barcode chưa đủ cột số (anh John 24/12/2026).
+        var GRX = /^(\d{6,14})\s+(.*?)\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([A-Za-zÀ-ỹ]+)\s+([\d.]+)\s*$/;
+        var GL = txt.split('\n');
+        for (var gi = 0; gi < GL.length; gi++) {
+          if (!/^\d{6,14}\s/.test(GL[gi])) continue;
+          var gm = null, used = 0, extra = [];
+          for (var k = 0; k <= 2 && !gm; k++) {
+            if (k && (gi + k >= GL.length || /^\d{6,14}\s/.test(GL[gi + k]))) break;
+            if (k) extra.push(GL[gi + k]);
+            // dòng số tách riêng: đưa phần số về cuối, phần chữ (tên còn lại) lên trước
+            var nums = '', words = [];
+            [GL[gi]].concat(extra).forEach(function (ln) {
+              var t = /^(.*?)\s*((?:\d+\s+){4}[\d.]+\s+[A-Za-zÀ-ỹ]+\s+[\d.]+)\s*$/.exec(ln);
+              if (t && !nums) { words.push(t[1]); nums = t[2]; } else words.push(ln);
+            });
+            var joined = words.join(' ').replace(/\s+/g, ' ').trim() + (nums ? ' ' + nums : '');
+            gm = GRX.exec(joined); used = k;
+          }
+          if (!gm) continue;
+          gi += used;
+          var skuOu = parseInt(gm[4], 10), ou = parseInt(gm[5], 10), free = parseInt(gm[6], 10);
+          var nm = gm[2].trim().replace(/\s*Pack$/i, '').replace(/^TH\d+\s+/, '');
+          lines.push({ bc: gm[1], nm: nm, q: skuOu * ou, free: free * skuOu, price: parseFloat(gm[7].replace(/\./g, '')) });
         }
       } else if (/LOTTE/i.test(txt) && txt.indexOf('Ord slip no') >= 0) {   // Lotte Mart (Ord sheet) – có barcode, giá + thuế từng dòng
         kind = 'Lotte';
